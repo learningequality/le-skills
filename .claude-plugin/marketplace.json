@@ -1,0 +1,18 @@
+{
+  "name": "le-skills",
+  "description": "GitHub workflow skills for Claude Code by Learning Equality",
+  "owner": {
+    "name": "Learning Equality"
+  },
+  "plugins": [
+    {
+      "name": "le-skills",
+      "description": "GitHub workflow skills: PR creation, issue writing, PR review, UI screenshots, browser testing",
+      "version": "0.0.1",
+      "source": "./",
+      "author": {
+        "name": "Learning Equality"
+      }
+    }
+  ]
+}

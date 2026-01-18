@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Discover and fetch GitHub templates (PR or issue)
+# Usage: gh-get-templates <type> [template_name]
+#   type: "pr" or "issue"
+#   template_name: optional, fetch specific template content
+#
+# Without template_name: lists available templates
+# With template_name: outputs template content
+#
+# Checks repo first, falls back to org .github repo
+
+set -uo pipefail
+
+usage() {
+  echo "Usage: gh-get-templates <pr|issue> [template_name]"
+  echo ""
+  echo "Examples:"
+  echo "  gh-get-templates pr                    # List PR templates"
+  echo "  gh-get-templates issue                 # List issue templates"
+  echo "  gh-get-templates pr default            # Get default PR template"
+  echo "  gh-get-templates issue bug_report.md   # Get specific issue template"
+  exit 1
+}
+
+if [ $# -lt 1 ]; then
+  usage
+fi
+
+type="$1"
+template_name="${2:-}"
+
+# Get repo info
+repo=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
+owner=$(echo "$repo" | cut -d'/' -f1)
+
+# Set paths based on type
+case "$type" in
+  pr)
+    single_file=".github/PULL_REQUEST_TEMPLATE.md"
+    template_dir=".github/PULL_REQUEST_TEMPLATE"
+    ;;
+  issue)
+    single_file=".github/ISSUE_TEMPLATE.md"
+    template_dir=".github/ISSUE_TEMPLATE"
+    ;;
+  *)
+    echo "Error: type must be 'pr' or 'issue'" >&2
+    usage
+    ;;
+esac
+
+# Function to safely call gh api - returns empty on error
+safe_gh_api() {
+  local result
+  result=$(gh api "$@" 2>/dev/null) || return 1
+  # Check if result is an error message
+  if echo "$result" | grep -q '"message":\s*"Not Found"'; then
+    return 1
+  fi
+  echo "$result"
+}
+
+# Function to check for templates in a repo
+check_repo_templates() {
+  local check_repo="$1"
+  local found_templates=()
+
+  # Check for single file template
+  if safe_gh_api "repos/${check_repo}/contents/${single_file}" --jq '.name' >/dev/null 2>&1; then
+    found_templates+=("default")
+  fi
+
+  # Check for template directory
+  local dir_templates
+  dir_templates=$(safe_gh_api "repos/${check_repo}/contents/${template_dir}" --jq '.[].name' 2>/dev/null) || true
+  if [ -n "$dir_templates" ]; then
+    while IFS= read -r t; do
+      [ -n "$t" ] && found_templates+=("$t")
+    done <<< "$dir_templates"
+  fi
+
+  # Output found templates, one per line
+  if [ ${#found_templates[@]} -gt 0 ]; then
+    printf '%s\n' "${found_templates[@]}"
+  fi
+}
+
+# Function to fetch template content
+fetch_template() {
+  local check_repo="$1"
+  local name="$2"
+  local content
+
+  if [ "$name" = "default" ]; then
+    content=$(safe_gh_api "repos/${check_repo}/contents/${single_file}" --jq '.content') || return 1
+  else
+    content=$(safe_gh_api "repos/${check_repo}/contents/${template_dir}/${name}" --jq '.content') || return 1
+  fi
+
+  if [ -n "$content" ] && [ "$content" != "null" ]; then
+    echo "$content" | base64 -d
+    return 0
+  fi
+  return 1
+}
+
+# If no template name, list available templates
+if [ -z "$template_name" ]; then
+  echo "Checking ${repo}..." >&2
+  templates=$(check_repo_templates "$repo")
+
+  if [ -z "$templates" ]; then
+    echo "Checking ${owner}/.github..." >&2
+    templates=$(check_repo_templates "${owner}/.github")
+  fi
+
+  if [ -z "$templates" ]; then
+    echo "No ${type} templates found" >&2
+    exit 0
+  fi
+
+  echo "$templates"
+  exit 0
+fi
+
+# Fetch specific template
+echo "Fetching template: ${template_name}" >&2
+
+if fetch_template "$repo" "$template_name"; then
+  exit 0
+fi
+
+if fetch_template "${owner}/.github" "$template_name"; then
+  exit 0
+fi
+
+echo "Template not found: ${template_name}" >&2
+exit 1

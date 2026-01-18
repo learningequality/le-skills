@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Adds a blocking relationship between issues using GraphQL API
+# Usage: gh-add-blocked-by <blocked-issue> <blocker-issue>
+# Example: gh-add-blocked-by 123 100
+
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: gh-add-blocked-by <blocked-issue> <blocker-issue>" >&2
+  echo "Example: gh-add-blocked-by 123 100" >&2
+  echo "  This makes issue #123 blocked by #100" >&2
+  exit 1
+fi
+
+BLOCKED_NUMBER="$1"
+BLOCKER_NUMBER="$2"
+
+# Get issue IDs
+BLOCKED_ID=$(gh issue view "$BLOCKED_NUMBER" --json id --jq '.id')
+if [[ -z "$BLOCKED_ID" ]]; then
+  echo "Error: Could not find blocked issue #$BLOCKED_NUMBER" >&2
+  exit 1
+fi
+
+BLOCKER_ID=$(gh issue view "$BLOCKER_NUMBER" --json id --jq '.id')
+if [[ -z "$BLOCKER_ID" ]]; then
+  echo "Error: Could not find blocker issue #$BLOCKER_NUMBER" >&2
+  exit 1
+fi
+
+# Add the blocking relationship
+RESULT=$(gh api graphql \
+  -f query='
+    mutation($blockedId: ID!, $blockerId: ID!) {
+      addBlockedBy(input: {
+        issueId: $blockedId
+        blockingIssueId: $blockerId
+      }) {
+        clientMutationId
+      }
+    }
+  ' \
+  -f blockedId="$BLOCKED_ID" \
+  -f blockerId="$BLOCKER_ID")
+
+# Check for errors
+if echo "$RESULT" | jq -e '.errors' > /dev/null 2>&1; then
+  echo "Error adding blocking relationship:" >&2
+  echo "$RESULT" | jq -r '.errors[].message' >&2
+  exit 1
+fi
+
+echo "Issue #$BLOCKED_NUMBER is now blocked by #$BLOCKER_NUMBER"

@@ -1,0 +1,156 @@
+---
+name: creating-pull-requests
+description: Use when creating pull requests and monitoring CI - discovers PR templates via gh-get-templates, builds description iteratively following template structure, monitors CI using gh-ci-* scripts (workaround for fine-grained PATs)
+---
+
+# Creating Pull Requests
+
+## Scripts Location
+
+This skill uses helper scripts from the le-skills plugin. The scripts are located at `{PLUGIN_ROOT}/scripts/` where `{PLUGIN_ROOT}` is two directories up from this skill's base directory.
+
+When running scripts, use the full path: `{PLUGIN_ROOT}/scripts/gh-ci-wait` (replace `{PLUGIN_ROOT}` with the actual path shown in "Base directory for this skill").
+
+## Overview
+
+Create PRs using repository templates and monitor CI to completion. Uses helper scripts for template discovery and CI monitoring.
+
+## Core Workflow
+
+1. **Discover templates** - `{PLUGIN_ROOT}/scripts/gh-get-templates pr`
+2. **Fetch template** - `{PLUGIN_ROOT}/scripts/gh-get-templates pr <name>`
+3. **Build iteratively** - Section by section following template
+4. **Create PR** - `gh pr create --body "$(cat <<'EOF' ... EOF)"`
+5. **Monitor CI** - `{PLUGIN_ROOT}/scripts/gh-ci-wait`
+6. **Fix failures** - `{PLUGIN_ROOT}/scripts/gh-ci-failures`, `{PLUGIN_ROOT}/scripts/gh-ci-logs`, fix, push, re-monitor
+
+## Template Discovery
+
+```bash
+# List available PR templates
+{PLUGIN_ROOT}/scripts/gh-get-templates pr
+
+# Fetch template content
+{PLUGIN_ROOT}/scripts/gh-get-templates pr default
+{PLUGIN_ROOT}/scripts/gh-get-templates pr some_template.md
+```
+
+Checks repo first, falls back to org `.github` repo.
+
+**If no template found:** Use minimal Summary + Test plan structure.
+
+## Section-by-Section Building
+
+**NEVER WRITE FULL PR BODY AT ONCE.**
+
+For each template section:
+1. Gather context: `git log --oneline main..HEAD`
+2. Draft section following template guidance
+3. Ask for input if needed, confirm, move to next
+
+## Reviewer-Aware Content
+
+**Help reviewers by anticipating what they check for.**
+
+### UI Changes → Screenshots Required
+
+Detect UI changes by scanning diff for:
+- Template files (`.html`, `.jsx`, `.tsx`, `.vue`)
+- CSS/styling changes
+- Frontend component modifications
+
+**If UI changes detected:**
+1. Start dev server if detectable (package.json, manage.py, etc.) OR ask user to start it and provide URL
+2. Use `capturing-ui-screenshots` skill to automate capture
+3. Include captured assets in PR description
+
+Don't create PR without screenshots for UI work.
+
+### Identifying Risky Areas
+
+Scan the diff and flag areas needing extra review attention:
+
+| Change Type | Why Risky | Flag As |
+|-------------|-----------|---------|
+| Error handling added/changed | Edge cases, user-facing messages | "Error handling changes in X" |
+| Auth/permissions logic | Security implications | "Auth logic modified in X" |
+| Database migrations | Data integrity, rollback | "Migration adds/modifies X" |
+| API changes | Breaking changes, versioning | "API signature changed in X" |
+| External service calls | Failure modes, timeouts | "New external dependency on X" |
+| Concurrency/async code | Race conditions | "Async handling in X" |
+| Input validation | Security, edge cases | "Validation logic in X" |
+
+**In "Reviewer guidance" section:** List 2-3 specific areas from the diff that warrant careful review, with file:line references.
+
+### What NOT to Include
+
+Keep descriptions focused. Reviewers check code for:
+- DRY violations, premature abstraction (they'll see it)
+- Code style, readability (they'll see it)
+- Test coverage gaps (they'll check)
+
+**Don't duplicate what's visible in the diff.** Focus on context reviewers can't infer: why decisions were made, what was considered and rejected, what's intentionally deferred.
+
+## Creating the PR
+
+```bash
+gh pr create --title "Short descriptive title" --body "$(cat <<'EOF'
+[Composed body from template sections]
+EOF
+)"
+```
+
+## CI Monitoring
+
+**`gh pr checks` is broken with fine-grained PATs.** Use helper scripts instead.
+
+| Script | Purpose |
+|--------|---------|
+| `{PLUGIN_ROOT}/scripts/gh-ci-status [branch]` | Check current CI status |
+| `{PLUGIN_ROOT}/scripts/gh-ci-wait [branch]` | Poll until CI completes |
+| `{PLUGIN_ROOT}/scripts/gh-ci-failures [branch]` | Get failed job details |
+| `{PLUGIN_ROOT}/scripts/gh-ci-logs [branch] [lines]` | Get failure logs |
+
+All default to current branch.
+
+```bash
+# After push, wait for CI
+{PLUGIN_ROOT}/scripts/gh-ci-wait
+
+# If failed
+{PLUGIN_ROOT}/scripts/gh-ci-failures
+{PLUGIN_ROOT}/scripts/gh-ci-logs
+```
+
+## Fixing Failures
+
+```bash
+# Simple fix to HEAD
+git add . && git commit --amend --no-edit
+
+# Fix for earlier commit
+git add {files} && git commit --fixup={sha}
+GIT_SEQUENCE_EDITOR=: git rebase --autosquash {base}
+
+# Push and re-monitor
+git push --force-with-lease
+{PLUGIN_ROOT}/scripts/gh-ci-wait
+```
+
+## Common Failures
+
+| Failure | Fix |
+|---------|-----|
+| Lint/format | Run formatters locally, commit |
+| Test failure | Read logs, fix code/test |
+| Wrong URL/path | Check actual vs expected in logs |
+
+## Red Flags
+
+- Writing PR body without checking templates first
+- Using `gh pr checks` (broken with fine-grained PATs)
+- Not linking to related issue
+- Force pushing without `--force-with-lease`
+- Creating PR with UI changes but no screenshots
+- Not flagging risky areas (auth, migrations, API changes)
+- Describing what's obvious from the diff instead of why

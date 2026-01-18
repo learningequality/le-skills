@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Adds a sub-issue (child) to a parent issue using GraphQL API
+# Usage: gh-add-sub-issue <parent-issue> <child-issue>
+# Example: gh-add-sub-issue 100 123
+
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: gh-add-sub-issue <parent-issue> <child-issue>" >&2
+  echo "Example: gh-add-sub-issue 100 123" >&2
+  echo "  This makes issue #123 a sub-issue of #100" >&2
+  exit 1
+fi
+
+PARENT_NUMBER="$1"
+CHILD_NUMBER="$2"
+
+# Get issue IDs
+PARENT_ID=$(gh issue view "$PARENT_NUMBER" --json id --jq '.id')
+if [[ -z "$PARENT_ID" ]]; then
+  echo "Error: Could not find parent issue #$PARENT_NUMBER" >&2
+  exit 1
+fi
+
+CHILD_ID=$(gh issue view "$CHILD_NUMBER" --json id --jq '.id')
+if [[ -z "$CHILD_ID" ]]; then
+  echo "Error: Could not find child issue #$CHILD_NUMBER" >&2
+  exit 1
+fi
+
+# Add the sub-issue relationship
+RESULT=$(gh api graphql \
+  -f query='
+    mutation($parentId: ID!, $childId: ID!) {
+      addSubIssue(input: {
+        issueId: $parentId
+        subIssueId: $childId
+      }) {
+        issue {
+          id
+          url
+        }
+        subIssue {
+          id
+          url
+        }
+      }
+    }
+  ' \
+  -f parentId="$PARENT_ID" \
+  -f childId="$CHILD_ID")
+
+# Check for errors
+if echo "$RESULT" | jq -e '.errors' > /dev/null 2>&1; then
+  echo "Error adding sub-issue:" >&2
+  echo "$RESULT" | jq -r '.errors[].message' >&2
+  exit 1
+fi
+
+PARENT_URL=$(echo "$RESULT" | jq -r '.data.addSubIssue.issue.url')
+CHILD_URL=$(echo "$RESULT" | jq -r '.data.addSubIssue.subIssue.url')
+echo "Added #$CHILD_NUMBER as sub-issue of #$PARENT_NUMBER"
+echo "  Parent: $PARENT_URL"
+echo "  Child:  $CHILD_URL"

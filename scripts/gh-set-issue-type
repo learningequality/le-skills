@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Sets the issue type for a GitHub issue using GraphQL API
+# Usage: gh-set-issue-type <issue-number> <type-name>
+# Example: gh-set-issue-type 123 Bug
+
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: gh-set-issue-type <issue-number> <type-name>" >&2
+  echo "Example: gh-set-issue-type 123 Bug" >&2
+  exit 1
+fi
+
+ISSUE_NUMBER="$1"
+TYPE_NAME="$2"
+
+# Get repo info from gh CLI context
+REPO_INFO=$(gh repo view --json owner,name --jq '"\(.owner.login)/\(.name)"')
+OWNER=$(echo "$REPO_INFO" | cut -d'/' -f1)
+REPO=$(echo "$REPO_INFO" | cut -d'/' -f2)
+
+# Get issue ID
+ISSUE_ID=$(gh issue view "$ISSUE_NUMBER" --json id --jq '.id')
+if [[ -z "$ISSUE_ID" ]]; then
+  echo "Error: Could not find issue #$ISSUE_NUMBER" >&2
+  exit 1
+fi
+
+# Query available issue types for the organization
+# Issue types are defined at the org level
+ISSUE_TYPES=$(gh api graphql \
+  -H "GraphQL-Features: issue_types" \
+  -f query='
+    query($owner: String!) {
+      organization(login: $owner) {
+        issueTypes(first: 50) {
+          nodes {
+            id
+            name
+          }
+        }
+      }
+    }
+  ' \
+  -f owner="$OWNER" \
+  --jq '.data.organization.issueTypes.nodes')
+
+if [[ -z "$ISSUE_TYPES" || "$ISSUE_TYPES" == "null" ]]; then
+  echo "Error: Could not fetch issue types for organization '$OWNER'" >&2
+  echo "Note: Issue types may not be enabled for this organization" >&2
+  exit 1
+fi
+
+# Find the issue type ID by name (case-insensitive)
+ISSUE_TYPE_ID=$(echo "$ISSUE_TYPES" | jq -r --arg name "$TYPE_NAME" '
+  .[] | select(.name | ascii_downcase == ($name | ascii_downcase)) | .id
+')
+
+if [[ -z "$ISSUE_TYPE_ID" ]]; then
+  echo "Error: Issue type '$TYPE_NAME' not found" >&2
+  echo "Available types:" >&2
+  echo "$ISSUE_TYPES" | jq -r '.[].name' | sed 's/^/  - /' >&2
+  exit 1
+fi
+
+# Set the issue type
+RESULT=$(gh api graphql \
+  -H "GraphQL-Features: issue_types" \
+  -f query='
+    mutation($issueId: ID!, $issueTypeId: ID!) {
+      updateIssueIssueType(input: {
+        issueId: $issueId
+        issueTypeId: $issueTypeId
+      }) {
+        issue {
+          id
+          url
+        }
+      }
+    }
+  ' \
+  -f issueId="$ISSUE_ID" \
+  -f issueTypeId="$ISSUE_TYPE_ID")
+
+# Check for errors
+if echo "$RESULT" | jq -e '.errors' > /dev/null 2>&1; then
+  echo "Error setting issue type:" >&2
+  echo "$RESULT" | jq -r '.errors[].message' >&2
+  exit 1
+fi
+
+ISSUE_URL=$(echo "$RESULT" | jq -r '.data.updateIssueIssueType.issue.url')
+echo "Set issue type to '$TYPE_NAME' on $ISSUE_URL"

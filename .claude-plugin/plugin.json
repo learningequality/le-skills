@@ -1,0 +1,11 @@
+{
+  "name": "le-skills",
+  "description": "GitHub workflow skills: PR creation, issue writing, PR review, UI screenshots, browser testing",
+  "version": "0.0.1",
+  "author": {
+    "name": "Learning Equality"
+  },
+  "repository": "https://github.com/learningequality/le-skills",
+  "license": "MIT",
+  "keywords": ["github", "pr", "issues", "workflow", "screenshots"]
+}
