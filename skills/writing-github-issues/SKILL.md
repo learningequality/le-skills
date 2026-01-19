@@ -111,6 +111,26 @@ Does this capture it?"
 - When creating sub-tasks, include relevant image URLs in a "Design Spec" section
 - Use GitHub image URLs directly (e.g., `https://github.com/user-attachments/assets/...`)
 
+**Use Figma designs when a Figma URL is provided:**
+
+When the user provides a Figma URL (or one is referenced in a parent issue), use the `figma-explore.py` script to explore and export relevant screens:
+
+```bash
+# List all frames in the Figma file
+{PLUGIN_ROOT}/scripts/figma-explore.py list "<figma-url>"
+
+# Export a specific frame as PNG
+{PLUGIN_ROOT}/scripts/figma-explore.py export "<figma-url>" "<node-id>" --output ./screenshot.png
+```
+
+**Workflow:**
+1. Run `list` to see all available frames with their names and IDs
+2. Identify frames relevant to the issue being written (match by name)
+3. Export relevant frames using `export`
+4. Include exported images in the issue (upload to GitHub or reference)
+
+**Requires:** `FIGMA_TOKEN` environment variable (Personal Access Token from Figma account settings)
+
 **Counter-rationalizations:**
 - "I can draft something reasonable" → Your guess ≠ their intent. Ask.
 - "Asking slows things down" → Rework from wrong assumptions is slower.
@@ -462,3 +482,5 @@ This issue blocks #456
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship
 - `gh-add-blocked-by <blocked-issue> <blocker-issue>` - Add blocking relationship
+- `figma-explore.py list <url>` - List frames in a Figma file
+- `figma-explore.py export <url> <node-id>` - Export a frame as PNG

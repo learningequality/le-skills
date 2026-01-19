@@ -30,10 +30,27 @@ Add to your `~/.claude/settings.json`:
 ```json
 {
   "env": {
-    "IMGUR_CLIENT_ID": "your_imgur_client_id"
+    "GITHUB_TOKEN": "fine_grained_permissions_token",
+    "IMGUR_CLIENT_ID": "your_imgur_client_id",
+    "FIGMA_TOKEN": "your_read_scoped_figma_token"
   }
 }
 ```
+
+GITHUB_TOKEN should be a fine grained personal access token to limit the abilities of the gh CLI when being operated by an agent.
+
+Documentation for this feature is poor, but there is a description of how to do this in this discussion thread: https://github.com/orgs/community/discussions/74701
+
+It needs these permissions:
+
+Organization:
+ Read access to issue types
+
+Repisitory:
+ Read access to actions, code, commit statuses, and metadata
+ Read and Write access to issues and pull requests
+
+Preferably select "selected repositories" to limit access only to repositories that you will be directly working on.
 
 **Note:** Imgur no longer allows new client ID registrations. You must already have an existing Client ID for the screenshot upload feature to work.
 
