@@ -2,14 +2,15 @@
 """
 Capture UI screenshots and recordings using Playwright.
 
-Usage:
-    capture-ui.py screenshot <url> [--output PATH] [--auth-url URL --username USER --password PASS]
-    capture-ui.py video <url> [--output PATH] [--actions JSON] [--auth-url URL --username USER --password PASS]
+Usage (run directly as executable):
+    ./capture-ui.py capture <url> [--output PATH] [--actions JSON] [--auth-url URL --username USER --password PASS]
+    ./capture-ui.py video <url> [--output PATH] [--actions JSON] [--auth-url URL --username USER --password PASS]
 
 Examples:
-    capture-ui.py screenshot "http://localhost:8000/page"
-    capture-ui.py screenshot "http://localhost:8000/admin/" --auth-url "http://localhost:8000/login/" --username admin --password secret
-    capture-ui.py video "http://localhost:8000/page" --actions '[{"click": "#button"}, {"wait": 1000}]'
+    ./capture-ui.py capture "http://localhost:8000/page"
+    ./capture-ui.py capture "http://localhost:8000/page" --actions '[{"click": "#button"}, {"wait": 1000}]'
+    ./capture-ui.py capture "http://localhost:8000/admin/" --auth-url "http://localhost:8000/login/" --username admin --password secret
+    ./capture-ui.py video "http://localhost:8000/page" --actions '[{"click": "#button"}, {"wait": 1000}]'
 """
 
 import argparse
@@ -26,28 +27,67 @@ except ImportError:
 
 
 def authenticate(page, auth_url: str, username: str, password: str):
-    """Navigate to auth URL and log in."""
-    page.goto(auth_url)
+    """Navigate to auth URL and log in.
 
-    # Common login form patterns
-    username_selectors = ['input[name="username"]', 'input[name="email"]', 'input[type="email"]', '#id_username', '#username', '#email']
-    password_selectors = ['input[name="password"]', 'input[type="password"]', '#id_password', '#password']
+    Supports both single-step and two-step (Vue.js style) login flows.
+    """
+    page.goto(auth_url)
+    page.wait_for_load_state("networkidle")
+
+    # Wait for Vue/React to render
+    page.wait_for_timeout(1000)
+
+    # Common login form patterns (order matters - more specific first)
+    username_selectors = ['#username input', 'input[name="username"]', 'input[name="email"]', 'input[type="email"]', '#id_username', '#email']
+    password_selectors = ['#password input', 'input[name="password"]', 'input[type="password"]', '#id_password']
     submit_selectors = ['button[type="submit"]', 'input[type="submit"]', '#login-button', '.login-button']
+    next_selectors = ['.login-btn', 'button:has-text("Next")', 'button:has-text("next")']
 
     # Find and fill username
+    username_filled = False
     for selector in username_selectors:
         try:
-            if page.locator(selector).count() > 0:
-                page.fill(selector, username)
+            locator = page.locator(selector).first
+            if locator.is_visible():
+                locator.fill(username)
+                username_filled = True
                 break
         except:
             continue
 
+    if not username_filled:
+        return  # No username field found
+
+    # Check if password field is visible (single-step login)
+    password_visible = False
+    for selector in password_selectors:
+        try:
+            locator = page.locator(selector).first
+            if locator.is_visible():
+                password_visible = True
+                break
+        except:
+            continue
+
+    # Two-step login: click Next button first
+    if not password_visible:
+        for selector in next_selectors:
+            try:
+                locator = page.locator(selector).first
+                if locator.is_visible():
+                    locator.click()
+                    # Wait for password form to appear
+                    page.wait_for_timeout(1000)
+                    break
+            except:
+                continue
+
     # Find and fill password
     for selector in password_selectors:
         try:
-            if page.locator(selector).count() > 0:
-                page.fill(selector, password)
+            locator = page.locator(selector).first
+            if locator.is_visible():
+                locator.fill(password)
                 break
         except:
             continue
@@ -55,14 +95,16 @@ def authenticate(page, auth_url: str, username: str, password: str):
     # Submit
     for selector in submit_selectors:
         try:
-            if page.locator(selector).count() > 0:
-                page.click(selector)
+            locator = page.locator(selector).first
+            if locator.is_visible():
+                locator.click()
                 break
         except:
             continue
 
     # Wait for navigation
     page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
 
 
 def execute_actions(page, actions: list, pace: int = 0):
@@ -93,38 +135,6 @@ def execute_actions(page, actions: list, pace: int = 0):
             page.wait_for_timeout(pace)
 
 
-def capture_screenshot(url: str, output: str = None, auth_url: str = None,
-                       username: str = None, password: str = None,
-                       viewport: tuple = (1280, 720)) -> str:
-    """Capture a screenshot of the given URL."""
-    if output is None:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output = f"screenshot_{timestamp}.png"
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
-        page = context.new_page()
-
-        # Authenticate if needed
-        if auth_url and username and password:
-            authenticate(page, auth_url, username, password)
-
-        # Navigate to target
-        page.goto(url)
-        page.wait_for_load_state("networkidle")
-
-        # Check if we got redirected to login
-        if "login" in page.url.lower() and not auth_url:
-            print(f"Error: Page redirected to login ({page.url}). Provide --auth-url, --username, --password", file=sys.stderr)
-            browser.close()
-            sys.exit(1)
-
-        # Capture
-        page.screenshot(path=output, full_page=True)
-        browser.close()
-
-    return output
 
 
 def capture_video(url: str, actions: list = None, output: str = None,
@@ -180,16 +190,16 @@ def capture_video(url: str, actions: list = None, output: str = None,
     return str(output_path)
 
 
-def interact(url: str, actions: list = None, output: str = None,
-             auth_url: str = None, username: str = None, password: str = None,
-             viewport: tuple = (1280, 720)) -> dict:
-    """Execute actions and capture result for interactive debugging.
+def capture(url: str, actions: list = None, output: str = None,
+            auth_url: str = None, username: str = None, password: str = None,
+            viewport: tuple = (1280, 720)) -> dict:
+    """Capture a screenshot, optionally after executing actions.
 
-    Returns dict with screenshot path and any console messages.
+    Returns dict with screenshot path, final URL, and any console messages.
     """
     if output is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output = f"interact_{timestamp}.png"
+        output = f"capture_{timestamp}.png"
 
     console_messages = []
 
@@ -238,15 +248,17 @@ def main():
     parser = argparse.ArgumentParser(description="Capture UI screenshots and recordings")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Screenshot subcommand
-    screenshot_parser = subparsers.add_parser("screenshot", help="Capture a screenshot")
-    screenshot_parser.add_argument("url", help="URL to capture")
-    screenshot_parser.add_argument("--output", "-o", help="Output file path")
-    screenshot_parser.add_argument("--auth-url", help="Login page URL")
-    screenshot_parser.add_argument("--username", help="Login username")
-    screenshot_parser.add_argument("--password", help="Login password")
-    screenshot_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
-    screenshot_parser.add_argument("--height", type=int, default=720, help="Viewport height")
+    # Capture subcommand (unified screenshot with optional actions)
+    capture_parser = subparsers.add_parser("capture", help="Capture a screenshot, optionally with interactions")
+    capture_parser.add_argument("url", help="URL to capture")
+    capture_parser.add_argument("--output", "-o", help="Output file path")
+    capture_parser.add_argument("--actions", help="JSON array of actions to perform before capture")
+    capture_parser.add_argument("--auth-url", help="Login page URL")
+    capture_parser.add_argument("--username", help="Login username")
+    capture_parser.add_argument("--password", help="Login password")
+    capture_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
+    capture_parser.add_argument("--height", type=int, default=720, help="Viewport height")
+    capture_parser.add_argument("--path-only", action="store_true", help="Output only the file path (no JSON)")
 
     # Video subcommand
     video_parser = subparsers.add_parser("video", help="Capture a video recording")
@@ -259,30 +271,24 @@ def main():
     video_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
     video_parser.add_argument("--height", type=int, default=720, help="Viewport height")
 
-    # Interact subcommand (fast feedback for dev loop)
-    interact_parser = subparsers.add_parser("interact", help="Execute actions and capture result (fast, for debugging)")
-    interact_parser.add_argument("url", help="URL to test")
-    interact_parser.add_argument("--output", "-o", help="Output screenshot path")
-    interact_parser.add_argument("--actions", help="JSON array of actions to perform")
-    interact_parser.add_argument("--auth-url", help="Login page URL")
-    interact_parser.add_argument("--username", help="Login username")
-    interact_parser.add_argument("--password", help="Login password")
-    interact_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
-    interact_parser.add_argument("--height", type=int, default=720, help="Viewport height")
-
     args = parser.parse_args()
 
     try:
-        if args.command == "screenshot":
-            output = capture_screenshot(
+        if args.command == "capture":
+            actions = json.loads(args.actions) if args.actions else None
+            result = capture(
                 url=args.url,
+                actions=actions,
                 output=args.output,
                 auth_url=args.auth_url,
                 username=args.username,
                 password=args.password,
                 viewport=(args.width, args.height)
             )
-            print(output)
+            if args.path_only:
+                print(result["screenshot"])
+            else:
+                print(json.dumps(result, indent=2))
 
         elif args.command == "video":
             actions = json.loads(args.actions) if args.actions else None
@@ -296,20 +302,6 @@ def main():
                 viewport=(args.width, args.height)
             )
             print(output)
-
-        elif args.command == "interact":
-            actions = json.loads(args.actions) if args.actions else None
-            result = interact(
-                url=args.url,
-                actions=actions,
-                output=args.output,
-                auth_url=args.auth_url,
-                username=args.username,
-                password=args.password,
-                viewport=(args.width, args.height)
-            )
-            # Output as JSON for easy parsing
-            print(json.dumps(result, indent=2))
 
     except PlaywrightTimeout as e:
         print(f"Error: Timeout - {e}", file=sys.stderr)

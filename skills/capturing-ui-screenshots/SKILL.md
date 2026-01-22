@@ -1,6 +1,6 @@
 ---
 name: capturing-ui-screenshots
-description: Use when PR has UI changes and needs screenshots or recordings - automates browser capture via Playwright given a URL and optional interaction sequence
+description: Use when developing UI features or when PRs need screenshots - captures screenshots for development feedback (verify changes, check console errors) and for PR documentation
 ---
 
 # Capturing UI Screenshots
@@ -13,7 +13,12 @@ When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual
 
 ## Overview
 
-Automate screenshot and video capture of UI changes using Playwright. Invoked by PR creation workflow when UI changes detected.
+Capture screenshots and recordings using Playwright for two purposes:
+
+1. **Development feedback** - Verify UI changes work correctly, check for console errors, test interactions iteratively
+2. **PR documentation** - Provide reviewers with visual evidence of UI changes
+
+The `capture` command returns both a screenshot AND console output, making it useful for debugging during development.
 
 ## Prerequisites
 
@@ -32,20 +37,37 @@ Caller provides:
 
 ```bash
 # Simple screenshot
-python {PLUGIN_ROOT}/scripts/capture-ui.py screenshot "http://localhost:8000/admin/conversations/1/"
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/admin/conversations/1/"
 
 # Screenshot with custom output
-python {PLUGIN_ROOT}/scripts/capture-ui.py screenshot "http://localhost:8000/page" --output ui-change.png
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output ui-change.png
 
 # Screenshot with auth
-python {PLUGIN_ROOT}/scripts/capture-ui.py screenshot "http://localhost:8000/admin/" \
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/admin/" \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret
 
+# Screenshot after interactions
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+  --actions '[{"click": "#button"}, {"wait": 1000}]'
+
 # Video recording with interactions
-python {PLUGIN_ROOT}/scripts/capture-ui.py video "http://localhost:8000/page" \
+{PLUGIN_ROOT}/scripts/capture-ui.py video "http://localhost:8000/page" \
   --actions '[{"click": "#play-button"}, {"wait": 2000}, {"click": "#stop-button"}]'
 ```
+
+## Output
+
+By default, `capture` returns JSON with screenshot path, final URL, and console messages:
+```json
+{
+  "screenshot": "capture_20240122_120000.png",
+  "console": [{"type": "error", "text": "...", "location": {...}}],
+  "url": "http://localhost:8000/page"
+}
+```
+
+Use `--path-only` to output just the file path (for piping to other tools).
 
 ## Actions Format
 
@@ -64,25 +86,43 @@ If page redirects to login:
 1. If `--auth-url`, `--username`, `--password` provided: auto-login
 2. Otherwise: script exits with error, prompt user for credentials
 
-## Output
-
-- Screenshots: PNG files
-- Videos: WebM files
-- Returns path to captured file on stdout
-
 ## Uploading to GitHub
 
 GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-imgur`:
 
 ```bash
-# Upload and get URL
-url=$({PLUGIN_ROOT}/scripts/upload-to-imgur screenshot.png)
+# Upload and get URL (extract path from JSON output)
+path=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" | jq -r '.screenshot')
+url=$({PLUGIN_ROOT}/scripts/upload-to-imgur "$path")
+
+# Or use --path-only for simpler piping
+path=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --path-only)
+url=$({PLUGIN_ROOT}/scripts/upload-to-imgur "$path")
 
 # Add to PR comment
 gh pr comment 19 --body "![Screenshot]($url)"
 ```
 
 **Limitations:** Images 20MB, Videos 200MB/60s. Longer recordings require manual upload.
+
+## Development Workflow
+
+Use screenshots iteratively during development:
+
+```
+1. Make code change
+2. Capture screenshot (check visual result + console errors)
+3. If issues → fix and repeat
+4. When ready → upload for PR
+```
+
+The JSON output includes console messages - check for errors:
+```bash
+result=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page")
+echo "$result" | jq '.console[] | select(.type == "error")'
+```
+
+Then view the screenshot to verify the visual result.
 
 ## Integration with PR Creation
 
