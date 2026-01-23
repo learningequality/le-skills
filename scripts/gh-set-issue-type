@@ -1,30 +1,45 @@
 #!/usr/bin/env bash
 # Sets the issue type for a GitHub issue using GraphQL API
-# Usage: gh-set-issue-type <issue-number> <type-name>
-# Example: gh-set-issue-type 123 Bug
+# Usage: gh-set-issue-type <issue-ref> <type-name>
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Example: gh-set-issue-type kolibri#123 Bug
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
 if [[ $# -ne 2 ]]; then
-  echo "Usage: gh-set-issue-type <issue-number> <type-name>" >&2
-  echo "Example: gh-set-issue-type 123 Bug" >&2
+  echo "Usage: gh-set-issue-type <issue-ref> <type-name>" >&2
+  echo "Examples:" >&2
+  echo "  gh-set-issue-type 123 Bug" >&2
+  echo "  gh-set-issue-type kolibri#123 Feature" >&2
   exit 1
 fi
 
-ISSUE_NUMBER="$1"
+ISSUE_REF="$1"
 TYPE_NAME="$2"
 
-# Get repo info from gh CLI context
-REPO_INFO=$(gh repo view --json owner,name --jq '"\(.owner.login)/\(.name)"')
-OWNER=$(echo "$REPO_INFO" | cut -d'/' -f1)
-REPO=$(echo "$REPO_INFO" | cut -d'/' -f2)
+# Parse the issue reference
+PARSED=$(parse_issue_ref "$ISSUE_REF") || exit 1
+read -r REPO NUMBER <<< "$PARSED"
+
+# Get owner from repo (owner/repo format)
+if [[ "$REPO" != "-" ]]; then
+  OWNER=$(echo "$REPO" | cut -d'/' -f1)
+  DISPLAY_REF="${REPO}#${NUMBER}"
+else
+  OWNER=$(get_current_owner)
+  DISPLAY_REF="#${NUMBER}"
+fi
 
 # Get issue ID
-ISSUE_ID=$(gh issue view "$ISSUE_NUMBER" --json id --jq '.id')
-if [[ -z "$ISSUE_ID" ]]; then
-  echo "Error: Could not find issue #$ISSUE_NUMBER" >&2
-  exit 1
-fi
+ISSUE_ID=$(get_issue_id "$ISSUE_REF") || exit 1
 
 # Query available issue types for the organization
 # Issue types are defined at the org level
@@ -90,4 +105,5 @@ if echo "$RESULT" | jq -e '.errors' > /dev/null 2>&1; then
 fi
 
 ISSUE_URL=$(echo "$RESULT" | jq -r '.data.updateIssueIssueType.issue.url')
-echo "Set issue type to '$TYPE_NAME' on $ISSUE_URL"
+echo "Set issue type to '$TYPE_NAME' on $DISPLAY_REF"
+echo "  $ISSUE_URL"

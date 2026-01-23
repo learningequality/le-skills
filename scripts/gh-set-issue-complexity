@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Sets the complexity field in an issue's body
+# Usage: gh-set-issue-complexity <issue-ref> <complexity>
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Example: gh-set-issue-complexity kolibri#14099 medium
+#
+# Adds "Complexity: <value>" to the issue body if not present,
+# or updates it if already present.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
+if [[ $# -lt 2 ]]; then
+  echo "Usage: gh-set-issue-complexity <issue-ref> <complexity>" >&2
+  echo "Examples:" >&2
+  echo "  gh-set-issue-complexity 123 medium" >&2
+  echo "  gh-set-issue-complexity kolibri#123 high" >&2
+  echo "Complexity: high, medium, or low" >&2
+  exit 1
+fi
+
+ISSUE_REF="$1"
+COMPLEXITY="$2"
+
+# Validate complexity
+COMPLEXITY_LOWER=$(echo "$COMPLEXITY" | tr '[:upper:]' '[:lower:]')
+if [[ "$COMPLEXITY_LOWER" != "high" && "$COMPLEXITY_LOWER" != "medium" && "$COMPLEXITY_LOWER" != "low" ]]; then
+  echo "Error: complexity must be high, medium, or low (got: $COMPLEXITY)" >&2
+  exit 1
+fi
+
+# Parse the issue reference
+PARSED=$(parse_issue_ref "$ISSUE_REF") || exit 1
+read -r REPO NUMBER <<< "$PARSED"
+
+# Build repo argument if cross-repo
+if [[ "$REPO" != "-" ]]; then
+  REPO_ARG="-R $REPO"
+  DISPLAY_REF="${REPO}#${NUMBER}"
+else
+  REPO_ARG=""
+  DISPLAY_REF="#${NUMBER}"
+fi
+
+# Get current issue body
+CURRENT_BODY=$(gh issue view "$NUMBER" $REPO_ARG --json body --jq '.body')
+
+if [[ -z "$CURRENT_BODY" ]]; then
+  echo "Error: Could not fetch issue $DISPLAY_REF" >&2
+  exit 1
+fi
+
+# Check if complexity already exists in body
+if echo "$CURRENT_BODY" | grep -qiE "^complexity:\s*(high|medium|low)"; then
+  # Update existing complexity
+  NEW_BODY=$(echo "$CURRENT_BODY" | sed -E "s/^[Cc]omplexity:\s*(high|medium|low)/Complexity: $COMPLEXITY_LOWER/")
+  echo "Updating existing complexity to '$COMPLEXITY_LOWER' in $DISPLAY_REF..."
+else
+  # Add complexity at the end
+  NEW_BODY="$CURRENT_BODY
+
+Complexity: $COMPLEXITY_LOWER"
+  echo "Adding complexity '$COMPLEXITY_LOWER' to $DISPLAY_REF..."
+fi
+
+# Update the issue
+gh issue edit "$NUMBER" $REPO_ARG --body "$NEW_BODY"
+
+echo "Done. $DISPLAY_REF now has Complexity: $COMPLEXITY_LOWER"

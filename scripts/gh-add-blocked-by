@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
 # Adds a blocking relationship between issues using GraphQL API
 # Usage: gh-add-blocked-by <blocked-issue> <blocker-issue>
-# Example: gh-add-blocked-by 123 100
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
 if [[ $# -ne 2 ]]; then
   echo "Usage: gh-add-blocked-by <blocked-issue> <blocker-issue>" >&2
-  echo "Example: gh-add-blocked-by 123 100" >&2
-  echo "  This makes issue #123 blocked by #100" >&2
+  echo "Examples:" >&2
+  echo "  gh-add-blocked-by 123 100              # current repo" >&2
+  echo "  gh-add-blocked-by kolibri#123 kolibri#100" >&2
+  echo "  gh-add-blocked-by org/repo#123 org/repo#100" >&2
   exit 1
 fi
 
-BLOCKED_NUMBER="$1"
-BLOCKER_NUMBER="$2"
+BLOCKED_REF="$1"
+BLOCKER_REF="$2"
 
 # Get issue IDs
-BLOCKED_ID=$(gh issue view "$BLOCKED_NUMBER" --json id --jq '.id')
-if [[ -z "$BLOCKED_ID" ]]; then
-  echo "Error: Could not find blocked issue #$BLOCKED_NUMBER" >&2
-  exit 1
-fi
-
-BLOCKER_ID=$(gh issue view "$BLOCKER_NUMBER" --json id --jq '.id')
-if [[ -z "$BLOCKER_ID" ]]; then
-  echo "Error: Could not find blocker issue #$BLOCKER_NUMBER" >&2
-  exit 1
-fi
+BLOCKED_ID=$(get_issue_id "$BLOCKED_REF") || exit 1
+BLOCKER_ID=$(get_issue_id "$BLOCKER_REF") || exit 1
 
 # Add the blocking relationship
 RESULT=$(gh api graphql \
@@ -50,4 +50,4 @@ if echo "$RESULT" | jq -e '.errors' > /dev/null 2>&1; then
   exit 1
 fi
 
-echo "Issue #$BLOCKED_NUMBER is now blocked by #$BLOCKER_NUMBER"
+echo "$(format_issue_ref "$BLOCKED_REF") is now blocked by $(format_issue_ref "$BLOCKER_REF")"

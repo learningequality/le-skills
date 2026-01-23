@@ -1,32 +1,35 @@
 #!/usr/bin/env bash
 # Adds a sub-issue (child) to a parent issue using GraphQL API
 # Usage: gh-add-sub-issue <parent-issue> <child-issue>
-# Example: gh-add-sub-issue 100 123
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Example: gh-add-sub-issue kolibri#100 kolibri#123
+#   This makes issue #123 a sub-issue of #100
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
 if [[ $# -ne 2 ]]; then
   echo "Usage: gh-add-sub-issue <parent-issue> <child-issue>" >&2
-  echo "Example: gh-add-sub-issue 100 123" >&2
-  echo "  This makes issue #123 a sub-issue of #100" >&2
+  echo "Examples:" >&2
+  echo "  gh-add-sub-issue 100 123              # current repo" >&2
+  echo "  gh-add-sub-issue kolibri#100 kolibri#123" >&2
+  echo "  This makes the child a sub-issue of the parent" >&2
   exit 1
 fi
 
-PARENT_NUMBER="$1"
-CHILD_NUMBER="$2"
+PARENT_REF="$1"
+CHILD_REF="$2"
 
 # Get issue IDs
-PARENT_ID=$(gh issue view "$PARENT_NUMBER" --json id --jq '.id')
-if [[ -z "$PARENT_ID" ]]; then
-  echo "Error: Could not find parent issue #$PARENT_NUMBER" >&2
-  exit 1
-fi
-
-CHILD_ID=$(gh issue view "$CHILD_NUMBER" --json id --jq '.id')
-if [[ -z "$CHILD_ID" ]]; then
-  echo "Error: Could not find child issue #$CHILD_NUMBER" >&2
-  exit 1
-fi
+PARENT_ID=$(get_issue_id "$PARENT_REF") || exit 1
+CHILD_ID=$(get_issue_id "$CHILD_REF") || exit 1
 
 # Add the sub-issue relationship
 RESULT=$(gh api graphql \
@@ -59,6 +62,6 @@ fi
 
 PARENT_URL=$(echo "$RESULT" | jq -r '.data.addSubIssue.issue.url')
 CHILD_URL=$(echo "$RESULT" | jq -r '.data.addSubIssue.subIssue.url')
-echo "Added #$CHILD_NUMBER as sub-issue of #$PARENT_NUMBER"
+echo "$(format_issue_ref "$CHILD_REF") is now a sub-issue of $(format_issue_ref "$PARENT_REF")"
 echo "  Parent: $PARENT_URL"
 echo "  Child:  $CHILD_URL"
