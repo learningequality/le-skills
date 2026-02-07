@@ -62,9 +62,62 @@ Detect UI changes by scanning diff for:
 **If UI changes detected:**
 1. Start dev server if detectable (package.json, manage.py, etc.) OR ask user to start it and provide URL
 2. Use `capturing-ui-screenshots` skill to automate capture
-3. Include captured assets in PR description
+3. Include captured assets in PR description using table format (see below)
 
 Don't create PR without screenshots for UI work.
+
+### Screenshot Formatting
+
+Never include screenshots as raw images in the PR body — they render too large. Always use a table to constrain their size.
+
+**Updates to existing UI** — two-column before/after table:
+
+```markdown
+| Before | After |
+|--------|-------|
+| ![Before](url) | ![After](url) |
+```
+
+**Updates with multiple states** (e.g. empty, loaded, error) — three-column table with description:
+
+```markdown
+| State | Before | After |
+|-------|--------|-------|
+| Empty list | ![Before empty](url) | ![After empty](url) |
+| With items | ![Before items](url) | ![After items](url) |
+| Error | ![Before error](url) | ![After error](url) |
+```
+
+**Novel UI features** (no prior state to compare) — omit the Before column:
+
+```markdown
+| Screenshot |
+|------------|
+| ![Feature](url) |
+```
+
+Or with multiple states:
+
+```markdown
+| State | Screenshot |
+|-------|------------|
+| Default | ![Default](url) |
+| Active | ![Active](url) |
+```
+
+### Screen Recordings for Interactive Elements
+
+Prefer a video recording over static screenshots when the change involves animations, transitions, drag-and-drop, or multi-step interactions that are hard to convey in a single image.
+
+Use the `capturing-ui-screenshots` skill's `video` command to record, then upload via `upload-to-imgur`.
+
+GitHub markdown does not support inline video playback. Include recordings as a text link alongside a representative screenshot:
+
+```markdown
+| Screenshot | Recording |
+|------------|-----------|
+| ![Feature](screenshot_url) | [View recording](video_url) |
+```
 
 ### Identifying Risky Areas
 
