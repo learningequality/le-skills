@@ -1,15 +1,13 @@
 ---
 name: creating-pull-requests
-description: Use when creating pull requests and monitoring CI - discovers PR templates via gh-get-templates, builds description iteratively following template structure, monitors CI using gh-ci-* scripts (workaround for fine-grained PATs)
+description: This skill should be used when the user asks to create a pull request, open a PR, submit changes for review, push and create a PR, or monitor CI status after pushing. Covers the full lifecycle: discovering and applying PR templates, building the description section by section, creating the PR via gh CLI, monitoring CI to completion, and diagnosing/fixing CI failures.
 ---
 
 # Creating Pull Requests
 
-## Scripts Location
+## Scripts
 
-This skill uses helper scripts from the le-skills plugin. The scripts are located at `{PLUGIN_ROOT}/scripts/` where `{PLUGIN_ROOT}` is two directories up from this skill's base directory.
-
-When running scripts, use the full path: `{PLUGIN_ROOT}/scripts/gh-ci-wait` (replace `{PLUGIN_ROOT}` with the actual path shown in "Base directory for this skill").
+Helper scripts (`gh-ci-wait`, `gh-get-templates`, etc.) are on PATH via the session startup hook.
 
 ## Overview
 
@@ -17,22 +15,22 @@ Create PRs using repository templates and monitor CI to completion. Uses helper 
 
 ## Core Workflow
 
-1. **Discover templates** - `{PLUGIN_ROOT}/scripts/gh-get-templates pr`
-2. **Fetch template** - `{PLUGIN_ROOT}/scripts/gh-get-templates pr <name>`
+1. **Discover templates** - `gh-get-templates pr`
+2. **Fetch template** - `gh-get-templates pr <name>`
 3. **Build iteratively** - Section by section following template
 4. **Create PR** - `gh pr create --body "$(cat <<'EOF' ... EOF)"`
-5. **Monitor CI** - `{PLUGIN_ROOT}/scripts/gh-ci-wait`
-6. **Fix failures** - `{PLUGIN_ROOT}/scripts/gh-ci-failures`, `{PLUGIN_ROOT}/scripts/gh-ci-logs`, fix, push, re-monitor
+5. **Monitor CI** - `gh-ci-wait`
+6. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
 
 ## Template Discovery
 
 ```bash
 # List available PR templates
-{PLUGIN_ROOT}/scripts/gh-get-templates pr
+gh-get-templates pr
 
 # Fetch template content
-{PLUGIN_ROOT}/scripts/gh-get-templates pr default
-{PLUGIN_ROOT}/scripts/gh-get-templates pr some_template.md
+gh-get-templates pr default
+gh-get-templates pr some_template.md
 ```
 
 Checks repo first, falls back to org `.github` repo.
@@ -41,7 +39,7 @@ Checks repo first, falls back to org `.github` repo.
 
 ## Section-by-Section Building
 
-**NEVER WRITE FULL PR BODY AT ONCE.**
+Build the PR body one section at a time. Never compose the entire body in a single pass.
 
 For each template section:
 1. Gather context: `git log --oneline main..HEAD`
@@ -159,20 +157,20 @@ EOF
 
 | Script | Purpose |
 |--------|---------|
-| `{PLUGIN_ROOT}/scripts/gh-ci-status [branch]` | Check current CI status |
-| `{PLUGIN_ROOT}/scripts/gh-ci-wait [branch]` | Poll until CI completes |
-| `{PLUGIN_ROOT}/scripts/gh-ci-failures [branch]` | Get failed job details |
-| `{PLUGIN_ROOT}/scripts/gh-ci-logs [branch] [lines]` | Get failure logs |
+| `gh-ci-status [branch]` | Check current CI status |
+| `gh-ci-wait [branch]` | Poll until CI completes |
+| `gh-ci-failures [branch]` | Get failed job details |
+| `gh-ci-logs [branch] [lines]` | Get failure logs |
 
 All default to current branch.
 
 ```bash
 # After push, wait for CI
-{PLUGIN_ROOT}/scripts/gh-ci-wait
+gh-ci-wait
 
 # If failed
-{PLUGIN_ROOT}/scripts/gh-ci-failures
-{PLUGIN_ROOT}/scripts/gh-ci-logs
+gh-ci-failures
+gh-ci-logs
 ```
 
 ## Fixing Failures
@@ -187,7 +185,7 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash {base}
 
 # Push and re-monitor
 git push --force-with-lease
-{PLUGIN_ROOT}/scripts/gh-ci-wait
+gh-ci-wait
 ```
 
 ## Common Failures

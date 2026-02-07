@@ -1,15 +1,13 @@
 ---
 name: writing-github-issues
-description: Use when creating GitHub issues via gh CLI - enforces iterative section-by-section writing, template discovery via API, label fetching, and GraphQL for relationships instead of body text
+description: This skill should be used when the user asks to create a GitHub issue, write an issue, file a bug, open a feature request, make a tracking issue, or create sub-issues. Enforces iterative section-by-section writing with template discovery, label fetching, and structured API calls for issue relationships.
 ---
 
 # Writing GitHub Issues
 
-## Scripts Location
+## Scripts
 
-This skill uses helper scripts from the le-skills plugin. The scripts are located at `{PLUGIN_ROOT}/scripts/` where `{PLUGIN_ROOT}` is two directories up from this skill's base directory.
-
-When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual path shown in "Base directory for this skill").
+Helper scripts (`gh-get-templates`, `gh-set-issue-type`, `gh-add-sub-issue`, etc.) are on PATH via the session startup hook.
 
 ## Overview
 
@@ -26,8 +24,8 @@ When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual
 5. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building)
 6. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 7. **Create issue** - Use composed body with `gh issue create --body`
-8. **Set issue type** - If template specifies a type, run `{PLUGIN_ROOT}/scripts/gh-set-issue-type`
-9. **Use scripts for relationships** - Parent/child and blocking via `{PLUGIN_ROOT}/scripts/gh-add-sub-issue` and `{PLUGIN_ROOT}/scripts/gh-add-blocked-by`
+8. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
+9. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
 
 ## Template Discovery and Fetching
 
@@ -35,7 +33,7 @@ When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual
 
 ```bash
 # Step 1: Discover templates (checks repo, then org .github)
-{PLUGIN_ROOT}/scripts/gh-get-templates issue
+gh-get-templates issue
 ```
 
 **Step 2: Present ALL templates to the user**
@@ -64,7 +62,7 @@ Then use AskUserQuestion with the most likely options based on context, ALWAYS i
 **Step 3: Fetch chosen template content**
 
 ```bash
-{PLUGIN_ROOT}/scripts/gh-get-templates issue enhancement_issue.md
+gh-get-templates issue enhancement_issue.md
 ```
 
 **Parse template headers:** Look for `## Heading` patterns to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
@@ -111,25 +109,7 @@ Does this capture it?"
 - When creating sub-tasks, include relevant image URLs in a "Design Spec" section
 - Use GitHub image URLs directly (e.g., `https://github.com/user-attachments/assets/...`)
 
-**Use Figma designs when a Figma URL is provided:**
-
-When the user provides a Figma URL (or one is referenced in a parent issue), use the `figma-explore.py` script to explore and export relevant screens:
-
-```bash
-# List all frames in the Figma file
-{PLUGIN_ROOT}/scripts/figma-explore.py list "<figma-url>"
-
-# Export a specific frame as PNG
-{PLUGIN_ROOT}/scripts/figma-explore.py export "<figma-url>" "<node-id>" --output ./screenshot.png
-```
-
-**Workflow:**
-1. Run `list` to see all available frames with their names and IDs
-2. Identify frames relevant to the issue being written (match by name)
-3. Export relevant frames using `export`
-4. Include exported images in the issue (upload to GitHub or reference)
-
-**Requires:** `FIGMA_TOKEN` environment variable (Personal Access Token from Figma account settings)
+**Use Figma designs when a Figma URL is provided.** See `references/figma-integration.md` for the `figma-explore.py` workflow.
 
 **Counter-rationalizations:**
 - "I can draft something reasonable" → Your guess ≠ their intent. Ask.
@@ -166,81 +146,7 @@ Include this section, or skip it?
 - Don't compose everything then show it
 - ONE section at a time, always
 
-Work through template headers iteratively, **asking before drafting**:
-
-```
-Partner: "Create issue for user authentication"
-You: [Discovers templates]
-You: "Found these templates:
-- bug_issue.md
-- enhancement_issue.md
-- epic_issue.md
-- product_issue.md
-- technical_task_issue.md
-
-Which template should we use?"
-Partner: "Enhancement"
-You: [Fetches enhancement_issue.md, sees headers: Description, Context (optional), Acceptance Criteria, Additional Context (optional). Notes type: enhancement in frontmatter]
-You: "Starting with Description. Before I draft:
-- What authentication method are you adding? (OAuth, username/password, SSO?)
-- What's the main problem this solves?
-- Any specific providers or constraints?"
-
-Partner: "OAuth with Google. Users currently can't log in at all."
-You: "Got it. Based on that:
-
-## Description
-Add Google OAuth authentication to allow users to log in.
-
-Does this capture it?"
-
-Partner: "Yes, but mention we might add more providers later"
-You: "Updated. Next is **Context** (optional). A few questions:
-- What's the current state? (No auth at all, or basic auth exists?)
-- Any technical constraints I should mention? (Framework, existing auth code?)
-
-Or skip this section?"
-
-Partner: "No auth currently. We're using Express."
-You: "Based on that:
-
-### Context
-The application currently has no authentication system. Backend uses Express.
-
-Include this, or skip?"
-
-Partner: "Include it"
-You: "Now Acceptance Criteria. What needs to be true for this to be done?
-- What should users be able to do?
-- Any specific behaviors around sessions, errors, etc.?
-- Testing requirements?"
-
-Partner: "Users log in with Google, sessions persist, handle errors gracefully, needs tests"
-You: "Based on that:
-
-## Acceptance Criteria
-- [ ] Users can authenticate via Google OAuth
-- [ ] Sessions persist across browser restarts
-- [ ] Auth errors display user-friendly messages
-- [ ] Tests cover OAuth flow
-
-What am I missing?"
-
-Partner: "Add error handling criteria"
-You: "Updated. Next is **Additional Context** (optional):
-
-Any links, related issues, or additional notes to include? Or skip?"
-
-Partner: "Skip"
-You: [Fetches labels]
-You: "Here are available labels: backend, frontend, enhancement, tech-debt. Which apply?"
-Partner: "backend, enhancement"
-You: [Creates issue, then sets type]
-You: "Issue created. Template specified type 'enhancement', setting it now..."
-You: [Runs: {PLUGIN_ROOT}/scripts/gh-set-issue-type <issue-number> enhancement]
-```
-
-**Why iterative:** User can refine each section before moving on. Full issues require re-reading everything per edit.
+For a complete dialogue example showing this workflow end-to-end, see `examples/iterative-building-example.md`.
 
 ## Acceptance Criteria - ALWAYS Required
 
@@ -373,51 +279,31 @@ This issue blocks #456
 - "Blockers section makes it visible" → GitHub UI shows relationships when using API
 - "This is how we've always done it" → Text in body isn't machine-readable, API is
 
-✅ **Use the helper scripts in `{PLUGIN_ROOT}/scripts/`:**
+✅ **Use the helper scripts:**
 
 **Sub-issues (parent/child):**
 ```bash
 # Add issue #123 as sub-issue of #100
-{PLUGIN_ROOT}/scripts/gh-add-sub-issue 100 123
+gh-add-sub-issue 100 123
 ```
 
 **Blocking relationships:**
 ```bash
 # Make issue #123 blocked by #100
-{PLUGIN_ROOT}/scripts/gh-add-blocked-by 123 100
+gh-add-blocked-by 123 100
 ```
 
 **Setting issue type (from template frontmatter):**
 ```bash
 # Set issue #123 to type "Bug"
-{PLUGIN_ROOT}/scripts/gh-set-issue-type 123 Bug
+gh-set-issue-type 123 Bug
 ```
 
 **Principle:** Use the scripts. Don't inline GraphQL. Don't improvise.
 
 ## Common Rationalizations
 
-| Excuse | Reality |
-|--------|---------|
-| "Full issue is more complete" | Iterative enables feedback. ONE section at a time. |
-| "I'll write comprehensive issue based on skill" | Comprehensive ≠ all at once. Build section by section. |
-| "I can draft something reasonable" | Your guess ≠ their intent. ASK first, draft second. |
-| "Asking questions slows things down" | Rework from wrong assumptions is slower. Ask first. |
-| "The context is obvious" | Make it explicit. Confirm your understanding. |
-| "I'll draft and they can correct me" | Tempts blind acceptance. Ask first to surface their intent. |
-| "I'll just list templates in text" | Use AskUserQuestion for proper UI. Always include custom option. |
-| "Steps help developers" | Steps = prescriptive. Criteria let devs think. |
-| "Proposed Implementation guides development" | Guidance = prescriptive. Forbidden section name. |
-| "These are standard labels" | Always `gh label list`. Never invent. |
-| "P1 and P2 might both apply" | Priority labels are mutually exclusive. Only ONE. |
-| "Task lists create interactive checkboxes" | Checkboxes = to-do list, not issue relationships. Use scripts. |
-| "Blockers section makes it visible" | GitHub UI shows relationships. Use `gh-add-blocked-by`. |
-| "Dependencies section is normal practice" | Normal ≠ correct. Use scripts for relationships. |
-| "I'll just inline the GraphQL" | Use the scripts. Don't improvise GraphQL. |
-| "Skip template check to save time" | Takes 5 seconds. Shows professionalism. |
-| "This template fits best" | Show ALL templates. User decides which fits. |
-| "This optional section isn't needed" | Ask about EVERY optional section. User decides. |
-| "I'll skip this optional section to save time" | Never skip without asking. Always offer the choice. |
+If you catch yourself rationalizing a shortcut, check `references/common-rationalizations.md` for the full table of excuses vs. reality. The key ones: never draft before asking, never write the full issue at once, never skip templates, never inline GraphQL.
 
 ## Red Flags - STOP Immediately
 
@@ -443,41 +329,27 @@ This issue blocks #456
 
 **All of these mean: STOP. Delete. Start over following the workflow.**
 
-## Quick Reference
+## Quick Reference Checklists
 
-**Every issue:**
-1. Discover templates: `{PLUGIN_ROOT}/scripts/gh-get-templates issue`
-2. **List ALL templates** in text, then use AskUserQuestion (always include "None (custom headers)")
-3. Fetch template: `{PLUGIN_ROOT}/scripts/gh-get-templates issue <name>`
-4. Parse headers from template (or ask for custom headers if none chosen). **Note the `type` field in frontmatter.**
-5. `gh label list`
-6. Build section by section: **ASK clarifying questions FIRST, then draft using their words**
-7. For optional sections, always ask "include or skip?"
-8. **ALWAYS add Acceptance Criteria section** (even if not in template)
-9. Suggest labels - watch for mutually exclusive groups (only ONE priority label)
-10. Create: `gh issue create --title "..." --body "$(cat <<EOF\n...\nEOF\n)"`
-11. **Set issue type if template specifies one:** `{PLUGIN_ROOT}/scripts/gh-set-issue-type <issue-number> <type>`
-12. **Use scripts for relationships** (never inline GraphQL)
-
-**Interrogative checklist:**
+**Interrogative:**
 - [ ] Asked clarifying questions before drafting each section
 - [ ] Used context from earlier in session (related issues, materials provided)
 - [ ] Drafted using user's words, not assumptions
 - [ ] Confirmed each section before moving on
 - [ ] Included design spec images from parent issue where relevant
 
-**Criteria checklist:**
+**Criteria:**
 - [ ] Outcomes, not steps
 - [ ] Context is fine
 - [ ] User decisions are fine
 - [ ] No copy-paste instructions
 
-**Labels checklist:**
+**Labels:**
 - [ ] From `gh label list` only
 - [ ] In labels, not title
 - [ ] Only ONE from each mutually exclusive group (P0/P1/P2, etc.)
 
-**Helper scripts (`{PLUGIN_ROOT}/scripts/`):**
+**Helper scripts:**
 - `gh-get-templates issue [name]` - Discover or fetch issue templates
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship

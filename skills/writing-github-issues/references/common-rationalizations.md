@@ -1,0 +1,23 @@
+# Common Rationalizations
+
+| Excuse | Reality |
+|--------|---------|
+| "Full issue is more complete" | Iterative enables feedback. ONE section at a time. |
+| "I'll write comprehensive issue based on skill" | Comprehensive ≠ all at once. Build section by section. |
+| "I can draft something reasonable" | Your guess ≠ their intent. ASK first, draft second. |
+| "Asking questions slows things down" | Rework from wrong assumptions is slower. Ask first. |
+| "The context is obvious" | Make it explicit. Confirm your understanding. |
+| "I'll draft and they can correct me" | Tempts blind acceptance. Ask first to surface their intent. |
+| "I'll just list templates in text" | Use AskUserQuestion for proper UI. Always include custom option. |
+| "Steps help developers" | Steps = prescriptive. Criteria let devs think. |
+| "Proposed Implementation guides development" | Guidance = prescriptive. Forbidden section name. |
+| "These are standard labels" | Always `gh label list`. Never invent. |
+| "P1 and P2 might both apply" | Priority labels are mutually exclusive. Only ONE. |
+| "Task lists create interactive checkboxes" | Checkboxes = to-do list, not issue relationships. Use scripts. |
+| "Blockers section makes it visible" | GitHub UI shows relationships. Use `gh-add-blocked-by`. |
+| "Dependencies section is normal practice" | Normal ≠ correct. Use scripts for relationships. |
+| "I'll just inline the GraphQL" | Use the scripts. Don't improvise GraphQL. |
+| "Skip template check to save time" | Takes 5 seconds. Shows professionalism. |
+| "This template fits best" | Show ALL templates. User decides which fits. |
+| "This optional section isn't needed" | Ask about EVERY optional section. User decides. |
+| "I'll skip this optional section to save time" | Never skip without asking. Always offer the choice. |

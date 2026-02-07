@@ -46,7 +46,7 @@ It needs these permissions:
 Organization:
  Read access to issue types
 
-Repisitory:
+Repository:
  Read access to actions, code, commit statuses, and metadata
  Read and Write access to issues and pull requests
 

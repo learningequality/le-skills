@@ -1,6 +1,6 @@
 ---
 name: planning-iteration
-description: Use when starting an iteration (sprint) to visualize issue dependencies as a Gantt-style markdown table, identify parallel work tracks, and detect potential missing dependencies via semantic analysis
+description: This skill should be used when the user asks to plan an iteration, plan a sprint, schedule GitHub issues, create a Gantt chart from issues, visualize issue dependencies, or identify parallel work tracks.
 ---
 
 # Planning Iteration
@@ -9,7 +9,7 @@ Visualize iteration work as a Gantt-style table showing dependencies, parallel t
 
 ## Scripts
 
-Located at `{PLUGIN_ROOT}/scripts/`:
+Helper scripts are on PATH via the session startup hook.
 
 | Script | Purpose |
 |--------|---------|
@@ -17,8 +17,6 @@ Located at `{PLUGIN_ROOT}/scripts/`:
 | `gh-format-iteration-table <plan.json>` | Writes Markdown table to `/tmp/iteration-schedule.md`, prints path |
 | `gh-set-issue-complexity <issue> <complexity>` | Updates an issue's body with complexity value |
 | `gh-add-blocked-by <issue> <blocker>` | Adds a blocked-by dependency to an issue |
-| `gh-add-sub-issue <parent> <child>` | Makes child a sub-issue of parent |
-| `gh-set-issue-type <issue> <type>` | Sets the GitHub issue type |
 
 ## Issue Reference Formats
 
@@ -39,15 +37,15 @@ Ask user for:
 ### 2. Fetch Issues
 
 ```bash
-{PLUGIN_ROOT}/scripts/gh-plan-iteration --start-date 2026-01-27 --weeks 2 \
-  kolibri-design-system#1195 kolibri#13436 kolibri#13437 > /tmp/iteration-plan.json
+gh-plan-iteration --start-date <START_DATE> --weeks <WEEKS> \
+  <ISSUE_REFS...> > /tmp/iteration-plan.json
 ```
 
-**Then use the Read tool to read `/tmp/iteration-plan.json`.** Do NOT try to parse/transform with jq in bash - it fails on escaping. Just read the file and process it yourself.
+Read `/tmp/iteration-plan.json` to process the result. Do not parse with jq in bash -- JSON escaping causes failures.
 
-**DO NOT display the schedule yet.** The dependency graph may be incomplete.
+**Do not display the schedule yet.** The dependency graph may be incomplete.
 
-### 3. Analyze for Missing Dependencies (Claude's Job - DO THIS FIRST)
+### 3. Analyze for Missing Dependencies (Critical - Before Display)
 
 **This must happen BEFORE displaying the schedule.** If dependencies are wrong, the topological sort is wrong, and the schedule is meaningless.
 
@@ -85,13 +83,13 @@ Should I add these dependencies? (This will update the GitHub issues)
 
 If user confirms, add dependencies:
 ```bash
-{PLUGIN_ROOT}/scripts/gh-add-blocked-by kolibri#14101 kolibri#14100
+gh-add-blocked-by kolibri#14101 kolibri#14100
 ```
 
 Then **re-fetch** the issues to get updated blocked_by lists:
 ```bash
-{PLUGIN_ROOT}/scripts/gh-plan-iteration --start-date 2026-01-27 --weeks 2 \
-  kolibri-design-system#1195 kolibri#13436 kolibri#13437 > /tmp/iteration-plan.json
+gh-plan-iteration --start-date <START_DATE> --weeks <WEEKS> \
+  <ISSUE_REFS...> > /tmp/iteration-plan.json
 ```
 
 ### 5. Handle Missing Complexity
@@ -101,7 +99,7 @@ Check `schedule.warnings.missing_complexity`. For each issue listed:
 1. **Ask the user** what complexity it should be (High=3 days, Medium=2, Low=1)
 2. **Update the GitHub issue** with their answer:
    ```bash
-   {PLUGIN_ROOT}/scripts/gh-set-issue-complexity kolibri#14099 medium
+   gh-set-issue-complexity kolibri#14099 medium
    ```
 3. **Re-run** the plan script to get updated schedule
 
@@ -112,7 +110,7 @@ Check `schedule.warnings.missing_complexity`. For each issue listed:
 Only now, with correct dependencies and complexity, generate the schedule:
 
 ```bash
-{PLUGIN_ROOT}/scripts/gh-format-iteration-table /tmp/iteration-plan.json
+gh-format-iteration-table /tmp/iteration-plan.json
 ```
 
 This writes a Markdown table with clickable issue links to `/tmp/iteration-schedule.md`. Tell the user the file path so they can open it in VS Code or a markdown viewer to see the rendered table with working links.
@@ -193,7 +191,7 @@ No overflow warnings - work completes within the iteration.
 | Problem | Solution |
 |---------|----------|
 | `gh` command not found | Install GitHub CLI |
-| Permission denied on scripts | `chmod +x {PLUGIN_ROOT}/scripts/gh-*` |
+| Permission denied on scripts | `chmod +x gh-*` |
 | "No sub-issues found" | Issue may not have sub-issues - it will be included directly |
 | Circular dependency error | Check blocked_by relationships for cycles |
 

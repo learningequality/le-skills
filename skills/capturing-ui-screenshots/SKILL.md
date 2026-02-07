@@ -1,15 +1,13 @@
 ---
 name: capturing-ui-screenshots
-description: Use when developing UI features, validating UI changes, or when PRs need screenshots - enables agents to visually inspect pages, diagnose issues from console errors, and iteratively debug frontend interfaces
+description: This skill should be used when the user asks to take a screenshot of a web page, capture the UI, record a video of a web interaction, visually verify frontend changes, debug CSS or layout issues, or attach UI screenshots to a pull request. Uses Playwright-based capture-ui.py for screenshots, video recordings, console error diagnostics, and responsive viewport testing.
 ---
 
 # Capturing UI Screenshots
 
-## Scripts Location
+## Scripts
 
-This skill uses helper scripts from the le-skills plugin. The scripts are located at `{PLUGIN_ROOT}/scripts/` where `{PLUGIN_ROOT}` is two directories up from this skill's base directory.
-
-When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual path shown in "Base directory for this skill").
+Helper scripts (`capture-ui.py`, `upload-to-imgur`, etc.) are on PATH via the session startup hook.
 
 ## Overview
 
@@ -39,25 +37,25 @@ Caller provides:
 
 ```bash
 # Simple screenshot
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/admin/conversations/1/"
+capture-ui.py capture "http://localhost:8000/admin/conversations/1/"
 
 # Screenshot with custom output
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output ui-change.png
+capture-ui.py capture "http://localhost:8000/page" --output ui-change.png
 
 # Screenshot with auth
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/admin/" \
+capture-ui.py capture "http://localhost:8000/admin/" \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret
 
 # Screenshot after interactions
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+capture-ui.py capture "http://localhost:8000/page" \
   --actions '[{"click": "#button"}, {"wait": 1000}]'
 
 # Custom viewport size (default: 1280x720)
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812
+capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812
 
 # Video recording with interactions
-{PLUGIN_ROOT}/scripts/capture-ui.py video "http://localhost:8000/page" \
+capture-ui.py video "http://localhost:8000/page" \
   --actions '[{"click": "#play-button"}, {"wait": 2000}, {"click": "#stop-button"}]'
 ```
 
@@ -101,12 +99,12 @@ GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-i
 
 ```bash
 # Upload and get URL (extract path from JSON output)
-path=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" | jq -r '.screenshot')
-url=$({PLUGIN_ROOT}/scripts/upload-to-imgur "$path")
+path=$(capture-ui.py capture "http://localhost:8000/page" | jq -r '.screenshot')
+url=$(upload-to-imgur "$path")
 
 # Or use --path-only for simpler piping
-path=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --path-only)
-url=$({PLUGIN_ROOT}/scripts/upload-to-imgur "$path")
+path=$(capture-ui.py capture "http://localhost:8000/page" --path-only)
+url=$(upload-to-imgur "$path")
 
 # Add to PR comment
 gh pr comment 19 --body "![Screenshot]($url)"
@@ -135,7 +133,7 @@ This loop lets you autonomously debug and refine frontend interfaces. Use it whe
 ### Checking Console Errors
 
 ```bash
-result=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page")
+result=$(capture-ui.py capture "http://localhost:8000/page")
 echo "$result" | jq '.console[] | select(.type == "error")'
 ```
 
@@ -147,12 +145,12 @@ When modifying existing UI, capture a baseline before making changes:
 
 ```bash
 # Before changes
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output before.png
+capture-ui.py capture "http://localhost:8000/page" --output before.png
 
 # ... make code changes ...
 
 # After changes
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output after.png
+capture-ui.py capture "http://localhost:8000/page" --output after.png
 ```
 
 Read both images to confirm your changes had the intended visual effect and didn't introduce regressions elsewhere on the page.
@@ -163,13 +161,13 @@ Test responsive layouts by capturing at different viewport sizes:
 
 ```bash
 # Desktop (default)
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output desktop.png
+capture-ui.py capture "http://localhost:8000/page" --output desktop.png
 
 # Tablet
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 768 --height 1024 --output tablet.png
+capture-ui.py capture "http://localhost:8000/page" --width 768 --height 1024 --output tablet.png
 
 # Mobile
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812 --output mobile.png
+capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812 --output mobile.png
 ```
 
 Read all three to check layout, overflow, and readability at each breakpoint.
@@ -180,17 +178,17 @@ Use actions to reach specific UI states before capturing:
 
 ```bash
 # Verify error state renders correctly
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/form" \
+capture-ui.py capture "http://localhost:8000/form" \
   --actions '[{"click": "#submit-btn"}, {"wait": 500}]' \
   --output error-state.png
 
 # Verify dropdown menu appearance
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+capture-ui.py capture "http://localhost:8000/page" \
   --actions '[{"click": ".menu-trigger"}, {"wait": 300}]' \
   --output menu-open.png
 
 # Verify tooltip on hover
-{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+capture-ui.py capture "http://localhost:8000/page" \
   --actions '[{"hover": ".info-icon"}, {"wait": 300}]' \
   --output tooltip.png
 ```
