@@ -1,6 +1,6 @@
 ---
 name: github-pr-review
-description: Use when asked to review a PR, review code changes, or provide feedback on a GitHub pull request - gathers full context from linked issues, performs question-driven code review with severity labels, checks CI status, and submits findings as pending review for user to edit before publishing
+description: Use when asked to review a PR, review code changes, or provide feedback on a GitHub pull request - gathers full context from linked issues, performs question-driven code review with severity labels, checks CI status, and submits findings as pending review by default (or publishes directly when instructed)
 ---
 
 # GitHub PR Review
@@ -17,7 +17,7 @@ Review PRs using a three-phase process that mirrors human engineering review pra
 2. **Code Review Phase** - Technical review with question-driven analysis
 3. **Completeness Phase** - Verify the PR is whole and CI passes
 
-Output is a pending GitHub review that the user edits before publishing.
+By default, output is a pending GitHub review that the user edits before publishing. When explicitly instructed to submit autonomously, the review can be published directly.
 
 ## Phase 1: Context Gathering
 
@@ -67,25 +67,43 @@ Questions you cannot answer from the code become PR comments asking the author.
 
 ### Review Checklist
 
-Work through these criteria:
+Work through these criteria. If the project has a code quality guide or AGENTS.md, also review against its project-specific conventions.
 
 **Correctness:**
 - Does any code look buggy?
 - Does it have sufficient defensive logic against edge cases?
-- Are unit tests achieving accurate coverage (not hacking to make tests pass)?
+- Does the code depend on undocumented behavior (implicit ordering, unspecified defaults, internal structure of third-party objects)?
+- Are resources (files, connections, timers, event listeners) released by the same scope that acquires them?
+- Are credentials, URLs, ports, or thresholds externalized to configuration rather than hardcoded?
+- Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
 
 **Design:**
-- Could the code be simplified while still achieving its purpose?
+- Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
 - Are there worthwhile optimizations?
-- Does the code fit within expected patterns and conventions?
+- Does the code fit within the project's established patterns, conventions, and domain vocabulary? Are names specific and intention-revealing?
 - Could it be more readable?
 - Does it have sufficient comments where needed?
+- Were existing comments preserved and updated to reflect changes, not stripped to "clean up"?
+- Are new fields or state derivable from existing data? Prefer computed properties over stored redundancy.
 - Does it depart from familiar structure unnecessarily?
 
+**Architecture:**
+- Does each concern (validation, permissions, error handling) live at exactly one layer, not reimplemented across multiple?
+- Are interfaces minimal? If something can be private, it should be.
+- Does code tell objects what to do, or does it inspect their state, make decisions, then update them externally?
+- Is behavior shared through composition and delegation rather than class inheritance?
+- At system boundaries, are shared representations generated from a single source of truth rather than manually duplicated?
+
+**Testing:**
+- Do tests assert behavior (inputs and outputs) rather than implementation details?
+- Are mocks limited to hard boundaries (network, filesystem, external services), not used to isolate internal modules?
+- Are unit tests achieving accurate coverage (not hacking to make tests pass)?
+- Were any existing tests modified, weakened, or deleted? If so, was the underlying behavior intentionally changed, or were tests loosened to accommodate the new code?
+
 **Principles:**
-- DRY - Can anything be consolidated?
+- DRY - Can anything be consolidated? But identical code is only duplication if it changes for the same reason — don't extract shared code that merely looks similar.
 - SRP - Should anything be separated?
-- Rule of Three - Is there premature abstraction?
+- Rule of Three - Is there premature abstraction? Wait for three occurrences before extracting.
 
 ### Severity Labels
 
@@ -143,7 +161,9 @@ For any failing check, investigate and add a **blocking** comment with suggested
 - Is this a breaking change?
 - Does that fit within the PR's stated context?
 
-## Submit Pending Review
+## Submit Review
+
+By default, submit as a **pending review** so the user can edit before publishing. Only submit autonomously when explicitly instructed to do so.
 
 Submit findings and specific praise as comments. Generic praise ("looks good", "nice work") should stay in the summary, but specific praise tied to review criteria is valuable as inline comments (e.g., "Good defensive check for the null case here").
 
@@ -156,7 +176,7 @@ Be constructive and encouraging, especially for community contributors:
 
 ### API Call
 
-Omit the `event` field to create a pending review (the user can edit before publishing):
+Omit the `event` field to create a pending review (default):
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews \
@@ -172,6 +192,14 @@ gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews \
 EOF
 ```
 
+**Autonomous submission:** When instructed to publish directly, add the `event` field to the JSON body. Choose based on findings:
+
+| Findings | Event |
+|----------|-------|
+| Any **blocking** issues | `REQUEST_CHANGES` |
+| Only **suggestions** and **nitpicks** | `COMMENT` |
+| No issues found | `APPROVE` |
+
 - `line`: absolute line number from `nl -ba`
 - `side`: `RIGHT` for additions/unchanged, `LEFT` for deletions
 - Prefix each comment body with severity in bold
@@ -183,7 +211,8 @@ Note: The `body` field creates a pending comment, but may not prefill the "Finis
 Provide:
 1. Link to the PR
 2. Summary of findings by severity
-3. Instruction: Go to PR -> Files changed -> "Finish your review" to edit, then submit or discard
+3. If pending: Instruction to go to PR -> Files changed -> "Finish your review" to edit, then submit or discard
+4. If submitted autonomously: Confirm the review was published and what event was used
 
 ## Common Errors
 
