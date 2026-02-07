@@ -1,6 +1,6 @@
 ---
 name: capturing-ui-screenshots
-description: Use when developing UI features or when PRs need screenshots - captures screenshots for development feedback (verify changes, check console errors) and for PR documentation
+description: Use when developing UI features, validating UI changes, or when PRs need screenshots - enables agents to visually inspect pages, diagnose issues from console errors, and iteratively debug frontend interfaces
 ---
 
 # Capturing UI Screenshots
@@ -13,12 +13,14 @@ When running scripts, use the full path (replace `{PLUGIN_ROOT}` with the actual
 
 ## Overview
 
-Capture screenshots and recordings using Playwright for two purposes:
+Capture screenshots and recordings using Playwright. The `capture` command returns both a screenshot AND console output as JSON, giving you two complementary feedback channels:
 
-1. **Development feedback** - Verify UI changes work correctly, check for console errors, test interactions iteratively
-2. **PR documentation** - Provide reviewers with visual evidence of UI changes
+1. **Visual inspection** - Read the screenshot file to see exactly what the user would see. You are a multimodal model and can analyze screenshots directly.
+2. **Console diagnostics** - Parse console errors, warnings, and logs from the JSON output to identify runtime issues invisible to the eye.
 
-The `capture` command returns both a screenshot AND console output, making it useful for debugging during development.
+This makes the skill useful for:
+- **Iterative UI debugging** - Capture, view, diagnose, fix, and verify in a loop without human visual feedback
+- **PR documentation** - Provide reviewers with visual evidence of UI changes
 
 ## Prerequisites
 
@@ -51,10 +53,15 @@ Caller provides:
 {PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
   --actions '[{"click": "#button"}, {"wait": 1000}]'
 
+# Custom viewport size (default: 1280x720)
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812
+
 # Video recording with interactions
 {PLUGIN_ROOT}/scripts/capture-ui.py video "http://localhost:8000/page" \
   --actions '[{"click": "#play-button"}, {"wait": 2000}, {"click": "#stop-button"}]'
 ```
+
+**Note:** Screenshots are captured as full-page (scrolling the entire page height). Videos use the specified viewport dimensions.
 
 ## Output
 
@@ -79,6 +86,8 @@ JSON array of interaction objects:
 | Fill | `{"fill": ["selector", "value"]}` | `{"fill": ["#email", "test@example.com"]}` |
 | Wait | `{"wait": milliseconds}` | `{"wait": 1000}` |
 | Scroll | `{"scroll": "selector"}` | `{"scroll": "#footer"}` |
+| Hover | `{"hover": "selector"}` | `{"hover": ".tooltip-trigger"}` |
+| Key press | `{"press": "key"}` | `{"press": "Escape"}` |
 
 ## Authentication Flow
 
@@ -105,24 +114,93 @@ gh pr comment 19 --body "![Screenshot]($url)"
 
 **Limitations:** Images 20MB, Videos 200MB/60s. Longer recordings require manual upload.
 
-## Development Workflow
+## Agentic UI Development Workflow
 
-Use screenshots iteratively during development:
+You are a multimodal model. When you capture a screenshot, **read the image file** to see what the page looks like. Combined with console output, this gives you full feedback on the state of the UI without needing a human to describe what they see.
+
+### The Core Loop
 
 ```
-1. Make code change
-2. Capture screenshot (check visual result + console errors)
-3. If issues → fix and repeat
-4. When ready → upload for PR
+1. Capture screenshot → get JSON result
+2. Read the screenshot file → visually inspect the rendered page
+3. Check console output → identify errors, warnings, failed requests
+4. Diagnose issues from visual + console evidence
+5. Make code fixes
+6. Recapture → verify the fix worked
+7. Repeat until correct
 ```
 
-The JSON output includes console messages - check for errors:
+This loop lets you autonomously debug and refine frontend interfaces. Use it whenever you make UI changes.
+
+### Checking Console Errors
+
 ```bash
 result=$({PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page")
 echo "$result" | jq '.console[] | select(.type == "error")'
 ```
 
-Then view the screenshot to verify the visual result.
+Then read the screenshot path from the result to visually verify.
+
+### Before/After Comparison
+
+When modifying existing UI, capture a baseline before making changes:
+
+```bash
+# Before changes
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output before.png
+
+# ... make code changes ...
+
+# After changes
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output after.png
+```
+
+Read both images to confirm your changes had the intended visual effect and didn't introduce regressions elsewhere on the page.
+
+### Viewport Testing
+
+Test responsive layouts by capturing at different viewport sizes:
+
+```bash
+# Desktop (default)
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --output desktop.png
+
+# Tablet
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 768 --height 1024 --output tablet.png
+
+# Mobile
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812 --output mobile.png
+```
+
+Read all three to check layout, overflow, and readability at each breakpoint.
+
+### Interactive State Verification
+
+Use actions to reach specific UI states before capturing:
+
+```bash
+# Verify error state renders correctly
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/form" \
+  --actions '[{"click": "#submit-btn"}, {"wait": 500}]' \
+  --output error-state.png
+
+# Verify dropdown menu appearance
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+  --actions '[{"click": ".menu-trigger"}, {"wait": 300}]' \
+  --output menu-open.png
+
+# Verify tooltip on hover
+{PLUGIN_ROOT}/scripts/capture-ui.py capture "http://localhost:8000/page" \
+  --actions '[{"hover": ".info-icon"}, {"wait": 300}]' \
+  --output tooltip.png
+```
+
+### When to Use This Workflow
+
+- **After any UI code change** - Capture and verify visually instead of assuming correctness
+- **When debugging CSS/layout issues** - The screenshot shows you exactly what's wrong
+- **When console errors appear** - Cross-reference the visual state with error messages
+- **Before creating a PR** - Capture final state for PR documentation
 
 ## Integration with PR Creation
 

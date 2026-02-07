@@ -4,10 +4,10 @@ GitHub workflow skills for Claude Code by Learning Equality.
 
 ## Skills Included
 
-- **browser-testing** - Test UI changes interactively via Playwright
-- **capturing-ui-screenshots** - Capture screenshots/recordings for PRs
+- **capturing-ui-screenshots** - Capture screenshots/recordings for development feedback and PR documentation; enables agents to iteratively validate and debug UI
 - **creating-pull-requests** - Create PRs with template discovery and CI monitoring
 - **github-pr-review** - Review PRs with full context from linked issues
+- **planning-iteration** - Visualize iteration work as a Gantt-style markdown table with dependency analysis
 - **writing-github-issues** - Write issues iteratively with template and label discovery
 
 ## Installation
@@ -58,11 +58,14 @@ Preferably select "selected repositories" to limit access only to repositories t
 
 This plugin includes helper scripts that are automatically added to your PATH:
 
+- `capture-ui.py` - Screenshot/recording capture with Playwright
+- `upload-to-imgur` - Image hosting for PR screenshots
+- `figma-explore.py` - Figma file exploration and frame export
 - `gh-get-templates` - Discover PR/issue templates
 - `gh-ci-status`, `gh-ci-wait`, `gh-ci-failures`, `gh-ci-logs` - CI monitoring
-- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type` - Issue management
-- `capture-ui.py` - Screenshot/recording capture
-- `upload-to-imgur` - Image hosting for PR screenshots
+- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-complexity` - Issue management
+- `gh-plan-iteration`, `gh-format-iteration-table` - Iteration planning and visualization
+- `lib/gh-issue-lib.sh` - Shared library for issue operations (flexible reference parsing)
 
 ## Development
 
