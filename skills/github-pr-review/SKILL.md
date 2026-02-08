@@ -29,12 +29,15 @@ gh pr view <pr-number> --json number,title,body,baseRefName,headRefName,url,mile
 
 # For each linked issue, fetch details
 gh issue view <issue-number> --json title,body,labels
+
+# Get the repo's default branch
+gh api repos/{owner}/{repo} --jq '.default_branch'
 ```
 
 Summarize your understanding:
 - What is this PR trying to accomplish?
 - What issues/bugs does it address?
-- What branch is it targeting?
+- What branch is it targeting? What is the repo's default branch?
 - Are there acceptance criteria?
 
 If PR description is empty and no issues are linked, note this as a finding.
@@ -48,12 +51,26 @@ gh pr checkout <pr-number>
 gh pr diff <pr-number> --name-only
 ```
 
+### Classify Changed Files
+
+Classify changed files into:
+- **Source files**: non-test changed files
+- **Test files**: files matching `*test*`, `*spec*`, `tests/`, `__tests__/`
+- **Docs/config**: documentation, CI configs, package.json, etc.
+
 For each changed file, read with line numbers:
 ```bash
 nl -ba path/to/file
 ```
 
 Never infer line numbers from diff output. Always use `nl -ba`.
+
+### Large PRs (20+ source files)
+
+For PRs with more than 20 changed source files:
+1. Group files by directory
+2. Focus `nl -ba` reads on changed regions rather than full files — use `gh pr diff <pr-number> -- path/to/file` to identify changed line ranges, then read those regions with surrounding context
+3. Prioritize source files over docs/config and import-only changes
 
 ### Question-Driven Analysis
 
@@ -122,7 +139,13 @@ Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "I
 ### CI Status
 
 ```bash
-gh pr checks <pr-number>
+gh-ci-status <branch>
+
+# If failures found:
+gh-ci-failures <branch>
+
+# If logs needed:
+gh-ci-logs <branch>
 ```
 
 For any failing check, investigate and add a **blocking** comment with suggested resolution.
