@@ -32,7 +32,6 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
-
 FIGMA_API_BASE = "https://api.figma.com/v1"
 
 
@@ -47,7 +46,7 @@ def get_token() -> str:
         print("  2. Click your profile icon > Settings", file=sys.stderr)
         print("  3. Scroll to 'Personal access tokens'", file=sys.stderr)
         print("  4. Click 'Generate new token'", file=sys.stderr)
-        print("  5. Export as: export FIGMA_TOKEN=\"your-token-here\"", file=sys.stderr)
+        print('  5. Export as: export FIGMA_TOKEN="your-token-here"', file=sys.stderr)
         sys.exit(1)
     return token
 
@@ -101,12 +100,14 @@ def find_frames(node: dict, page_name: str = "", depth: int = 0) -> list:
 
     # Include frames, components, and component sets (but not deeply nested ones)
     if node_type in ("FRAME", "COMPONENT", "COMPONENT_SET") and depth <= 2:
-        frames.append({
-            "id": node_id,
-            "name": node_name,
-            "type": node_type,
-            "page": page_name,
-        })
+        frames.append(
+            {
+                "id": node_id,
+                "name": node_name,
+                "type": node_type,
+                "page": page_name,
+            }
+        )
 
     # Recurse into children
     for child in node.get("children", []):
@@ -153,17 +154,13 @@ def list_frames(file_key: str, token: str) -> None:
         print()
 
 
-def export_frame(file_key: str, node_id: str, token: str,
-                 output: Optional[str] = None, scale: float = 1.0) -> str:
+def export_frame(file_key: str, node_id: str, token: str, output: Optional[str] = None, scale: float = 1.0) -> str:
     """Export a specific frame as PNG."""
     # URL-encode the node ID (contains colons)
     encoded_id = urllib.parse.quote(node_id, safe="")
 
     # Request image URL from Figma
-    data = api_request(
-        f"/images/{file_key}?ids={encoded_id}&format=png&scale={scale}",
-        token
-    )
+    data = api_request(f"/images/{file_key}?ids={encoded_id}&format=png&scale={scale}", token)
 
     images = data.get("images", {})
     image_url = images.get(node_id)
@@ -192,7 +189,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Explore and export Figma designs",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__
+        epilog=__doc__,
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -205,8 +202,9 @@ def main():
     export_parser.add_argument("file", help="Figma file URL or key")
     export_parser.add_argument("node_id", help="Node ID to export (e.g., 1:234)")
     export_parser.add_argument("--output", "-o", help="Output file path")
-    export_parser.add_argument("--scale", "-s", type=float, default=1.0,
-                               help="Scale factor (default: 1.0, use 2.0 for retina)")
+    export_parser.add_argument(
+        "--scale", "-s", type=float, default=1.0, help="Scale factor (default: 1.0, use 2.0 for retina)"
+    )
 
     args = parser.parse_args()
     token = get_token()
@@ -217,11 +215,7 @@ def main():
 
     elif args.command == "export":
         output = export_frame(
-            file_key=file_key,
-            node_id=args.node_id,
-            token=token,
-            output=args.output,
-            scale=args.scale
+            file_key=file_key, node_id=args.node_id, token=token, output=args.output, scale=args.scale
         )
         print(output)
 

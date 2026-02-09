@@ -20,9 +20,12 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from playwright.sync_api import sync_playwright
 except ImportError:
-    print("Error: Playwright not installed. Run: pip install playwright && playwright install chromium", file=sys.stderr)
+    print(
+        "Error: Playwright not installed. Run: pip install playwright && playwright install chromium", file=sys.stderr
+    )
     sys.exit(1)
 
 
@@ -38,10 +41,17 @@ def authenticate(page, auth_url: str, username: str, password: str):
     page.wait_for_timeout(1000)
 
     # Common login form patterns (order matters - more specific first)
-    username_selectors = ['#username input', 'input[name="username"]', 'input[name="email"]', 'input[type="email"]', '#id_username', '#email']
-    password_selectors = ['#password input', 'input[name="password"]', 'input[type="password"]', '#id_password']
-    submit_selectors = ['button[type="submit"]', 'input[type="submit"]', '#login-button', '.login-button']
-    next_selectors = ['.login-btn', 'button:has-text("Next")', 'button:has-text("next")']
+    username_selectors = [
+        "#username input",
+        'input[name="username"]',
+        'input[name="email"]',
+        'input[type="email"]',
+        "#id_username",
+        "#email",
+    ]
+    password_selectors = ["#password input", 'input[name="password"]', 'input[type="password"]', "#id_password"]
+    submit_selectors = ['button[type="submit"]', 'input[type="submit"]', "#login-button", ".login-button"]
+    next_selectors = [".login-btn", 'button:has-text("Next")', 'button:has-text("next")']
 
     # Find and fill username
     username_filled = False
@@ -52,7 +62,7 @@ def authenticate(page, auth_url: str, username: str, password: str):
                 locator.fill(username)
                 username_filled = True
                 break
-        except:
+        except Exception:
             continue
 
     if not username_filled:
@@ -66,7 +76,7 @@ def authenticate(page, auth_url: str, username: str, password: str):
             if locator.is_visible():
                 password_visible = True
                 break
-        except:
+        except Exception:
             continue
 
     # Two-step login: click Next button first
@@ -79,7 +89,7 @@ def authenticate(page, auth_url: str, username: str, password: str):
                     # Wait for password form to appear
                     page.wait_for_timeout(1000)
                     break
-            except:
+            except Exception:
                 continue
 
     # Find and fill password
@@ -89,7 +99,7 @@ def authenticate(page, auth_url: str, username: str, password: str):
             if locator.is_visible():
                 locator.fill(password)
                 break
-        except:
+        except Exception:
             continue
 
     # Submit
@@ -99,7 +109,7 @@ def authenticate(page, auth_url: str, username: str, password: str):
             if locator.is_visible():
                 locator.click()
                 break
-        except:
+        except Exception:
             continue
 
     # Wait for navigation
@@ -135,11 +145,15 @@ def execute_actions(page, actions: list, pace: int = 0):
             page.wait_for_timeout(pace)
 
 
-
-
-def capture_video(url: str, actions: list = None, output: str = None,
-                  auth_url: str = None, username: str = None, password: str = None,
-                  viewport: tuple = (1280, 720)) -> str:
+def capture_video(
+    url: str,
+    actions: list = None,
+    output: str = None,
+    auth_url: str = None,
+    username: str = None,
+    password: str = None,
+    viewport: tuple = (1280, 720),
+) -> str:
     """Capture a video recording of interactions on the page."""
     if output is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -153,7 +167,7 @@ def capture_video(url: str, actions: list = None, output: str = None,
         context = browser.new_context(
             viewport={"width": viewport[0], "height": viewport[1]},
             record_video_dir=str(video_dir),
-            record_video_size={"width": viewport[0], "height": viewport[1]}
+            record_video_size={"width": viewport[0], "height": viewport[1]},
         )
         page = context.new_page()
 
@@ -167,7 +181,10 @@ def capture_video(url: str, actions: list = None, output: str = None,
 
         # Check if we got redirected to login
         if "login" in page.url.lower() and not auth_url:
-            print(f"Error: Page redirected to login ({page.url}). Provide --auth-url, --username, --password", file=sys.stderr)
+            print(
+                f"Error: Page redirected to login ({page.url}). Provide --auth-url, --username, --password",
+                file=sys.stderr,
+            )
             context.close()
             browser.close()
             sys.exit(1)
@@ -190,9 +207,15 @@ def capture_video(url: str, actions: list = None, output: str = None,
     return str(output_path)
 
 
-def capture(url: str, actions: list = None, output: str = None,
-            auth_url: str = None, username: str = None, password: str = None,
-            viewport: tuple = (1280, 720)) -> dict:
+def capture(
+    url: str,
+    actions: list = None,
+    output: str = None,
+    auth_url: str = None,
+    username: str = None,
+    password: str = None,
+    viewport: tuple = (1280, 720),
+) -> dict:
     """Capture a screenshot, optionally after executing actions.
 
     Returns dict with screenshot path, final URL, and any console messages.
@@ -209,11 +232,10 @@ def capture(url: str, actions: list = None, output: str = None,
         page = context.new_page()
 
         # Capture console messages
-        page.on("console", lambda msg: console_messages.append({
-            "type": msg.type,
-            "text": msg.text,
-            "location": msg.location
-        }))
+        page.on(
+            "console",
+            lambda msg: console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
+        )
 
         # Authenticate if needed
         if auth_url and username and password:
@@ -225,7 +247,10 @@ def capture(url: str, actions: list = None, output: str = None,
 
         # Check if we got redirected to login
         if "login" in page.url.lower() and not auth_url:
-            print(f"Error: Page redirected to login ({page.url}). Provide --auth-url, --username, --password", file=sys.stderr)
+            print(
+                f"Error: Page redirected to login ({page.url}). Provide --auth-url, --username, --password",
+                file=sys.stderr,
+            )
             browser.close()
             sys.exit(1)
 
@@ -237,11 +262,7 @@ def capture(url: str, actions: list = None, output: str = None,
         page.screenshot(path=output, full_page=True)
         browser.close()
 
-    return {
-        "screenshot": output,
-        "console": console_messages,
-        "url": url
-    }
+    return {"screenshot": output, "console": console_messages, "url": url}
 
 
 def main():
@@ -283,7 +304,7 @@ def main():
                 auth_url=args.auth_url,
                 username=args.username,
                 password=args.password,
-                viewport=(args.width, args.height)
+                viewport=(args.width, args.height),
             )
             if args.path_only:
                 print(result["screenshot"])
@@ -299,7 +320,7 @@ def main():
                 auth_url=args.auth_url,
                 username=args.username,
                 password=args.password,
-                viewport=(args.width, args.height)
+                viewport=(args.width, args.height),
             )
             print(output)
 

@@ -10,7 +10,7 @@ TEMP_FILE=$(mktemp)
 OUTPUT_FILE="/tmp/iteration-schedule.md"
 
 # Cleanup on exit
-trap "rm -f $TEMP_FILE" EXIT
+trap 'rm -f "$TEMP_FILE"' EXIT
 
 # Colors for output
 RED='\033[0;31m'

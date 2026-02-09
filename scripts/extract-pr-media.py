@@ -53,7 +53,8 @@ def extract_media_urls(body: str) -> list[dict]:
 
     # GitHub user-attachments (may appear as plain URLs outside markdown syntax)
     for m in re.finditer(
-        r"https://github\.com/user-attachments/assets/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", body
+        r"https://github\.com/user-attachments/assets/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}",
+        body,
     ):
         add(m.group(0), "github_attachment")
 
@@ -62,15 +63,11 @@ def extract_media_urls(body: str) -> list[dict]:
         add(m.group(0), "video_link")
 
     # YouTube
-    for m in re.finditer(
-        r"https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)[^\s)>]+", body
-    ):
+    for m in re.finditer(r"https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)[^\s)>]+", body):
         add(m.group(0), "youtube")
 
     # Loom
-    for m in re.finditer(
-        r"https?://(?:www\.)?loom\.com/share/[^\s)>]+", body
-    ):
+    for m in re.finditer(r"https?://(?:www\.)?loom\.com/share/[^\s)>]+", body):
         add(m.group(0), "loom")
 
     return urls
@@ -187,8 +184,7 @@ def extract_frames(video_path: str, output_dir: str, prefix: str, max_frames: in
     fps = 0.5  # default: 1 frame per 2 seconds
     try:
         probe = subprocess.run(
-            ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-             "-of", "csv=p=0", video_path],
+            ["ffprobe", "-v", "quiet", "-show_entries", "format=duration", "-of", "csv=p=0", video_path],
             capture_output=True,
             text=True,
         )
@@ -219,8 +215,7 @@ def main():
     )
     parser.add_argument(
         "--output-dir",
-        help="Directory for downloaded files (created if missing). "
-        "Defaults to a new /tmp/pr-media-* directory.",
+        help="Directory for downloaded files (created if missing). Defaults to a new /tmp/pr-media-* directory.",
     )
     args = parser.parse_args()
 
@@ -287,11 +282,13 @@ def main():
             if ffmpeg_ok:
                 frames = extract_frames(final_path, workdir, content_hash)
 
-            videos.append({
-                "path": final_path,
-                "url": url,
-                "frames": frames,
-            })
+            videos.append(
+                {
+                    "path": final_path,
+                    "url": url,
+                    "frames": frames,
+                }
+            )
 
     manifest = {
         "images": images,

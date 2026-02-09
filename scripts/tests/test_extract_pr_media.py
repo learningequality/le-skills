@@ -4,7 +4,8 @@ import io
 import json
 import urllib.error
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
+from unittest.mock import patch
 
 import pytest
 
@@ -61,11 +62,7 @@ class TestMarkdownImages:
         ]
 
     def test_inside_table(self):
-        body = (
-            "| Screenshot |\n"
-            "|------------|\n"
-            "| ![Feature](https://imgur.com/abc123.png) |"
-        )
+        body = "| Screenshot |\n|------------|\n| ![Feature](https://imgur.com/abc123.png) |"
         result = extract_media_urls(body)
         assert urls(result) == ["https://imgur.com/abc123.png"]
 
@@ -139,9 +136,7 @@ class TestGitHubUserAttachments:
     def test_basic(self):
         body = "https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-ef0123456789"
         result = extract_media_urls(body)
-        assert urls(result) == [
-            "https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-ef0123456789"
-        ]
+        assert urls(result) == ["https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-ef0123456789"]
         assert sources(result) == ["github_attachment"]
 
     def test_inside_markdown_image(self):
@@ -171,7 +166,6 @@ class TestGitHubUserAttachments:
         result = extract_media_urls(body)
         assert len(result) == 1
         assert result[0]["source"] == "github_attachment"
-
 
     def test_malformed_uuid_rejected(self):
         """A UUID-like string that doesn't match the 8-4-4-4-12 pattern should not match."""
@@ -261,10 +255,7 @@ class TestLoom:
 
 class TestDeduplication:
     def test_same_url_twice(self):
-        body = (
-            "![A](https://example.com/img.png)\n"
-            "![B](https://example.com/img.png)"
-        )
+        body = "![A](https://example.com/img.png)\n![B](https://example.com/img.png)"
         result = extract_media_urls(body)
         assert len(result) == 1
 
@@ -563,7 +554,8 @@ class TestContentAddressable:
         with (
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(tmp_path)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -577,10 +569,7 @@ class TestContentAddressable:
 
     def test_same_content_same_filename(self, tmp_path):
         """Two URLs with identical content should produce the same file path."""
-        stdin_data = (
-            "![a](https://example.com/a.png)\n"
-            "![b](https://other.com/b.png)"
-        )
+        stdin_data = "![a](https://example.com/a.png)\n![b](https://other.com/b.png)"
         stdout_buf = io.StringIO()
 
         # Both URLs return the same bytes
@@ -594,7 +583,8 @@ class TestContentAddressable:
         with (
             patch("urllib.request.urlopen", side_effect=urlopen_side_effect),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(tmp_path)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -611,21 +601,21 @@ class TestContentAddressable:
 
     def test_different_content_different_filenames(self, tmp_path):
         """Two URLs with different content should produce different file paths."""
-        stdin_data = (
-            "![a](https://example.com/a.png)\n"
-            "![b](https://example.com/b.jpg)"
-        )
+        stdin_data = "![a](https://example.com/a.png)\n![b](https://example.com/b.jpg)"
         stdout_buf = io.StringIO()
 
-        responses = iter([
-            _make_streaming_response(MINIMAL_PNG),
-            _make_streaming_response(MINIMAL_JPEG),
-        ])
+        responses = iter(
+            [
+                _make_streaming_response(MINIMAL_PNG),
+                _make_streaming_response(MINIMAL_JPEG),
+            ]
+        )
 
         with (
             patch("urllib.request.urlopen", side_effect=lambda url, **kw: next(responses)),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(tmp_path)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -646,7 +636,8 @@ class TestContentAddressable:
         with (
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(tmp_path)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -710,7 +701,8 @@ class TestOutputDir:
         with (
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(tmp_path)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -734,7 +726,8 @@ class TestOutputDir:
         with (
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch.object(
-                mod.sys, "argv",
+                mod.sys,
+                "argv",
                 ["extract-pr-media", "--output-dir", str(out)],
             ),
             patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
@@ -869,6 +862,7 @@ class TestExtractFrames:
 
     def test_keeps_default_fps_for_short_video(self, tmp_path):
         """Short videos keep the default 0.5 fps rate."""
+
         def run_side_effect(cmd, **kwargs):
             result = MagicMock()
             if cmd[0] == "ffprobe":

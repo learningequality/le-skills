@@ -16,30 +16,34 @@ Examples:
   gh-plan-iteration --start-date 2025-01-27 --weeks 2 '#123' 'other-repo#456'
 """
 
-import sys
+import argparse
 import json
 import re
-import argparse
 import subprocess
-from datetime import datetime, timedelta
+import sys
 from collections import defaultdict
-from typing import Optional, Dict, List, Tuple
+from datetime import datetime
+from datetime import timedelta
+from typing import Dict
+from typing import List
+from typing import Optional
+from typing import Tuple
 
 # Complexity to days mapping
 COMPLEXITY_DAYS = {
-    'high': 3,
-    'medium': 2,
-    'low': 1,
+    "high": 3,
+    "medium": 2,
+    "low": 1,
 }
 DEFAULT_COMPLEXITY_DAYS = 1
 
 # Track emojis for parallel work
-TRACK_EMOJIS = ['🔵', '🟢', '🟡', '🔴', '🟣', '🟠', '⚪', '🟤']
+TRACK_EMOJIS = ["🔵", "🟢", "🟡", "🔴", "🟣", "🟠", "⚪", "🟤"]
 
 
 def run_gh_command(args: List[str]) -> str:
     """Run a gh CLI command and return output."""
-    result = subprocess.run(['gh'] + args, capture_output=True, text=True)
+    result = subprocess.run(["gh"] + args, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"gh command failed: {result.stderr}")
     return result.stdout
@@ -48,11 +52,11 @@ def run_gh_command(args: List[str]) -> str:
 def get_current_repo() -> Tuple[str, str]:
     """Get current repo's owner and name."""
     try:
-        output = run_gh_command(['repo', 'view', '--json', 'owner,name', '-q', '.owner.login + " " + .name'])
+        output = run_gh_command(["repo", "view", "--json", "owner,name", "-q", '.owner.login + " " + .name'])
         parts = output.strip().split()
         if len(parts) == 2:
             return parts[0], parts[1]
-    except:
+    except Exception:
         pass
     raise RuntimeError("Cannot determine current repository. Use fully qualified refs (owner/repo#123).")
 
@@ -60,19 +64,19 @@ def get_current_repo() -> Tuple[str, str]:
 def parse_issue_ref(ref: str, default_owner: str = None, default_repo: str = None) -> Tuple[str, str, int]:
     """Parse an issue reference into (owner, repo, number)."""
     # owner/repo#123
-    match = re.match(r'^([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)#(\d+)$', ref)
+    match = re.match(r"^([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)#(\d+)$", ref)
     if match:
         return match.group(1), match.group(2), int(match.group(3))
 
     # repo#123
-    match = re.match(r'^([a-zA-Z0-9_.-]+)#(\d+)$', ref)
+    match = re.match(r"^([a-zA-Z0-9_.-]+)#(\d+)$", ref)
     if match:
         if not default_owner:
             raise ValueError(f"Cannot parse '{ref}': no default owner. Use owner/repo#number format.")
         return default_owner, match.group(1), int(match.group(2))
 
     # #123 or 123
-    match = re.match(r'^#?(\d+)$', ref)
+    match = re.match(r"^#?(\d+)$", ref)
     if match:
         if not default_owner or not default_repo:
             raise ValueError(f"Cannot parse '{ref}': no default repo. Use owner/repo#number format.")
@@ -94,13 +98,13 @@ def fetch_sub_issues(owner: str, repo: str, number: int) -> List[Tuple[str, str,
       }}
     }}
     '''
-    output = run_gh_command(['api', 'graphql', '-f', f'query={query}'])
+    output = run_gh_command(["api", "graphql", "-f", f"query={query}"])
     data = json.loads(output)
 
     sub_issues = []
-    nodes = data.get('data', {}).get('repository', {}).get('issue', {}).get('subIssues', {}).get('nodes', [])
+    nodes = data.get("data", {}).get("repository", {}).get("issue", {}).get("subIssues", {}).get("nodes", [])
     for node in nodes:
-        sub_issues.append((owner, repo, node['number']))
+        sub_issues.append((owner, repo, node["number"]))
 
     return sub_issues
 
@@ -134,24 +138,24 @@ def fetch_issue_details(issues: List[Tuple[str, str, int]]) -> Dict[str, dict]:
         ''')
 
     query = "query {" + "".join(query_parts) + "}"
-    output = run_gh_command(['api', 'graphql', '-f', f'query={query}'])
+    output = run_gh_command(["api", "graphql", "-f", f"query={query}"])
     data = json.loads(output)
 
     # Transform to keyed output
     result = {}
     for alias, (repo, number) in alias_map.items():
         key = f"{repo}#{number}"
-        issue_data = data.get('data', {}).get(alias, {}).get('issue', {})
+        issue_data = data.get("data", {}).get(alias, {}).get("issue", {})
         if issue_data:
             blocked_by = []
-            for node in issue_data.get('blockedBy', {}).get('nodes', []):
+            for node in issue_data.get("blockedBy", {}).get("nodes", []):
                 blocked_by.append(f"{node['repository']['name']}#{node['number']}")
 
             result[key] = {
-                'number': issue_data['number'],
-                'title': issue_data['title'],
-                'body': issue_data['body'] or '',
-                'blocked_by': blocked_by,
+                "number": issue_data["number"],
+                "title": issue_data["title"],
+                "body": issue_data["body"] or "",
+                "blocked_by": blocked_by,
             }
 
     return result
@@ -161,7 +165,7 @@ def parse_complexity(body: str) -> Optional[str]:
     """Extract complexity from issue body."""
     if not body:
         return None
-    match = re.search(r'complexity[^\n]*(high|medium|low)', body, re.IGNORECASE)
+    match = re.search(r"complexity[^\n]*(high|medium|low)", body, re.IGNORECASE)
     return match.group(1).lower() if match else None
 
 
@@ -173,7 +177,7 @@ def generate_working_days(start_date: datetime, num_weeks: int) -> List[str]:
 
     while len(days) < working_days_needed:
         if current.weekday() < 5:  # Skip weekends
-            label = current.strftime('%a %-m/%-d')
+            label = current.strftime("%a %-m/%-d")
             days.append(label)
         current += timedelta(days=1)
 
@@ -216,7 +220,7 @@ def assign_tracks(rows: List[dict], total_days: int) -> None:
     track_usage = defaultdict(list)
 
     for row in rows:
-        start, end = row['start_day'], row['end_day']
+        start, end = row["start_day"], row["end_day"]
 
         assigned = False
         for track_idx, emoji in enumerate(TRACK_EMOJIS):
@@ -227,13 +231,13 @@ def assign_tracks(rows: List[dict], total_days: int) -> None:
                     break
 
             if not conflicts:
-                row['track'] = emoji
+                row["track"] = emoji
                 track_usage[track_idx].append((start, end))
                 assigned = True
                 break
 
         if not assigned:
-            row['track'] = TRACK_EMOJIS[0]
+            row["track"] = TRACK_EMOJIS[0]
             track_usage[0].append((start, end))
 
 
@@ -247,14 +251,14 @@ def build_schedule(issues: dict, start_date: datetime, num_weeks: int) -> dict:
     missing_complexity = []
 
     for key, issue in issues.items():
-        complexity = parse_complexity(issue.get('body', ''))
+        complexity = parse_complexity(issue.get("body", ""))
         if complexity is None:
             missing_complexity.append(key)
             complexities[key] = DEFAULT_COMPLEXITY_DAYS
         else:
             complexities[key] = COMPLEXITY_DAYS[complexity]
 
-        blocked_by = issue.get('blocked_by', [])
+        blocked_by = issue.get("blocked_by", [])
         blocked_by = [str(b) for b in blocked_by]
         dependencies[key] = [b for b in blocked_by if b in issues]
 
@@ -282,12 +286,12 @@ def build_schedule(issues: dict, start_date: datetime, num_weeks: int) -> dict:
             overflow.append(issue_key)
 
         row = {
-            'issue': issue_key,
-            'title': issue.get('title', f'Issue {issue_key}'),
-            'start_day': start_day,
-            'end_day': min(end_day, total_days - 1),
-            'overflow': is_overflow,
-            'track': '',
+            "issue": issue_key,
+            "title": issue.get("title", f"Issue {issue_key}"),
+            "start_day": start_day,
+            "end_day": min(end_day, total_days - 1),
+            "overflow": is_overflow,
+            "track": "",
         }
         rows.append(row)
         end_days[issue_key] = end_day
@@ -295,30 +299,30 @@ def build_schedule(issues: dict, start_date: datetime, num_weeks: int) -> dict:
     assign_tracks(rows, total_days)
 
     return {
-        'columns': columns,
-        'rows': rows,
-        'warnings': {
-            'missing_complexity': missing_complexity,
-            'overflow': overflow,
-        }
+        "columns": columns,
+        "rows": rows,
+        "warnings": {
+            "missing_complexity": missing_complexity,
+            "overflow": overflow,
+        },
     }
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Plan an iteration from GitHub issues',
+        description="Plan an iteration from GitHub issues",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__
+        epilog=__doc__,
     )
-    parser.add_argument('--start-date', required=True, help='Start date (YYYY-MM-DD)')
-    parser.add_argument('--weeks', type=int, required=True, help='Number of weeks')
-    parser.add_argument('issues', nargs='+', help='Issue references')
+    parser.add_argument("--start-date", required=True, help="Start date (YYYY-MM-DD)")
+    parser.add_argument("--weeks", type=int, required=True, help="Number of weeks")
+    parser.add_argument("issues", nargs="+", help="Issue references")
 
     args = parser.parse_args()
 
     # Parse start date
     try:
-        start_date = datetime.strptime(args.start_date, '%Y-%m-%d')
+        start_date = datetime.strptime(args.start_date, "%Y-%m-%d")
     except ValueError:
         print(f"Error: Invalid date format '{args.start_date}'. Use YYYY-MM-DD.", file=sys.stderr)
         sys.exit(1)
@@ -326,7 +330,7 @@ def main():
     # Get default owner/repo for relative references
     try:
         default_owner, default_repo = get_current_repo()
-    except:
+    except Exception:
         default_owner, default_repo = None, None
 
     # Parse issue references and expand sub-issues
@@ -377,13 +381,13 @@ def main():
 
     # Output combined result
     output = {
-        'issues': issues,  # Raw issue data for Claude to analyze
-        'schedule': schedule,  # Computed schedule
+        "issues": issues,  # Raw issue data for Claude to analyze
+        "schedule": schedule,  # Computed schedule
     }
     print(json.dumps(output, indent=2))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) == 1:
         print("Usage: gh-plan-iteration --start-date YYYY-MM-DD --weeks N <issue-refs...>", file=sys.stderr)
         print("Example: gh-plan-iteration --start-date 2025-01-27 --weeks 2 kolibri#13436", file=sys.stderr)

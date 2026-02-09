@@ -7,37 +7,36 @@ Input: JSON file from gh-plan-iteration (reads .schedule from the file)
 Output: Writes to /tmp/iteration-schedule.md and prints the path
 """
 
-import sys
 import json
-import subprocess
 import re
+import subprocess
+import sys
 
 # Block character for filled days
-BLOCK = '███'
-EMPTY = ''
+BLOCK = "███"
+EMPTY = ""
 
 # Maximum title length before truncation
 MAX_TITLE_LEN = 40
 
 # Output file path
-OUTPUT_FILE = '/tmp/iteration-schedule.md'
+OUTPUT_FILE = "/tmp/iteration-schedule.md"
 
 # GitHub base URL
-GITHUB_BASE = 'https://github.com'
+GITHUB_BASE = "https://github.com"
 
 
 def get_current_owner() -> str:
     """Get the current repo's owner from gh CLI."""
     try:
         result = subprocess.run(
-            ['gh', 'repo', 'view', '--json', 'owner', '-q', '.owner.login'],
-            capture_output=True, text=True
+            ["gh", "repo", "view", "--json", "owner", "-q", ".owner.login"], capture_output=True, text=True
         )
         if result.returncode == 0:
             return result.stdout.strip()
     except Exception:
         pass
-    return 'learningequality'  # fallback
+    return "learningequality"  # fallback
 
 
 def issue_ref_to_url(issue_ref: str, default_owner: str) -> str:
@@ -49,17 +48,17 @@ def issue_ref_to_url(issue_ref: str, default_owner: str) -> str:
         #123 or 123 -> https://github.com/{default_owner}/{current_repo}/issues/123
     """
     # owner/repo#number
-    match = re.match(r'^([^/]+)/([^#]+)#(\d+)$', issue_ref)
+    match = re.match(r"^([^/]+)/([^#]+)#(\d+)$", issue_ref)
     if match:
         return f"{GITHUB_BASE}/{match.group(1)}/{match.group(2)}/issues/{match.group(3)}"
 
     # repo#number
-    match = re.match(r'^([^#]+)#(\d+)$', issue_ref)
+    match = re.match(r"^([^#]+)#(\d+)$", issue_ref)
     if match:
         return f"{GITHUB_BASE}/{default_owner}/{match.group(1)}/issues/{match.group(2)}"
 
     # Just number
-    match = re.match(r'^#?(\d+)$', issue_ref)
+    match = re.match(r"^#?(\d+)$", issue_ref)
     if match:
         # Can't construct URL without repo info
         return None
@@ -71,54 +70,54 @@ def truncate_title(title: str, max_len: int = MAX_TITLE_LEN) -> str:
     """Truncate title with ellipsis if too long."""
     if len(title) <= max_len:
         return title
-    return title[:max_len - 3] + '...'
+    return title[: max_len - 3] + "..."
 
 
 def format_table(schedule: dict, default_owner: str) -> str:
     """Format schedule as Markdown table with linked issues."""
-    columns = schedule['columns']
-    rows = schedule['rows']
-    warnings = schedule.get('warnings', {})
+    columns = schedule["columns"]
+    rows = schedule["rows"]
+    warnings = schedule.get("warnings", {})
 
     # Sort rows by start_day, then by track
-    rows = sorted(rows, key=lambda r: (r['start_day'], r['track']))
-    overflow_issues = set(warnings.get('overflow', []))
+    rows = sorted(rows, key=lambda r: (r["start_day"], r["track"]))
+    overflow_issues = set(warnings.get("overflow", []))
 
     # Build header
-    header_parts = ['Issue', '⚪'] + columns
-    header = '| ' + ' | '.join(header_parts) + ' |'
+    header_parts = ["Issue", "⚪"] + columns
+    header = "| " + " | ".join(header_parts) + " |"
 
     # Build separator
-    separator = '|' + '|'.join(['---'] * len(header_parts)) + '|'
+    separator = "|" + "|".join(["---"] * len(header_parts)) + "|"
 
     # Build data rows
     data_rows = []
     for row in rows:
-        issue_ref = row['issue']
-        title = truncate_title(row['title'])
-        track = row['track']
-        start_day = row['start_day']
-        end_day = row['end_day']
-        is_overflow = row.get('overflow', False) or issue_ref in overflow_issues
+        issue_ref = row["issue"]
+        title = truncate_title(row["title"])
+        track = row["track"]
+        start_day = row["start_day"]
+        end_day = row["end_day"]
+        is_overflow = row.get("overflow", False) or issue_ref in overflow_issues
 
         # Build issue URL
         url = issue_ref_to_url(str(issue_ref), default_owner)
 
         # Format issue reference for display
-        display_ref = issue_ref if '#' in str(issue_ref) else f'#{issue_ref}'
+        display_ref = issue_ref if "#" in str(issue_ref) else f"#{issue_ref}"
 
         # Create linked issue cell
         if url:
-            link_text = f'{display_ref} {title}'
+            link_text = f"{display_ref} {title}"
             if is_overflow:
-                issue_cell = f'⚠️ [{link_text}]({url})'
+                issue_cell = f"⚠️ [{link_text}]({url})"
             else:
-                issue_cell = f'[{link_text}]({url})'
+                issue_cell = f"[{link_text}]({url})"
         else:
             if is_overflow:
-                issue_cell = f'⚠️ {display_ref} {title}'
+                issue_cell = f"⚠️ {display_ref} {title}"
             else:
-                issue_cell = f'{display_ref} {title}'
+                issue_cell = f"{display_ref} {title}"
 
         # Build day cells
         day_cells = []
@@ -129,12 +128,12 @@ def format_table(schedule: dict, default_owner: str) -> str:
                 day_cells.append(EMPTY)
 
         row_parts = [issue_cell, track] + day_cells
-        data_rows.append('| ' + ' | '.join(row_parts) + ' |')
+        data_rows.append("| " + " | ".join(row_parts) + " |")
 
     # Combine all parts
     lines = [header, separator] + data_rows
 
-    return '\n'.join(lines)
+    return "\n".join(lines)
 
 
 def main():
@@ -145,7 +144,7 @@ def main():
     filepath = sys.argv[1]
 
     try:
-        with open(filepath, 'r') as f:
+        with open(filepath, "r") as f:
             data = json.load(f)
     except FileNotFoundError:
         print(f"Error: File not found: {filepath}", file=sys.stderr)
@@ -155,13 +154,13 @@ def main():
         sys.exit(1)
 
     # Extract schedule from the plan output
-    if 'schedule' in data:
-        schedule = data['schedule']
+    if "schedule" in data:
+        schedule = data["schedule"]
     else:
         # Assume it's already just the schedule
         schedule = data
 
-    if not schedule.get('rows'):
+    if not schedule.get("rows"):
         print("Error: No rows in schedule", file=sys.stderr)
         sys.exit(1)
 
@@ -172,12 +171,12 @@ def main():
     table = format_table(schedule, default_owner)
 
     # Write to file
-    content = '# Iteration Schedule\n\n' + table + '\n'
-    with open(OUTPUT_FILE, 'w') as f:
+    content = "# Iteration Schedule\n\n" + table + "\n"
+    with open(OUTPUT_FILE, "w") as f:
         f.write(content)
 
     print(OUTPUT_FILE)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
