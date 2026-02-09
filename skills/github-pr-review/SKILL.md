@@ -11,11 +11,12 @@ description: This skill should be used when the user asks to review a PR, review
 
 ## Overview
 
-Review PRs using a three-phase process that mirrors human engineering review practices:
+Review PRs using a multi-phase process that mirrors human engineering review practices:
 
 1. **Context Phase** - Understand what the PR is trying to accomplish
 2. **Code Review Phase** - Technical review with question-driven analysis
-3. **Completeness Phase** - Verify the PR is whole and CI passes
+3. **UI Verification Phase** *(conditional)* - Visual inspection of UI changes
+4. **Completeness Phase** - Verify the PR is whole and CI passes
 
 By default, output is a pending GitHub review that the user edits before publishing. When explicitly instructed to submit autonomously, the review can be published directly.
 
@@ -134,7 +135,126 @@ Every finding gets a severity:
 
 Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion.
 
-## Phase 3: Completeness
+## Phase 3: UI Verification
+
+This phase only runs when the file classification from Phase 2 includes UI-related files. Skip it entirely otherwise.
+
+### Detection
+
+UI files match any of:
+- **Extensions:** `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.css`, `.scss`, `.less`, `.styled.ts`, `.styled.js`
+- **Paths containing:** `frontend/`, `client/`, `components/`, `ui/`, `pages/`, `views/`, `layouts/`, `styles/`
+
+### Extract and Download Media from PR Body
+
+Use `extract-pr-media.py` to find, download, and classify all media from the PR body. It handles markdown images, HTML images, GitHub user-attachments (detecting their content type), direct video URLs, and YouTube/Loom links. For videos, it extracts sample frames via `ffmpeg` if available.
+
+```bash
+gh pr view <pr-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/pr-media
+```
+
+Output is a JSON manifest:
+```json
+{
+  "images": [{"path": "/tmp/pr-media/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4.png", "url": "https://..."}],
+  "videos": [{"path": "/tmp/pr-media/d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1.mp4", "url": "https://...", "frames": ["/tmp/pr-media/d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1-frame-001.png"]}],
+  "external_videos": [{"url": "https://youtube.com/...", "source": "youtube"}],
+  "ffmpeg_available": true
+}
+```
+
+If the manifest contains any `images`, `videos`, or `external_videos`, follow Path A. Otherwise, follow Path B.
+
+### Path A: Media IS Present
+
+Read each image path from the manifest's `images` array with the Read tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
+
+**Visual inspection checklist:**
+- Layout and alignment — are elements properly positioned?
+- Visual completeness — does the UI look finished, or are there missing elements?
+- Consistency — does it match the visual patterns established in the codebase?
+- Accessibility indicators — sufficient contrast, focus states visible, text readable?
+- Responsive concerns — does the layout suggest it might break at other viewport sizes?
+
+Cross-reference the visual state with the code changes from Phase 2.
+
+Include visual findings as inline review comments with severity labels, attached to the relevant UI files.
+
+### Path B: No Screenshots Present
+
+Attempt to generate screenshots using `capture-ui.py` from the `capturing-ui-screenshots` skill.
+
+**1. Determine the dev server URL:**
+- Check `package.json` scripts for dev/start/serve commands and their ports
+- Look for common port patterns in config files (vite.config, next.config, webpack.config)
+- Check for `.env` or `.env.local` with `PORT` variables
+- Look at route definitions in changed files to determine which pages to capture
+
+**2. Generate screenshots:**
+
+```bash
+# Check if dev server is reachable
+curl -sf http://localhost:<port>/ > /dev/null
+
+# Capture each relevant page
+capture-ui.py capture "http://localhost:<port>/<route>" --output /tmp/ui-review-1.png --path-only
+```
+
+**3. If generation succeeds:**
+- Read the generated screenshots with the Read tool for visual inspection (same checklist as Path A)
+- Upload them:
+  ```bash
+  url=$(upload-to-imgur /tmp/ui-review-1.png)
+  ```
+- Post as a **separate PR comment** (not part of the review) using table formatting:
+
+  For a single screenshot:
+  ```markdown
+  gh pr comment <pr-number> --body '| Screenshot |
+  |------------|
+  | ![Page]('"$url"') |
+
+  *Screenshots generated during code review — no screenshots were included in the PR description.*'
+  ```
+
+  For multiple states:
+  ```markdown
+  gh pr comment <pr-number> --body '| State | Screenshot |
+  |-------|------------|
+  | Default | ![Default]('"$url1"') |
+  | Active | ![Active]('"$url2"') |
+
+  *Screenshots generated during code review — no screenshots were included in the PR description.*'
+  ```
+
+  For screenshots with a video recording:
+  ```markdown
+  gh pr comment <pr-number> --body '| Screenshot | Recording |
+  |------------|-----------|
+  | ![Feature]('"$screenshot_url"') | [View recording]('"$video_url"') |
+
+  *Screenshots generated during code review — no screenshots were included in the PR description.*'
+  ```
+
+- Use visual findings to inform the review — add inline comments with severity labels
+
+**4. If generation fails:**
+
+| Situation | Action |
+|-----------|--------|
+| No dev server URL detectable | **blocking** finding: request author add screenshots |
+| Dev server not reachable | **blocking** finding: request author add screenshots |
+| Playwright not installed | **blocking** finding: request author add screenshots |
+| `IMGUR_CLIENT_ID` not set | Generate and inspect locally, note inability to upload, **blocking** finding requesting author add screenshots |
+| Auth required for pages | Check for test credentials in codebase; if not found, **blocking** finding |
+| Many UI files changed (10+) | Prioritize user-facing pages over internal components, note partial coverage |
+
+### Integration with Review Output
+
+- Visual findings become inline comments on the relevant UI source files, using the same severity labels as Phase 2
+- The review summary (in the `body` of the review submission) includes a brief "Visual Inspection" note when this phase ran, stating what was verified and any concerns
+
+## Phase 4: Completeness
 
 ### CI Status
 
