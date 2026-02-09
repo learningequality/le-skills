@@ -7,7 +7,7 @@ description: This skill should be used when the user asks to create a pull reque
 
 ## Scripts
 
-Helper scripts (`gh-ci-wait`, `gh-get-templates`, etc.) are on PATH via the session startup hook.
+Helper scripts (`gh-ci-wait`, `gh-get-templates`, `gh-get-target-branch`, etc.) are on PATH via the session startup hook.
 
 ## Overview
 
@@ -17,10 +17,11 @@ Create PRs using repository templates and monitor CI to completion. Uses helper 
 
 1. **Discover templates** - `gh-get-templates pr`
 2. **Fetch template** - `gh-get-templates pr <name>`
-3. **Build iteratively** - Section by section following template
-4. **Create PR** - `gh pr create --body "$(cat <<'EOF' ... EOF)"`
-5. **Monitor CI** - `gh-ci-wait`
-6. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
+3. **Determine base branch** - `gh-get-target-branch <issue>`
+4. **Build iteratively** - Section by section following template
+5. **Create PR** - `gh pr create --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+6. **Monitor CI** - `gh-ci-wait`
+7. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
 
 ## Template Discovery
 
@@ -36,6 +37,17 @@ gh-get-templates pr some_template.md
 Checks repo first, falls back to org `.github` repo.
 
 **If no template found:** Use minimal Summary + Test plan structure.
+
+## Determine Base Branch
+
+If the PR fixes a specific issue, check whether the issue specifies a target branch:
+
+```bash
+# Returns branch name (exit 0) or exits 1 if not specified
+gh-get-target-branch <issue-ref>
+```
+
+Use the result as `--base` when creating the PR. If no target branch is found, fall back to the repo's default branch.
 
 ## Section-by-Section Building
 
@@ -145,6 +157,13 @@ Keep descriptions focused. Reviewers check code for:
 ## Creating the PR
 
 ```bash
+# With target branch from issue (if found)
+gh pr create --base <target-branch> --title "Short descriptive title" --body "$(cat <<'EOF'
+[Composed body from template sections]
+EOF
+)"
+
+# Without target branch (uses repo default)
 gh pr create --title "Short descriptive title" --body "$(cat <<'EOF'
 [Composed body from template sections]
 EOF
@@ -201,6 +220,7 @@ gh-ci-wait
 - Writing PR body without checking templates first
 - Using `gh pr checks` (broken with fine-grained PATs)
 - Not linking to related issue
+- Not checking issue for target branch before creating PR
 - Force pushing without `--force-with-lease`
 - Creating PR with UI changes but no screenshots
 - Not flagging risky areas (auth, migrations, API changes)

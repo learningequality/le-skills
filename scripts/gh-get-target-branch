@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Extracts "Target Branch" from a GitHub issue body.
+#
+# Usage: gh-get-target-branch <issue-ref>
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Prints the target branch name to stdout.
+# Exit codes:
+#   0 - target branch found and printed
+#   1 - no target branch in issue body (not an error, just means use default)
+#   2 - usage/fetch error
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: gh-get-target-branch <issue-ref>" >&2
+  echo "Examples:" >&2
+  echo "  gh-get-target-branch 123" >&2
+  echo "  gh-get-target-branch kolibri#14099" >&2
+  exit 2
+fi
+
+ISSUE_REF="$1"
+
+# Parse and fetch using shared library
+ISSUE_JSON=$(get_issue_json "$ISSUE_REF" "body") || exit 2
+BODY=$(echo "$ISSUE_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('body','') or '')")
+
+if [[ -z "$BODY" ]]; then
+  exit 1
+fi
+
+# Extract target branch — matches common formats:
+#   Target Branch: main
+#   **Target Branch:** `release-0.17.x`
+#   | Target Branch | develop |
+#   Target_Branch: feature/my-thing
+BRANCH=$(echo "$BODY" | grep -oP -i 'target[\s_-]*branch[^a-zA-Z0-9_./-]*[:|][^a-zA-Z0-9_./-]*\K[a-zA-Z0-9_./-]+' | head -1)
+
+if [[ -n "$BRANCH" ]]; then
+  echo "$BRANCH"
+else
+  exit 1
+fi
