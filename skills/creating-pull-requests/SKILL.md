@@ -121,12 +121,12 @@ Prefer a video recording over static screenshots when the change involves animat
 
 Use the `capturing-ui-screenshots` skill's `video` command to record, then upload via `upload-to-imgur`.
 
-GitHub markdown does not support inline video playback. Include recordings as a text link alongside a representative screenshot:
+Include recordings as an embedded video alongside a representative screenshot:
 
 ```markdown
 | Screenshot | Recording |
 |------------|-----------|
-| ![Feature](screenshot_url) | [View recording](video_url) |
+| ![Feature](screenshot_url) | <video src="video_url" controls width="400"></video> |
 ```
 
 ### Identifying Risky Areas

@@ -231,7 +231,7 @@ capture-ui.py capture "http://localhost:<port>/<route>" --output /tmp/ui-review-
   ```markdown
   gh pr comment <pr-number> --body '| Screenshot | Recording |
   |------------|-----------|
-  | ![Feature]('"$screenshot_url"') | [View recording]('"$video_url"') |
+  | ![Feature]('"$screenshot_url"') | <video src="'"$video_url"'" controls width="400"></video> |
 
   *Screenshots generated during code review — no screenshots were included in the PR description.*'
   ```
