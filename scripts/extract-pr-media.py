@@ -142,6 +142,9 @@ def detect_mime_type(path: str) -> str | None:
 MAX_DOWNLOAD_SIZE = 200 * 1024 * 1024  # 200 MB
 
 
+_USER_AGENT = "extract-pr-media/1.0 (github.com PR review tool)"
+
+
 def download(url: str, dest: str, timeout: int = 30) -> str | None:
     """Download a URL to a local file via streaming.
 
@@ -150,7 +153,8 @@ def download(url: str, dest: str, timeout: int = 30) -> str | None:
     """
     dest_path = Path(dest)
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
+        req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             downloaded = 0
             md5 = hashlib.md5(usedforsecurity=False)
             with open(dest_path, "wb") as f:
@@ -225,7 +229,10 @@ def main():
     if not media_urls:
         # ffmpeg_available hardcoded to False: no media to process, so the
         # shutil.which("ffmpeg") check is irrelevant and we skip it.
-        json.dump({"images": [], "videos": [], "external_videos": [], "ffmpeg_available": False}, sys.stdout)
+        json.dump(
+            {"images": [], "videos": [], "external_videos": [], "failed": [], "ffmpeg_available": False},
+            sys.stdout,
+        )
         return
 
     if args.output_dir:
@@ -239,6 +246,7 @@ def main():
     images = []
     videos = []
     external_videos = []
+    failed = []
 
     download_index = 0
 
@@ -260,6 +268,7 @@ def main():
 
         content_hash = download(url, tmp_path)
         if content_hash is None:
+            failed.append({"url": url, "reason": "download_failed"})
             continue
 
         mime = detect_mime_type(tmp_path)
@@ -267,6 +276,7 @@ def main():
 
         if not ext:
             Path(tmp_path).unlink(missing_ok=True)
+            failed.append({"url": url, "reason": "unrecognized_type"})
             continue
 
         # Content-addressable filename: identical content → same file
@@ -294,6 +304,7 @@ def main():
         "images": images,
         "videos": videos,
         "external_videos": external_videos,
+        "failed": failed,
         "ffmpeg_available": ffmpeg_ok,
     }
     json.dump(manifest, sys.stdout, indent=2)

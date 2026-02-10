@@ -170,11 +170,14 @@ Output is a JSON manifest:
   "images": [{"path": "/tmp/pr-media/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4.png", "url": "https://..."}],
   "videos": [{"path": "/tmp/pr-media/d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1.mp4", "url": "https://...", "frames": ["/tmp/pr-media/d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1-frame-001.png"]}],
   "external_videos": [{"url": "https://youtube.com/...", "source": "youtube"}],
+  "failed": [{"url": "https://...", "reason": "download_failed"}],
   "ffmpeg_available": true
 }
 ```
 
-If the manifest contains any `images`, `videos`, or `external_videos`, follow Path A. Otherwise, follow Path B.
+If the manifest has any `failed` entries, note this in the review — media URLs were present but could not be downloaded (reason will be `download_failed` or `unrecognized_type`). Treat this as a **suggestion** asking the author to verify their screenshots are accessible.
+
+If the manifest contains any `images`, `videos`, or `external_videos`, follow Path A. Otherwise (and no `failed` entries), follow Path B.
 
 ### Path A: Media IS Present
 

@@ -473,7 +473,8 @@ class TestUrlSafety:
 
         # urlopen should only be called for the safe URL
         assert mock_open.call_count == 1
-        call_url = mock_open.call_args[0][0]
+        call_arg = mock_open.call_args[0][0]
+        call_url = call_arg.full_url if hasattr(call_arg, "full_url") else call_arg
         assert "example.com" in call_url
 
         manifest = json.loads(stdout_buf.getvalue())
@@ -503,6 +504,21 @@ class TestDownload:
             result = mod.download("https://example.com/f.png", str(dest))
         assert result == expected_hash
         assert dest.read_bytes() == data
+
+    def test_sends_user_agent_header(self, tmp_path):
+        """download() must send a User-Agent header to avoid 429s from CDNs like Imgur."""
+        dest = tmp_path / "out.bin"
+        mock_resp = _make_streaming_response(b"data")
+
+        with patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
+            mod.download("https://i.imgur.com/abc.png", str(dest))
+
+        # urlopen should receive a Request object, not a bare URL string
+        call_arg = mock_open.call_args[0][0]
+        assert hasattr(call_arg, "get_header"), "urlopen should be called with a Request object, not a bare URL"
+        ua = call_arg.get_header("User-agent")
+        assert ua is not None, "Request must include a User-Agent header"
+        assert "python-urllib" not in ua.lower(), "Must not use Python's default User-Agent"
 
     def test_timeout_returns_none(self, tmp_path):
         dest = tmp_path / "out.bin"
@@ -537,6 +553,112 @@ class TestDownload:
             result = mod.download("https://example.com/big.bin", str(dest))
         assert result is not None
         assert dest.stat().st_size == mod.MAX_DOWNLOAD_SIZE
+
+
+class TestFailedTracking:
+    """Manifest should report URLs that were found but couldn't be downloaded."""
+
+    def test_failed_download_appears_in_manifest(self):
+        """A URL that fails to download should appear in manifest's failed array."""
+        stdin_data = "![shot](https://example.com/shot.png)"
+        stdout_buf = io.StringIO()
+
+        with (
+            patch("urllib.request.urlopen", side_effect=urllib.error.URLError("403 Forbidden")),
+            patch.object(mod.sys, "argv", ["extract-pr-media"]),
+            patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
+            patch.object(mod.sys, "stdout", stdout_buf),
+        ):
+            mod.main()
+
+        manifest = json.loads(stdout_buf.getvalue())
+        assert manifest["images"] == []
+        assert len(manifest["failed"]) == 1
+        assert manifest["failed"][0]["url"] == "https://example.com/shot.png"
+
+    def test_mixed_success_and_failure(self, tmp_path):
+        """Successful and failed downloads both appear in their respective arrays."""
+        stdin_data = "![ok](https://example.com/ok.png)\n![bad](https://example.com/bad.png)"
+        stdout_buf = io.StringIO()
+
+        call_count = 0
+
+        def urlopen_side_effect(req, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            url = req.full_url if hasattr(req, "full_url") else req
+            if "bad" in str(url):
+                raise urllib.error.URLError("429 Too Many Requests")
+            return _make_streaming_response(MINIMAL_PNG)
+
+        with (
+            patch("urllib.request.urlopen", side_effect=urlopen_side_effect),
+            patch.object(
+                mod.sys,
+                "argv",
+                ["extract-pr-media", "--output-dir", str(tmp_path)],
+            ),
+            patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
+            patch.object(mod.sys, "stdout", stdout_buf),
+        ):
+            mod.main()
+
+        manifest = json.loads(stdout_buf.getvalue())
+        assert len(manifest["images"]) == 1
+        assert manifest["images"][0]["url"] == "https://example.com/ok.png"
+        assert len(manifest["failed"]) == 1
+        assert manifest["failed"][0]["url"] == "https://example.com/bad.png"
+
+    def test_unsafe_url_not_in_failed(self):
+        """Unsafe URLs (SSRF) should NOT appear in failed — they were intentionally skipped."""
+        stdin_data = "![evil](file:///etc/passwd)\n![ok](https://example.com/ok.png)"
+        stdout_buf = io.StringIO()
+        mock_resp = _make_streaming_response(MINIMAL_PNG)
+
+        with (
+            patch("urllib.request.urlopen", return_value=mock_resp),
+            patch.object(mod.sys, "argv", ["extract-pr-media"]),
+            patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
+            patch.object(mod.sys, "stdout", stdout_buf),
+        ):
+            mod.main()
+
+        manifest = json.loads(stdout_buf.getvalue())
+        assert manifest["failed"] == []
+        assert len(manifest["images"]) == 1
+
+    def test_unrecognized_mime_in_failed(self):
+        """A file that downloads but has unrecognized MIME type should appear in failed."""
+        stdin_data = "![shot](https://example.com/shot.png)"
+        stdout_buf = io.StringIO()
+        # A file with unrecognized magic bytes
+        mock_resp = _make_streaming_response(b"not an image at all, just text content!!")
+
+        with (
+            patch("urllib.request.urlopen", return_value=mock_resp),
+            patch.object(mod.sys, "argv", ["extract-pr-media"]),
+            patch.object(mod.sys, "stdin", io.StringIO(stdin_data)),
+            patch.object(mod.sys, "stdout", stdout_buf),
+        ):
+            mod.main()
+
+        manifest = json.loads(stdout_buf.getvalue())
+        assert manifest["images"] == []
+        assert len(manifest["failed"]) == 1
+        assert manifest["failed"][0]["url"] == "https://example.com/shot.png"
+
+    def test_no_media_body_has_no_failed_key(self):
+        """When no media URLs are found at all, failed should still be in schema."""
+        stdout_buf = io.StringIO()
+        with (
+            patch.object(mod.sys, "argv", ["extract-pr-media"]),
+            patch.object(mod.sys, "stdin", io.StringIO("No media here.")),
+            patch.object(mod.sys, "stdout", stdout_buf),
+        ):
+            mod.main()
+
+        manifest = json.loads(stdout_buf.getvalue())
+        assert manifest["failed"] == []
 
 
 class TestContentAddressable:
