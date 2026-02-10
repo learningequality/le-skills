@@ -56,7 +56,7 @@ Preferably select "selected repositories" to limit access only to repositories t
 
 ## Scripts
 
-This plugin includes helper scripts that are automatically added to your PATH:
+This plugin includes helper scripts. Each skill looks for these scripts in the plugin's `scripts/` directory.
 
 - `capture-ui.py` - Screenshot/recording capture with Playwright
 - `upload-to-imgur` - Image hosting for PR screenshots

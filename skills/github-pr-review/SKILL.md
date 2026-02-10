@@ -5,6 +5,15 @@ description: This skill should be used when the user asks to review a PR, review
 
 # GitHub PR Review
 
+## Scripts
+
+Helper scripts are in `../scripts/` relative to this skill's base directory.
+Before running the first script, set PATH:
+
+    export PATH="<base-directory>/../scripts:$PATH"
+
+where `<base-directory>` is the base directory shown when this skill loaded.
+
 ## Prerequisites
 
 - `gh` CLI authenticated (`gh auth status`)

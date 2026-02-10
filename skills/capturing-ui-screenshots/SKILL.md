@@ -7,7 +7,12 @@ description: This skill should be used when the user asks to take a screenshot o
 
 ## Scripts
 
-Helper scripts (`capture-ui.py`, `upload-to-imgur`, etc.) are on PATH via the session startup hook.
+Helper scripts are in `../scripts/` relative to this skill's base directory.
+Before running the first script, set PATH:
+
+    export PATH="<base-directory>/../scripts:$PATH"
+
+where `<base-directory>` is the base directory shown when this skill loaded.
 
 ## Overview
 

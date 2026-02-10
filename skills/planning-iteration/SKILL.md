@@ -9,7 +9,12 @@ Visualize iteration work as a Gantt-style table showing dependencies, parallel t
 
 ## Scripts
 
-Helper scripts are on PATH via the session startup hook.
+Helper scripts are in `../scripts/` relative to this skill's base directory.
+Before running the first script, set PATH:
+
+    export PATH="<base-directory>/../scripts:$PATH"
+
+where `<base-directory>` is the base directory shown when this skill loaded.
 
 | Script | Purpose |
 |--------|---------|
@@ -128,7 +133,7 @@ Consider: reducing scope, extending iteration, or parallelizing work.
 ## Example Session
 
 ```
-User: /plan-iteration kolibri#13436
+User: Plan the iteration for kolibri#13436
 
 Claude: What issues should I include?
 
