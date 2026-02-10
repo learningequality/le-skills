@@ -1,6 +1,6 @@
 ---
 name: github-pr-review
-description: This skill should be used when the user asks to review a PR, review code changes, give feedback on a pull request, check a PR for issues, or look over a diff. Performs question-driven code review with severity labels and submits findings as a pending GitHub review by default.
+description: This skill should be used when the user asks to review a PR, review code changes, give feedback on a pull request, check a PR for issues, look over a diff, or review dependabot dependency update PRs. Performs question-driven code review with severity labels and submits findings as a pending GitHub review by default. For dependabot PRs, replaces code review with dependency-specific risk analysis.
 ---
 
 # GitHub PR Review
@@ -26,6 +26,8 @@ Review PRs using a multi-phase process that mirrors human engineering review pra
 2. **Code Review Phase** - Technical review with question-driven analysis
 3. **UI Verification Phase** *(conditional)* - Visual inspection of UI changes
 4. **Completeness Phase** - Verify the PR is whole and CI passes
+
+**Dependabot PRs:** If the PR author is `app/dependabot`, follow [reviewing-dependabot-prs.md](reviewing-dependabot-prs.md) instead of Phases 2-3. It replaces code review with dependency-specific risk analysis (semver classification, changelog extraction, compatibility checks).
 
 By default, output is a pending GitHub review that the user edits before publishing. When explicitly instructed to submit autonomously, the review can be published directly.
 
