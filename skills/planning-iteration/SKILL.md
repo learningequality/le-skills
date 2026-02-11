@@ -9,12 +9,12 @@ Visualize iteration work as a Gantt-style table showing dependencies, parallel t
 
 ## Scripts
 
-Helper scripts are in `../scripts/` relative to this skill's base directory.
+Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
 Before running the first script, set PATH:
 
-    export PATH="<base-directory>/../scripts:$PATH"
+    export PATH="SKILL_DIR/../../scripts:$PATH"
 
-where `<base-directory>` is the base directory shown when this skill loaded.
+where SKILL_DIR is this skill file's parent directory.
 
 | Script | Purpose |
 |--------|---------|

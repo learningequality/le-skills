@@ -1,5 +1,5 @@
 ---
-name: creating-pull-requests
+name: github-pull-requests
 description: This skill should be used when the user asks to create a pull request, open a PR, submit changes for review, push and create a PR, or monitor CI status after pushing. Covers the full lifecycle: discovering and applying PR templates, building the description section by section, creating the PR via gh CLI, monitoring CI to completion, and diagnosing/fixing CI failures.
 ---
 
@@ -7,12 +7,12 @@ description: This skill should be used when the user asks to create a pull reque
 
 ## Scripts
 
-Helper scripts are in `../scripts/` relative to this skill's base directory.
+Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
 Before running the first script, set PATH:
 
-    export PATH="<base-directory>/../scripts:$PATH"
+    export PATH="SKILL_DIR/../../scripts:$PATH"
 
-where `<base-directory>` is the base directory shown when this skill loaded.
+where SKILL_DIR is this skill file's parent directory.
 
 ## Overview
 
