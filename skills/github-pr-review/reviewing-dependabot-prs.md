@@ -70,6 +70,8 @@ For **grouped updates**, repeat for each package in the group. For large groups 
 3. **Security fixes** — CVEs, vulnerability patches (these increase urgency to merge). Quote the CVE ID and description.
 4. **New peer dependencies** — packages that must be added alongside this update. List exact package names and version constraints.
 
+**Proportionality:** Scale the depth of changelog analysis to the risk. A patch or minor housekeeping release needs only a brief characterization ("dependency updates only, no API changes"). Don't enumerate every transitive dependency bump or individual commit for low-risk updates — summarize the nature of the changes and call out anything that affects this project.
+
 **CI failures as a changelog supplement:** Changelogs for multi-major jumps are often incomplete. If CI is failing, check the build and lint error logs — they reveal the specific breaking changes that affect *this* project (e.g., removed exports, missing peer dependencies, renamed APIs). Include these findings in your changelog analysis alongside what you found in release notes.
 
 ### Step 3: Check Compatibility
@@ -152,19 +154,19 @@ The review comment MUST include a structured audit trail so a human can verify t
 
 ### Compatibility Assessment
 
-- [ ] Project uses affected APIs: yes/no (checked `grep -r 'oldMethod' src/`)
-- [ ] Peer dependency requirements satisfied: yes/no
-- [ ] Code changes required: yes/no
-- [ ] Prior attempts: any previous PRs for this upgrade reverted or closed? (from maintainer comments, linked PRs)
+- Project uses affected APIs: yes/no
+- Peer dependency changes: yes/no
+- Code changes required: yes/no
+- Prior failed attempts: yes/no
 
 ### Recommendation
 
 [APPROVE / REQUEST_CHANGES / CLOSE] — [one-line rationale]
 ```
 
-For **grouped updates**: include a separate changelog analysis subsection for each package with major version bumps. Patch/minor packages can be summarized in a single table (package, version range, risk, notes). Always end with a single combined assessment and recommendation.
+**Proportionality:** Scale the template to the risk. For low-risk updates (patch, minor with no API changes), the changelog analysis can be a single sentence and the compatibility assessment a brief note. For major version bumps or updates with breaking changes, use the full template. Always include: sources consulted, breaking changes (even if "none found"), and recommendation. Omit sections that don't apply.
 
-Omit sections that don't apply (e.g., skip "Security fixes" if there are none), but always include: sources consulted, breaking changes (even if "none found"), compatibility assessment, and recommendation.
+For **grouped updates**: include a separate changelog analysis subsection for each package with major version bumps. Patch/minor packages can be summarized in a single table (package, version range, risk, notes). Always end with a single combined assessment and recommendation.
 
 ### Decision Table
 
@@ -180,7 +182,7 @@ Omit sections that don't apply (e.g., skip "Security fixes" if there are none), 
 
 ### Tone
 
-Dependabot is a bot — skip the interpersonal review language ("great work", "looking forward to updates"). Be direct and factual.
+Dependabot is a bot — skip the interpersonal review language ("great work", "looking forward to updates"). Be direct and factual. A low-risk update with passing CI should produce a short review, not a thorough-looking audit of nothing.
 
 ### When to Recommend Closing
 

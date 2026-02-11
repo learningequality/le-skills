@@ -326,10 +326,17 @@ Submit findings and specific praise as comments. Generic praise ("looks good", "
 
 ### Tone
 
-Be constructive and encouraging, especially for community contributors:
-- Acknowledge good work: "This is a great start" or "Nice approach to X"
-- Be direct about issues but not harsh
-- End positively: "Looking forward to the updates" or "Let me know if you have questions"
+Be constructive and direct:
+- Acknowledge good work briefly, not effusively
+- Don't pad with filler ("Looking forward to the updates", "Let me know if you have questions")
+- One warm sentence is enough — the rest should be substance
+
+### Conciseness
+
+The review summary and inline comments should be concise:
+- **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status and visual inspection briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
+- **Inline comments:** State the issue, the evidence, and (if needed) a suggested fix. Don't explain the codebase back to the author or enumerate multiple hypothetical options when one clear recommendation suffices.
+- **Cut ruthlessly:** If a sentence doesn't change the author's behavior, delete it.
 
 ### API Call
 
@@ -340,7 +347,7 @@ gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews \
   --method POST \
   --input - << 'EOF'
 {
-  "body": "[Positive opener acknowledging the work]\n\nBlocking issues:\n- [Issue 1]\n- [Issue 2]\n\n[Encouraging closer]",
+  "body": "[One-sentence opener]\n\nCI passing. [Visual/branch notes as appropriate.]\n\n[Bulleted findings by severity, referencing inline comments]",
   "comments": [
     {"path": "src/foo.py", "line": 42, "side": "RIGHT", "body": "**blocking:** Null check needed - `user` could be undefined when..."},
     {"path": "src/bar.py", "line": 15, "side": "RIGHT", "body": "**suggestion:** This duplicates `utils/dates.formatTimestamp`."}
