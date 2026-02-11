@@ -20,7 +20,7 @@ gh pr view <pr-number> --json mergeable --jq .mergeable
 
 If `CONFLICTING` or the PR is more than 30 days old, the branch is stale — the versions in the lockfile may not match what dependabot originally proposed, and CI results are unreliable.
 
-**Action:** Before requesting the rebase, still complete Phase 1 (context gathering including PR comments) and Step 1 (semver classification). Then post a single PR comment that includes both the rebase request and your preliminary analysis — this gives context to anyone who comes back to the PR later.
+**HARD STOP.** Do NOT proceed to Steps 2-5, Phase 4, or any other part of the review. Do NOT submit a review. The only action is to post a single PR **comment** (using `gh pr comment`, not `gh pr review`) requesting a rebase, with your preliminary analysis for context. Before posting, complete only Phase 1 (context gathering including PR comments) and Step 1 (semver classification) — nothing else.
 
 ```bash
 gh pr comment <pr-number> --body '## Preliminary Dependency Review
@@ -34,7 +34,7 @@ gh pr comment <pr-number> --body '## Preliminary Dependency Review
 @dependabot rebase'
 ```
 
-Inform the user that the PR needs a rebase before it can be fully reviewed, and that you will resume once the rebase is complete.
+After posting the comment, inform the user that the PR needs a rebase before it can be fully reviewed, and stop. Do not continue with the review.
 
 ## Dependency Review (replaces Phase 2)
 
