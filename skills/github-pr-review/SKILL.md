@@ -143,8 +143,9 @@ Every finding gets a severity:
   - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality)
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
+- **praise** - Specific positive feedback tied to review criteria (e.g., good defensive coding, elegant design choice, thorough error handling)
 
-Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion.
+Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
 
 ## Phase 3: UI Verification
 
@@ -350,7 +351,8 @@ gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews \
   "body": "[One-sentence opener]\n\nCI passing. [Visual/branch notes as appropriate.]\n\n[Bulleted findings by severity, referencing inline comments]",
   "comments": [
     {"path": "src/foo.py", "line": 42, "side": "RIGHT", "body": "**blocking:** Null check needed - `user` could be undefined when..."},
-    {"path": "src/bar.py", "line": 15, "side": "RIGHT", "body": "**suggestion:** This duplicates `utils/dates.formatTimestamp`."}
+    {"path": "src/bar.py", "line": 15, "side": "RIGHT", "body": "**suggestion:** This duplicates `utils/dates.formatTimestamp`."},
+    {"path": "src/baz.py", "line": 8, "side": "RIGHT", "body": "**praise:** Good use of `monotonic()` here — immune to clock adjustments."}
   ]
 }
 EOF
@@ -361,7 +363,7 @@ EOF
 | Findings | Event |
 |----------|-------|
 | Any **blocking** issues | `REQUEST_CHANGES` |
-| Only **suggestions** and **nitpicks** | `COMMENT` |
+| Only **suggestions**, **nitpicks**, and/or **praise** | `COMMENT` |
 | No issues found | `APPROVE` |
 
 - `line`: absolute line number from `nl -ba`
