@@ -1,6 +1,6 @@
 ---
 name: capturing-ui-screenshots
-description: This skill should be used when the user asks to take a screenshot of a web page, capture the UI, record a video of a web interaction, visually verify frontend changes, debug CSS or layout issues, or attach UI screenshots to a pull request. Uses Playwright-based capture-ui.py for screenshots, video recordings, console error diagnostics, and responsive viewport testing.
+description: Use when taking screenshots of web pages, capturing UI, recording browser interactions, visually verifying frontend changes, debugging CSS or layout issues, recording navigation paths for complex UIs, detecting active dev servers, or attaching UI screenshots to a pull request.
 ---
 
 # Capturing UI Screenshots
@@ -27,7 +27,11 @@ This makes the skill useful for:
 
 ## Prerequisites
 
-- Dev server running (not managed by this skill)
+- Dev server running. Use `capture-ui.py detect-servers` to find active ones. If none detected:
+  1. Check `Makefile`, `package.json` scripts, `docker-compose.yml` for a dev server command
+  2. Start the server in background (e.g., `npm run dev &`, `make serve &`)
+  3. Re-run `detect-servers` to confirm it's up
+  4. If still no server, ask the user for the URL and port
 - Playwright installed: `pip install playwright && playwright install chromium`
 
 ## Interface
@@ -41,6 +45,13 @@ Caller provides:
 ## Usage
 
 ```bash
+# Detect active dev servers (default ports: 3000, 4200, 5000, 5173, 8000, 8080, 8888, 9000)
+# Returns: [{"port": 8000, "url": "http://localhost:8000/"}] or [] if none found
+capture-ui.py detect-servers
+
+# Check specific ports only
+capture-ui.py detect-servers --ports 3000,8080,9090
+
 # Simple screenshot
 capture-ui.py capture "http://localhost:8000/admin/conversations/1/"
 
@@ -55,6 +66,26 @@ capture-ui.py capture "http://localhost:8000/admin/" \
 # Screenshot after interactions
 capture-ui.py capture "http://localhost:8000/page" \
   --actions '[{"click": "#button"}, {"wait": 1000}]'
+
+# Multi-page navigation: goto navigates to a new URL within the same session
+capture-ui.py capture "http://localhost:8000/admin/" \
+  --auth-url "http://localhost:8000/account/login/" \
+  --username admin --password secret \
+  --actions '[{"goto": "http://localhost:8000/admin/channels/"}, {"click": "text=Science"}, {"click": "text=Edit"}, {"wait": 1000}]'
+
+# Replay saved actions from a file (include auth if page requires login)
+capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+  --auth-url "http://localhost:8000/account/login/" \
+  --username admin --password secret
+
+# Record navigation interactively — REQUIRES HUMAN (opens headful browser window).
+# Do NOT run this yourself. Present the command to the user to run in their terminal.
+capture-ui.py record "http://localhost:8000/" --output nav.json
+
+# Record with authentication — also REQUIRES HUMAN
+capture-ui.py record "http://localhost:8000/" --output nav.json \
+  --auth-url "http://localhost:8000/account/login/" \
+  --username admin --password secret
 
 # Custom viewport size (default: 1280x720)
 capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812
@@ -85,6 +116,7 @@ JSON array of interaction objects:
 
 | Action | Format | Example |
 |--------|--------|---------|
+| Navigate | `{"goto": "url"}` | `{"goto": "http://localhost:8000/page2"}` |
 | Click | `{"click": "selector"}` | `{"click": "#submit-btn"}` |
 | Fill | `{"fill": ["selector", "value"]}` | `{"fill": ["#email", "test@example.com"]}` |
 | Wait | `{"wait": milliseconds}` | `{"wait": 1000}` |
@@ -92,15 +124,27 @@ JSON array of interaction objects:
 | Hover | `{"hover": "selector"}` | `{"hover": ".tooltip-trigger"}` |
 | Key press | `{"press": "key"}` | `{"press": "Escape"}` |
 
+Actions can be passed inline via `--actions` or loaded from a JSON file via `--actions-file`. When both are provided, `--actions-file` takes precedence.
+
+**Note on waits:** Playwright's `click` auto-waits for elements to be visible and actionable, so explicit `{"wait": ms}` between clicks is usually unnecessary. Only add waits for animations, network requests, or content that loads asynchronously after the element is already visible.
+
 ## Authentication Flow
 
 If page redirects to login:
 1. If `--auth-url`, `--username`, `--password` provided: auto-login
 2. Otherwise: script exits with error, prompt user for credentials
 
+**Finding the login URL:** Check the project's URL configuration (e.g., `urls.py`, route files) for login endpoints. Common paths: `/login/`, `/accounts/login/`, `/admin/login/`, `/account/login/`.
+
+**Finding credentials:** Check test fixtures, `conftest.py`, `.env`/`.env.example` files, `Makefile` targets (e.g., `make superuser`), seed scripts, `docker-compose.yml`, or `README.md` dev setup instructions for default credentials. If not found, ask the user.
+
+**Login redirect detection:** The script detects login redirects by checking if "login" appears in the URL. Auth systems using `/auth/`, `/sso/`, or `/signin/` paths won't be auto-detected — if your screenshot shows a login page instead of expected content, provide `--auth-url` explicitly.
+
+**Important:** Auth flags are needed for BOTH recording and replaying. When replaying `--actions-file` on authenticated pages, you must pass `--auth-url`, `--username`, `--password` again — the recorded actions do not include login steps.
+
 ## Uploading to GitHub
 
-GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-imgur`:
+GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-imgur` (requires `IMGUR_CLIENT_ID` environment variable):
 
 ```bash
 # Upload and get URL (extract path from JSON output)
@@ -116,6 +160,57 @@ gh pr comment 19 --body "![Screenshot]($url)"
 ```
 
 **Limitations:** Images 20MB, Videos 200MB/60s. Longer recordings require manual upload.
+
+## Navigation Planning
+
+Before capturing, plan your navigation. Do NOT take repeated exploratory screenshots in a screenshot-click-screenshot loop — this wastes time and tokens. Instead, determine URLs and selectors from source code first.
+
+### Identify pages from the diff
+
+Inspect changed files to determine which pages need screenshots:
+- Changed component/template files → trace to their route definitions (grep for the template filename in views/controllers, then find the URL pattern mapping to that view)
+- Changed route/URL configs → identify the URLs directly
+- Changed API endpoints → find the pages that consume them
+
+### Determine the navigation path
+
+**If the page has a direct URL** (most server-rendered pages do): navigate directly with `capture`. No actions needed.
+
+**If the page requires multi-step navigation** (SPA tabs, admin panels with deep menus): construct `--actions` with `goto` and `click` actions. Determine selectors by reading source code (see below).
+
+**If you don't know the URL structure:** Read the project's route config files (e.g., `urls.py`, `routes.js`, `router/index.ts`). If that's insufficient, ask the user.
+
+### Discovering selectors from source code
+
+When you need to click elements but don't know the selectors:
+
+1. **Read template/component source** for the target page — look for link text, button labels, `data-testid` attributes, and `id` values
+2. **Prefer text-based selectors** like `text=Edit` or `text=Channels` — these are readable and resilient
+3. **One orientation screenshot is OK** — if source code inspection is insufficient, take a single screenshot to see the page structure, then construct your actions from what you see. The goal is to avoid a multi-round screenshot-click-screenshot loop, not to ban all screenshots.
+
+### Record-then-replay (user-assisted)
+
+The `record` command opens a **headful browser** for a human user to interact with. **Do NOT run this command yourself** — it requires a graphical display that agents don't have. Instead, present the command to the user and ask them to run it in their own terminal. Use this workflow when the user is available to help:
+
+```bash
+# User runs: opens browser, navigates manually, closes to save
+capture-ui.py record "http://localhost:8000/" --output nav.json
+
+# Agent replays (include auth flags if page requires login!)
+capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+  --auth-url "http://localhost:8000/account/login/" \
+  --username admin --password secret \
+  --output iteration-1.png
+# ... make code changes ...
+capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+  --auth-url "http://localhost:8000/account/login/" \
+  --username admin --password secret \
+  --output iteration-2.png
+```
+
+This avoids reconstructing the actions array each time and eliminates the navigation overhead on every capture.
+
+**Record limitations:** Requires human interaction (headful browser). No drag-and-drop, file uploads, or iframe support. Timing is not preserved — add `{"wait": ms}` manually if needed. Recorded selectors may become stale after UI changes.
 
 ## Agentic UI Development Workflow
 
@@ -208,10 +303,10 @@ capture-ui.py capture "http://localhost:8000/page" \
 ## Integration with PR Creation
 
 The `creating-pull-requests` skill should:
-1. Detect UI changes in diff
-2. Ask user for dev server URL if not obvious
-3. Invoke this skill with appropriate URLs
-4. Include captured assets in PR description
+1. Run `detect-servers` to find active dev servers
+2. Inspect the diff to identify affected UI pages (see Navigation Planning)
+3. Build actions or use recorded navigation for complex pages
+4. Capture screenshots and include in PR description
 
 ## Common Issues
 
