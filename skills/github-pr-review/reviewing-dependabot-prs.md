@@ -27,11 +27,11 @@ gh pr comment <pr-number> --body '## Preliminary Dependency Review
 
 **Package:** `pkg` X.Y.Z → A.B.C
 **Semver risk:** [classification]
-**Status:** Branch is stale/conflicting — requesting rebase before full review.
+**Status:** Branch is stale/conflicting — cannot proceed with full review until rebased.
 
 [Any maintainer comments or prior context worth surfacing]
 
-@dependabot rebase'
+> **Action needed:** A maintainer with push access should run `@dependabot rebase` to update this branch.'
 ```
 
 After posting the comment, inform the user that the PR needs a rebase before it can be fully reviewed, and stop. Do not continue with the review.
