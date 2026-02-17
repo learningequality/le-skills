@@ -1,6 +1,6 @@
 ---
 name: planning-iteration
-description: This skill should be used when the user asks to plan an iteration, plan a sprint, schedule GitHub issues, create a Gantt chart from issues, visualize issue dependencies, or identify parallel work tracks.
+description: Use when planning an iteration, planning a sprint, scheduling GitHub issues, creating a Gantt chart from issues, visualizing issue dependencies, or identifying parallel work tracks.
 ---
 
 # Planning Iteration

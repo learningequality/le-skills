@@ -1,6 +1,6 @@
 ---
 name: writing-github-issues
-description: This skill should be used when the user asks to create a GitHub issue, write an issue, file a bug, open a feature request, make a tracking issue, or create sub-issues. Enforces iterative section-by-section writing with template discovery, label fetching, and structured API calls for issue relationships.
+description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, or creating sub-issues. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
 ---
 
 # Writing GitHub Issues

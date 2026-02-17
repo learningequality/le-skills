@@ -1,6 +1,6 @@
 ---
 name: github-pull-requests
-description: This skill should be used when the user asks to create a pull request, open a PR, submit changes for review, push and create a PR, or monitor CI status after pushing. Covers the full lifecycle: discovering and applying PR templates, building the description section by section, creating the PR via gh CLI, monitoring CI to completion, and diagnosing/fixing CI failures.
+description: Use when creating a pull request, opening a PR, submitting changes for review, or pushing and making a PR. Discovers and applies repo PR templates, builds the description section by section, monitors CI to completion, and diagnoses/fixes CI failures automatically.
 ---
 
 # Creating Pull Requests
