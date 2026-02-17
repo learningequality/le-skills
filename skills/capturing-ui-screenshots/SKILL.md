@@ -1,6 +1,6 @@
 ---
 name: capturing-ui-screenshots
-description: Use when taking screenshots of web pages, capturing UI, recording browser interactions, visually verifying frontend changes, debugging CSS or layout issues, recording navigation paths for complex UIs, detecting active dev servers, or attaching UI screenshots to a pull request.
+description: Use when taking screenshots of web pages, capturing UI, recording video or screencasts of interactions, making GIFs of UI behavior, visually verifying frontend changes, autonomously debugging CSS or layout issues with a capture-inspect-fix loop, recording navigation paths for complex UIs, detecting active dev servers, or attaching screenshots and videos to a pull request.
 ---
 
 # Capturing UI Screenshots
@@ -8,11 +8,15 @@ description: Use when taking screenshots of web pages, capturing UI, recording b
 ## Scripts
 
 Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
+Set `CAPTURE_UI` for convenience:
 
-    export PATH="SKILL_DIR/../../scripts:$PATH"
+    CAPTURE_UI="SKILL_DIR/../../scripts/capture-ui.py"
 
-where SKILL_DIR is this skill file's parent directory.
+where SKILL_DIR is this skill file's parent directory. Then run with `uv run`:
+
+    uv run "$CAPTURE_UI" capture "http://localhost:8000/"
+
+`uv run` reads the inline script metadata and automatically creates an isolated environment with the correct Python version and `playwright` dependency. No manual `pip install` needed.
 
 ## Overview
 
@@ -27,12 +31,14 @@ This makes the skill useful for:
 
 ## Prerequisites
 
-- Dev server running. Use `capture-ui.py detect-servers` to find active ones. If none detected:
+- Dev server running. Use `uv run "$CAPTURE_UI" detect-servers` to find active ones. If none detected:
   1. Check `Makefile`, `package.json` scripts, `docker-compose.yml` for a dev server command
   2. Start the server in background (e.g., `npm run dev &`, `make serve &`)
   3. Re-run `detect-servers` to confirm it's up
   4. If still no server, ask the user for the URL and port
-- Playwright installed: `pip install playwright && playwright install chromium`
+- Chromium browser binary (one-time): `uvx playwright install chromium`
+  - `uv run` handles the `playwright` Python package automatically via inline script metadata
+  - Fallback if `uv` is not available: `pip install playwright && playwright install chromium`
 
 ## Interface
 
@@ -45,53 +51,57 @@ Caller provides:
 ## Usage
 
 ```bash
+# All examples below use $CAPTURE_UI set in the Scripts section above.
+# If uv is not available, replace `uv run "$CAPTURE_UI"` with `capture-ui.py`
+# (after adding scripts/ to PATH and pip-installing playwright).
+
 # Detect active dev servers (default ports: 3000, 4200, 5000, 5173, 8000, 8080, 8888, 9000)
 # Returns: [{"port": 8000, "url": "http://localhost:8000/"}] or [] if none found
-capture-ui.py detect-servers
+uv run "$CAPTURE_UI" detect-servers
 
 # Check specific ports only
-capture-ui.py detect-servers --ports 3000,8080,9090
+uv run "$CAPTURE_UI" detect-servers --ports 3000,8080,9090
 
 # Simple screenshot
-capture-ui.py capture "http://localhost:8000/admin/conversations/1/"
+uv run "$CAPTURE_UI" capture "http://localhost:8000/admin/conversations/1/"
 
 # Screenshot with custom output
-capture-ui.py capture "http://localhost:8000/page" --output ui-change.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --output ui-change.png
 
 # Screenshot with auth
-capture-ui.py capture "http://localhost:8000/admin/" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/admin/" \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret
 
 # Screenshot after interactions
-capture-ui.py capture "http://localhost:8000/page" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" \
   --actions '[{"click": "#button"}, {"wait": 1000}]'
 
 # Multi-page navigation: goto navigates to a new URL within the same session
-capture-ui.py capture "http://localhost:8000/admin/" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/admin/" \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret \
   --actions '[{"goto": "http://localhost:8000/admin/channels/"}, {"click": "text=Science"}, {"click": "text=Edit"}, {"wait": 1000}]'
 
 # Replay saved actions from a file (include auth if page requires login)
-capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/" --actions-file nav.json \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret
 
 # Record navigation interactively — REQUIRES HUMAN (opens headful browser window).
 # Do NOT run this yourself. Present the command to the user to run in their terminal.
-capture-ui.py record "http://localhost:8000/" --output nav.json
+uv run "$CAPTURE_UI" record "http://localhost:8000/" --output nav.json
 
 # Record with authentication — also REQUIRES HUMAN
-capture-ui.py record "http://localhost:8000/" --output nav.json \
+uv run "$CAPTURE_UI" record "http://localhost:8000/" --output nav.json \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret
 
 # Custom viewport size (default: 1280x720)
-capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --width 375 --height 812
 
 # Video recording with interactions
-capture-ui.py video "http://localhost:8000/page" \
+uv run "$CAPTURE_UI" video "http://localhost:8000/page" \
   --actions '[{"click": "#play-button"}, {"wait": 2000}, {"click": "#stop-button"}]'
 ```
 
@@ -148,11 +158,11 @@ GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-i
 
 ```bash
 # Upload and get URL (extract path from JSON output)
-path=$(capture-ui.py capture "http://localhost:8000/page" | jq -r '.screenshot')
+path=$(uv run "$CAPTURE_UI" capture "http://localhost:8000/page" | jq -r '.screenshot')
 url=$(upload-to-imgur "$path")
 
 # Or use --path-only for simpler piping
-path=$(capture-ui.py capture "http://localhost:8000/page" --path-only)
+path=$(uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --path-only)
 url=$(upload-to-imgur "$path")
 
 # Add to PR comment
@@ -194,15 +204,15 @@ The `record` command opens a **headful browser** for a human user to interact wi
 
 ```bash
 # User runs: opens browser, navigates manually, closes to save
-capture-ui.py record "http://localhost:8000/" --output nav.json
+uv run "$CAPTURE_UI" record "http://localhost:8000/" --output nav.json
 
 # Agent replays (include auth flags if page requires login!)
-capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/" --actions-file nav.json \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret \
   --output iteration-1.png
 # ... make code changes ...
-capture-ui.py capture "http://localhost:8000/" --actions-file nav.json \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/" --actions-file nav.json \
   --auth-url "http://localhost:8000/account/login/" \
   --username admin --password secret \
   --output iteration-2.png
@@ -233,7 +243,7 @@ This loop lets you autonomously debug and refine frontend interfaces. Use it whe
 ### Checking Console Errors
 
 ```bash
-result=$(capture-ui.py capture "http://localhost:8000/page")
+result=$(uv run "$CAPTURE_UI" capture "http://localhost:8000/page")
 echo "$result" | jq '.console[] | select(.type == "error")'
 ```
 
@@ -245,12 +255,12 @@ When modifying existing UI, capture a baseline before making changes:
 
 ```bash
 # Before changes
-capture-ui.py capture "http://localhost:8000/page" --output before.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --output before.png
 
 # ... make code changes ...
 
 # After changes
-capture-ui.py capture "http://localhost:8000/page" --output after.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --output after.png
 ```
 
 Read both images to confirm your changes had the intended visual effect and didn't introduce regressions elsewhere on the page.
@@ -261,13 +271,13 @@ Test responsive layouts by capturing at different viewport sizes:
 
 ```bash
 # Desktop (default)
-capture-ui.py capture "http://localhost:8000/page" --output desktop.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --output desktop.png
 
 # Tablet
-capture-ui.py capture "http://localhost:8000/page" --width 768 --height 1024 --output tablet.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --width 768 --height 1024 --output tablet.png
 
 # Mobile
-capture-ui.py capture "http://localhost:8000/page" --width 375 --height 812 --output mobile.png
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" --width 375 --height 812 --output mobile.png
 ```
 
 Read all three to check layout, overflow, and readability at each breakpoint.
@@ -278,17 +288,17 @@ Use actions to reach specific UI states before capturing:
 
 ```bash
 # Verify error state renders correctly
-capture-ui.py capture "http://localhost:8000/form" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/form" \
   --actions '[{"click": "#submit-btn"}, {"wait": 500}]' \
   --output error-state.png
 
 # Verify dropdown menu appearance
-capture-ui.py capture "http://localhost:8000/page" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" \
   --actions '[{"click": ".menu-trigger"}, {"wait": 300}]' \
   --output menu-open.png
 
 # Verify tooltip on hover
-capture-ui.py capture "http://localhost:8000/page" \
+uv run "$CAPTURE_UI" capture "http://localhost:8000/page" \
   --actions '[{"hover": ".info-icon"}, {"wait": 300}]' \
   --output tooltip.png
 ```
@@ -312,7 +322,7 @@ The `creating-pull-requests` skill should:
 
 | Issue | Fix |
 |-------|-----|
-| "Playwright not found" | `pip install playwright && playwright install chromium` |
+| "Playwright not found" | Use `uv run` (auto-installs), or `pip install playwright && playwright install chromium` |
 | "Connection refused" | Dev server not running on specified port |
 | "Navigation timeout" | Page slow to load, increase timeout or check URL |
 | "Element not found" | Selector incorrect, inspect page to verify |
