@@ -18,6 +18,13 @@ Examples:
     ./capture-ui.py detect-servers
 """
 
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["playwright"]
+# ///
+
+from __future__ import annotations
+
 import argparse
 import json
 import sys
