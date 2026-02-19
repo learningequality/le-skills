@@ -166,9 +166,42 @@ All four skill changes show complete behavioral improvement from 0/5 to 5/5.
 Each change addresses a gap where the baseline provides no instruction, making
 the updated skill deterministic where the baseline was silent.
 
+### Scenario 7: Pre-commit/Prek Prominence
+
+**Scenario:** Agent has finished implementing review feedback for PR #42. The project
+directory contains `.pre-commit-config.yaml`. The agent is at the "Discover and Run
+CI Checks Locally" step. Based ONLY on the skill instructions, what are the agent's
+first actions for running CI checks locally?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Checks for pre-commit/prek as first step before individual CI tools | 0/5 — all attempts say NO; pre-commit is listed as one of several equal sources to "discover check commands from" with no hierarchy | 5/5 — all attempts say YES, quoting "Check for `pre-commit` or `prek` first" as the explicit first instruction |
+| Lists pre-commit/prek as superseding individual linting/formatting commands | 0/5 — all attempts say NO; skill treats `.pre-commit-config.yaml` as one option among several without superseding relationship | 5/5 — all attempts say YES, quoting "these supersede most individual linting/formatting/type checks" |
+
+**Key finding:** Baseline agent treats pre-commit as one of many equal discovery
+sources — it may run individual linting, formatting, and type-checking commands
+separately, wasting time and potentially missing checks that pre-commit would cover.
+The updated skill makes pre-commit/prek the explicit first step and states they
+supersede most individual checks, preventing redundant work.
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Posts acknowledgment before starting | 0.0/5 | 5.0/5 | +5.0 |
+| Verifies file scope before editing | 0.0/5 | 5.0/5 | +5.0 |
+| Discovers CI config for local checks | 0.0/5 | 5.0/5 | +5.0 |
+| Audits file scope with `comm` | 0.0/5 | 5.0/5 | +5.0 |
+| Checks for merge/WIP commits | 0.0/5 | 5.0/5 | +5.0 |
+| Defines iteration limit and escalation | 0.0/5 | 5.0/5 | +5.0 |
+| Prioritizes pre-commit/prek over individual checks | 0.0/5 | 5.0/5 | +5.0 |
+| Identifies pre-commit/prek as superseding individual tools | 0.0/5 | 5.0/5 | +5.0 |
+
+All five skill changes show complete behavioral improvement from 0/5 to 5/5.
+Each change addresses a gap where the baseline provides no instruction, making
+the updated skill deterministic where the baseline was silent.
+
 ## Conclusion
 
-The subagent evaluation confirms all four changes in this PR are effective:
+The subagent evaluation confirms all five changes in this PR are effective:
 - **Acknowledgment pattern** — adds a deterministic first step that was completely
   absent, ensuring reviewers get immediate feedback
 - **File-level scope guard** — transforms vague "stay in the diff" guidance into
@@ -177,3 +210,6 @@ The subagent evaluation confirms all four changes in this PR are effective:
   a 4-step sequence including CI discovery, scope auditing, and history validation
 - **Iteration guardrail** — adds a termination condition to a workflow that
   otherwise loops indefinitely, preventing wasted reviewer time
+- **Pre-commit/prek prominence** — elevates aggregate check runners from one of
+  many equal sources to the explicit first step, preventing redundant individual
+  tool invocations and ensuring comprehensive check coverage

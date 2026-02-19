@@ -171,15 +171,16 @@ gh pr diff <pr-number> --name-only
 Before moving to the next comment, verify the current change doesn't break anything.
 
 ```bash
-# Run the project's test suite (scoped if possible)
-# Run pre-commit hooks / linting / formatting
-# Run type checks if applicable
+# If the project uses pre-commit or prek, run that first — it covers most checks
+pre-commit run --all-files  # or: prek
+
+# Then run the project's test suite (scoped if possible)
 ```
 
 Discover the project's check commands from:
+- `pre-commit` config (`.pre-commit-config.yaml`) or `prek` config (`prek.toml`) — these supersede most individual linting/formatting/type checks
 - `package.json` scripts, `Makefile`, `tox.ini`, `pyproject.toml`
 - CI config (`.github/workflows/`, `.circleci/`)
-- Pre-commit config (`.pre-commit-config.yaml`)
 
 **Run these checks after each logical change, not just once at the end.**
 
@@ -250,7 +251,20 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
 
 ### 2. Discover and Run CI Checks Locally
 
-Read the project's CI configuration to identify the exact commands CI runs:
+**Check for `pre-commit` or `prek` first.** These tools run multiple checks (linting, formatting, type checking, etc.) in a single command and may supersede most individual CI steps. If a project uses them, run them instead of guessing individual commands:
+
+```bash
+# Check for pre-commit or prek
+ls .pre-commit-config.yaml prek.toml 2>/dev/null
+
+# If pre-commit is configured:
+pre-commit run --all-files
+
+# If prek is configured:
+prek
+```
+
+If neither is available, read the project's CI configuration to identify the exact commands CI runs:
 
 ```bash
 # Find CI config
@@ -260,7 +274,7 @@ ls .github/workflows/ .circleci/ Jenkinsfile tox.ini 2>/dev/null
 # Run those exact commands locally — not a subset, not a guess
 ```
 
-Common CI steps to look for and replicate:
+Individual CI steps to look for (if not covered by pre-commit/prek):
 - Linting (ruff, eslint, flake8)
 - Formatting (ruff format, prettier, black)
 - Type checking (mypy, tsc)
