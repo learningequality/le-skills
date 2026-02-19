@@ -4,7 +4,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 
 ## Skills Included
 
-- **capturing-ui-screenshots** - Capture screenshots/recordings for development feedback and PR documentation; enables agents to iteratively validate and debug UI
+- **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
 - **creating-pull-requests** - Create PRs with template discovery and CI monitoring
 - **github-pr-review** - Review PRs with full context from linked issues
 - **planning-iteration** - Visualize iteration work as a Gantt-style markdown table with dependency analysis
@@ -20,7 +20,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 ## Requirements
 
 - `gh` CLI (GitHub CLI) authenticated
-- Python 3 (for capture-ui.py)
+- Python 3 (for drive-browser.py)
 - Playwright (for browser testing/screenshots)
 
 ## Environment Variables
@@ -58,7 +58,7 @@ Preferably select "selected repositories" to limit access only to repositories t
 
 This plugin includes helper scripts. Each skill looks for these scripts in the plugin's `scripts/` directory.
 
-- `capture-ui.py` - Screenshot/recording capture with Playwright
+- `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `upload-to-imgur` - Image hosting for PR screenshots
 - `figma-explore.py` - Figma file exploration and frame export
 - `gh-get-templates` - Discover PR/issue templates

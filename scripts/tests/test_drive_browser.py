@@ -1,0 +1,1081 @@
+import importlib.machinery
+import importlib.util
+import json
+import urllib.error
+from pathlib import Path
+from unittest.mock import MagicMock
+from unittest.mock import patch
+
+import pytest
+
+# Import the script as a module (same pattern as test_extract_pr_media.py)
+_script = Path(__file__).resolve().parent.parent / "drive-browser.py"
+_loader = importlib.machinery.SourceFileLoader("drive_browser", str(_script))
+_spec = importlib.util.spec_from_loader("drive_browser", _loader)
+mod = importlib.util.module_from_spec(_spec)
+_loader.exec_module(mod)
+
+execute_actions = mod.execute_actions
+main = mod.main
+SessionServer = mod.SessionServer
+SessionHandler = mod.SessionHandler
+
+
+class TestGotoAction:
+    """execute_actions should handle {"goto": url} by navigating to the URL."""
+
+    def test_goto_calls_page_goto(self):
+        page = MagicMock()
+        execute_actions(page, [{"goto": "http://localhost:8000/page2"}])
+        page.goto.assert_called_once_with("http://localhost:8000/page2")
+
+    def test_goto_waits_for_networkidle(self):
+        page = MagicMock()
+        execute_actions(page, [{"goto": "http://localhost:8000/page2"}])
+        page.wait_for_load_state.assert_called_once_with("networkidle")
+
+    def test_goto_among_other_actions(self):
+        page = MagicMock()
+        actions = [
+            {"click": "#btn"},
+            {"goto": "http://localhost:8000/other"},
+            {"click": "#btn2"},
+        ]
+        execute_actions(page, actions)
+        page.click.assert_any_call("#btn")
+        page.goto.assert_called_once_with("http://localhost:8000/other")
+        page.click.assert_any_call("#btn2")
+
+    def test_multiple_gotos(self):
+        page = MagicMock()
+        actions = [
+            {"goto": "http://localhost:8000/a"},
+            {"goto": "http://localhost:8000/b"},
+        ]
+        execute_actions(page, actions)
+        assert page.goto.call_count == 2
+        page.goto.assert_any_call("http://localhost:8000/a")
+        page.goto.assert_any_call("http://localhost:8000/b")
+
+
+class TestDetectServers:
+    """detect-servers command should check common localhost ports."""
+
+    def test_detects_active_server(self):
+        """Should report a port that responds."""
+
+        def fake_urlopen(url, timeout=None):
+            if ":3000" in url:
+                return MagicMock()
+            raise ConnectionRefusedError("refused")
+
+        stdout_lines = []
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: stdout_lines.append(str(a[0]) if a else "")),
+        ):
+            main()
+
+        output = "\n".join(stdout_lines)
+        assert "3000" in output
+
+    def test_no_active_servers(self):
+        """Should output empty JSON array when no servers are running."""
+        stdout_lines = []
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=ConnectionRefusedError("refused")),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: stdout_lines.append(str(a[0]) if a else "")),
+        ):
+            main()
+
+        output = "\n".join(stdout_lines)
+        result = json.loads(output)
+        assert result == []
+
+    def test_http_error_still_detected(self):
+        """A server returning 403/500 should still be reported as active."""
+
+        def fake_urlopen(url, timeout=None):
+            if ":5000" in url:
+                raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+            raise ConnectionRefusedError("refused")
+
+        stdout_lines = []
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: stdout_lines.append(str(a[0]) if a else "")),
+        ):
+            main()
+
+        output = "\n".join(stdout_lines)
+        result = json.loads(output)
+        assert any(s["port"] == 5000 for s in result)
+
+    def test_json_output(self):
+        """detect-servers should output parseable JSON with port and url."""
+
+        def fake_urlopen(url, timeout=None):
+            if ":8000" in url:
+                return MagicMock()
+            raise ConnectionRefusedError("refused")
+
+        stdout_lines = []
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: stdout_lines.append(str(a[0]) if a else "")),
+        ):
+            main()
+
+        output = "\n".join(stdout_lines)
+        result = json.loads(output)
+        assert isinstance(result, list)
+        assert any(s["port"] == 8000 for s in result)
+
+
+class TestRecordCommand:
+    """record/stop-record session commands should be registered as subcommands."""
+
+    def test_record_subcommand_exists(self):
+        """Parser should accept 'record' as a subcommand without error."""
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "record", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_stop_record_subcommand_exists(self):
+        """Parser should accept 'stop-record' as a subcommand without error."""
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop-record", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_record_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"recording_actions": True}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "record",
+                    "--session",
+                    "s1",
+                    "--output",
+                    "actions.json",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "record", output="actions.json")
+
+    def test_stop_record_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"actions": [], "count": 0}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop-record", "--session", "s1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "stop_record")
+
+
+class TestUnknownActionWarning:
+    """Unknown action types in execute_actions should produce a warning."""
+
+    def test_unknown_action_warns_to_stderr(self, capsys):
+        """An action like {"drag": ...} should print a warning to stderr."""
+        page = MagicMock()
+        execute_actions(page, [{"drag": "#element"}])
+        captured = capsys.readouterr()
+        assert "unknown" in captured.err.lower() or "drag" in captured.err
+
+    def test_unknown_action_does_not_crash(self):
+        """Unknown actions should be warned about but not cause an exception."""
+        page = MagicMock()
+        # Should not raise
+        execute_actions(page, [{"click": "#btn"}, {"typo_action": "value"}, {"wait": 100}])
+        # The known actions should still execute
+        page.click.assert_called_once_with("#btn")
+        page.wait_for_timeout.assert_called_once_with(100)
+
+
+class TestRecorderJS:
+    """RECORDER_JS constant should exist and contain the injected JavaScript."""
+
+    def test_recorder_js_exists(self):
+        assert hasattr(mod, "RECORDER_JS")
+        assert isinstance(mod.RECORDER_JS, str)
+        assert len(mod.RECORDER_JS) > 100  # Non-trivial JS
+
+    def test_recorder_js_has_click_handler(self):
+        assert "click" in mod.RECORDER_JS
+
+    def test_recorder_js_has_selector_generation(self):
+        js = mod.RECORDER_JS
+        # Should reference data-testid as highest priority selector
+        assert "data-testid" in js
+
+    def test_recorder_js_has_recording_indicator(self):
+        """Should create a visible recording indicator overlay."""
+        js = mod.RECORDER_JS
+        assert "recording" in js.lower() or "Recording" in js
+
+    def test_recorder_js_has_blur_handler_for_inputs(self):
+        """Should listen for blur events on inputs for debounced fill actions."""
+        js = mod.RECORDER_JS
+        assert "blur" in js
+
+    def test_recorder_js_has_spa_navigation_detection(self):
+        """Should detect SPA route changes via MutationObserver or location tracking."""
+        js = mod.RECORDER_JS
+        assert "MutationObserver" in js or "location" in js
+
+    def test_aria_selector_does_not_use_textcontent_fallback(self):
+        """ARIA role selector should only use aria-label, not textContent.
+
+        textContent on containers returns all descendant text concatenated,
+        producing selectors like role=nav[name="Home About Contact"] that
+        Playwright can't match.
+        """
+        js = mod.RECORDER_JS
+        # Find the ARIA role selector section
+        # It should check aria-label but NOT fall back to el.textContent for the name
+        # The pattern "el.getAttribute('aria-label') || el.textContent" is the bug
+        assert "el.getAttribute('aria-label') || el.textContent" not in js
+
+    def test_click_handler_walks_to_interactive_ancestor(self):
+        """Click handler should find the nearest interactive element, not use e.target directly.
+
+        Clicking a <span> inside a <button> should record the button's selector,
+        not the span's. The handler should walk up from e.target to find the
+        nearest <a>, <button>, <input>, <select>, <textarea>, or role element.
+        """
+        js = mod.RECORDER_JS
+        # The click handler should NOT just use e.target directly — it should
+        # walk up the DOM tree to find an interactive ancestor
+        # Look for a function/pattern that walks up from the target
+        assert "parentElement" in js or "parentNode" in js or "closest" in js
+        # But it should specifically be in the click handler context, not just
+        # in the CSS path fallback. Check that the click handler does NOT simply
+        # pass e.target to getSelector without first finding an interactive ancestor.
+        # We look for a helper function or inline walk-up in the click handler.
+        import re
+
+        click_handler_match = re.search(r"addEventListener\('click',\s*function\(e\)\s*\{(.*?)\}", js, re.DOTALL)
+        assert click_handler_match, "Could not find click handler in RECORDER_JS"
+        click_body = click_handler_match.group(1)
+        # The click handler should NOT just do getSelector(e.target) directly
+        # It should walk up to an interactive ancestor first
+        assert "e.target" not in click_body or "findInteractive" in click_body or "closest" in click_body
+
+
+class TestClickHandlerSkipsInputs:
+    """Click handler should skip INPUT/TEXTAREA/SELECT elements.
+
+    These elements' interactions are captured by the blur handler as fill actions.
+    Recording both click and fill produces redundant actions and can cause flaky
+    replay on <select> elements (click opens dropdown, fill can't dismiss it).
+    """
+
+    def test_click_handler_skips_input_elements(self):
+        """Click handler should return early for INPUT, TEXTAREA, SELECT tags."""
+        import re
+
+        js = mod.RECORDER_JS
+        click_handler_match = re.search(r"addEventListener\('click',\s*function\(e\)\s*\{(.*?)\}", js, re.DOTALL)
+        assert click_handler_match, "Could not find click handler in RECORDER_JS"
+        click_body = click_handler_match.group(1)
+        # The click handler should check for input-like elements and skip them
+        assert "INPUT" in click_body or "input" in click_body.lower()
+        assert "TEXTAREA" in click_body or "textarea" in click_body.lower()
+        assert "SELECT" in click_body or "select" in click_body.lower()
+
+    def test_click_handler_has_early_return_for_inputs(self):
+        """Click handler should have a return statement that skips input elements."""
+        import re
+
+        js = mod.RECORDER_JS
+        click_handler_match = re.search(r"addEventListener\('click',\s*function\(e\)\s*\{(.*?)\}", js, re.DOTALL)
+        assert click_handler_match, "Could not find click handler in RECORDER_JS"
+        click_body = click_handler_match.group(1)
+        # Should have a guard that returns before recording the click
+        # Pattern: check tag includes input-like elements, then return
+        assert "return" in click_body
+
+
+class TestDetectServersCustomPorts:
+    """detect-servers CLI should accept a --ports flag to override default ports."""
+
+    def test_custom_ports_flag_accepted(self):
+        """Parser should accept --ports without error."""
+        stdout_lines = []
+
+        def fake_urlopen(url, timeout=None):
+            if ":9999" in url:
+                return MagicMock()
+            raise ConnectionRefusedError("refused")
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers", "--ports", "9999,4444"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: stdout_lines.append(str(a[0]) if a else "")),
+        ):
+            main()
+
+        output = "\n".join(stdout_lines)
+        result = json.loads(output)
+        assert any(s["port"] == 9999 for s in result)
+
+    def test_custom_ports_only_checks_specified_ports(self):
+        """When --ports is provided, only those ports should be checked, not defaults."""
+        urlopen_calls = []
+
+        def fake_urlopen(url, timeout=None):
+            urlopen_calls.append(url)
+            raise ConnectionRefusedError("refused")
+
+        with (
+            patch.object(mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "detect-servers", "--ports", "1234,5678"]),
+            patch("builtins.print", side_effect=lambda *a, **kw: None),
+        ):
+            main()
+
+        # Should only check ports 1234 and 5678, not the defaults
+        assert len(urlopen_calls) == 2
+        assert any(":1234" in url for url in urlopen_calls)
+        assert any(":5678" in url for url in urlopen_calls)
+
+
+class TestRecorderJSScrollRecording:
+    """RECORDER_JS should capture scroll events for replay."""
+
+    def test_recorder_js_has_scroll_handler(self):
+        """RECORDER_JS should listen for scroll events."""
+        js = mod.RECORDER_JS
+        assert "scroll" in js.lower()
+
+    def test_recorder_js_emits_scroll_action(self):
+        """Scroll handler should emit a {scroll: selector} action."""
+        import re
+
+        js = mod.RECORDER_JS
+        # Should have a scroll event listener
+        assert re.search(r"addEventListener\(['\"]scroll['\"]", js) or "scroll" in js
+        # Should produce a scroll action that's compatible with execute_actions
+        assert '"scroll"' in js or "'scroll'" in js or "{scroll:" in js
+
+
+# --- Session infrastructure tests ---
+
+
+class TestSessionState:
+    """State helpers: save, load, remove, list."""
+
+    def test_save_and_load(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        mod._save_state("test1", 1234, 9222)
+        state = mod._load_state("test1")
+        assert state["session_id"] == "test1"
+        assert state["pid"] == 1234
+        assert state["port"] == 9222
+        assert "started_at" in state
+
+    def test_load_nonexistent_returns_none(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        assert mod._load_state("nope") is None
+
+    def test_remove_state(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        mod._save_state("test1", 1234, 9222)
+        mod._remove_state("test1")
+        assert mod._load_state("test1") is None
+
+    def test_list_sessions(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        mod._save_state("a", 1, 9222)
+        mod._save_state("b", 2, 9223)
+        sessions = mod._list_sessions()
+        assert len(sessions) == 2
+        ids = {s["session_id"] for s in sessions}
+        assert ids == {"a", "b"}
+        # Both have "alive" key
+        assert all("alive" in s for s in sessions)
+
+    def test_list_sessions_empty(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        assert mod._list_sessions() == []
+
+
+class TestPortHelpers:
+    """Port availability and auto-assignment."""
+
+    def test_is_port_available_on_unused_port(self):
+        """An ephemeral port should be available."""
+        import socket as sock
+
+        # Find a port the OS considers free
+        with sock.socket(sock.AF_INET, sock.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        # After closing, it should be available
+        assert mod._is_port_available(port) is True
+
+    def test_is_port_available_on_used_port(self):
+        """A port in use should not be available."""
+        import socket as sock
+
+        with sock.socket(sock.AF_INET, sock.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen(1)
+            port = s.getsockname()[1]
+            assert mod._is_port_available(port) is False
+
+    def test_find_available_port(self):
+        """Should return a usable port."""
+        port = mod._find_available_port(start=19000)
+        assert 19000 <= port < 19100
+        assert mod._is_port_available(port)
+
+
+class TestGetSessionId:
+    """_get_session_id from args or env."""
+
+    def test_from_args(self):
+        args = MagicMock()
+        args.session = "myapp"
+        assert mod._get_session_id(args) == "myapp"
+
+    def test_from_env(self, monkeypatch):
+        monkeypatch.setenv("DRIVE_BROWSER_SESSION", "envapp")
+        args = MagicMock()
+        args.session = None
+        assert mod._get_session_id(args) == "envapp"
+
+    def test_missing_exits(self, monkeypatch):
+        monkeypatch.delenv("DRIVE_BROWSER_SESSION", raising=False)
+        args = MagicMock()
+        args.session = None
+        with pytest.raises(SystemExit):
+            mod._get_session_id(args)
+
+
+class TestSessionServerDispatch:
+    """SessionServer.dispatch routes commands correctly."""
+
+    def _make_server(self):
+        """Create a SessionServer with mock Playwright objects."""
+        page = MagicMock()
+        page.url = "about:blank"
+        page.title.return_value = ""
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        # Use port 0 so HTTPServer picks an ephemeral port
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_dispatch_unknown_command(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("nonexistent", {})
+        assert "error" in result
+        assert "Unknown command" in result["error"]
+
+    def test_dispatch_status(self):
+        server, page, *_ = self._make_server()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test Page"
+        result = server.dispatch("status", {})
+        assert result["url"] == "http://localhost:8000/"
+        assert result["title"] == "Test Page"
+        assert result["recording"] is False
+
+    def test_dispatch_stop(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("stop", {})
+        assert result["stopped"] is True
+
+    def test_dispatch_exception_returns_error(self):
+        server, page, *_ = self._make_server()
+        # title() is called as a method, so side_effect works
+        page.title.side_effect = RuntimeError("boom")
+        result = server.dispatch("status", {})
+        assert "error" in result
+        assert "boom" in result["error"]
+
+
+class TestSessionLifecycleCLI:
+    """CLI subcommands start/stop/status should be registered."""
+
+    def test_start_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_stop_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_status_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "status", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_start_calls_session_start(self):
+        with (
+            patch.object(mod, "session_start") as mock_start,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "foo"]),
+        ):
+            main()
+        mock_start.assert_called_once_with("foo", port=None, width=1280, height=720, headful=False)
+
+    def test_stop_calls_session_stop(self):
+        with (
+            patch.object(mod, "session_stop") as mock_stop,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop", "--session", "bar"]),
+        ):
+            main()
+        mock_stop.assert_called_once_with("bar")
+
+    def test_status_without_session_lists_all(self):
+        with (
+            patch.object(mod, "session_status") as mock_status,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "status"]),
+        ):
+            main()
+        mock_status.assert_called_once_with(None)
+
+    def test_start_with_port(self):
+        with (
+            patch.object(mod, "session_start") as mock_start,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--port", "5555"]),
+        ):
+            main()
+        mock_start.assert_called_once_with("x", port=5555, width=1280, height=720, headful=False)
+
+
+class TestSendCommand:
+    """_send_command client helper."""
+
+    def test_no_state_exits(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        with pytest.raises(SystemExit):
+            mod._send_command("nosession", "status")
+
+    def test_dead_process_cleans_up(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        mod._save_state("dead", 999999, 19999)
+        with pytest.raises(SystemExit):
+            mod._send_command("dead", "status")
+        # State should be cleaned up
+        assert mod._load_state("dead") is None
+
+
+class TestSessionCommands:
+    """Test server dispatch methods for all session commands."""
+
+    def _make_server(self):
+        """Create a SessionServer with mock Playwright objects."""
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test Page"
+        page.content.return_value = "<html><body>Hello</body></html>"
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_cmd_open(self):
+        server, page, *_ = self._make_server()
+        page.url = "http://localhost:8000/new"
+        result = server.dispatch("open", {"url": "http://localhost:8000/new"})
+        page.goto.assert_called_once_with("http://localhost:8000/new")
+        page.wait_for_load_state.assert_called_once_with("networkidle")
+        assert result["url"] == "http://localhost:8000/new"
+
+    def test_cmd_click(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("click", {"selector": "#btn"})
+        page.click.assert_called_once_with("#btn")
+        assert result["clicked"] == "#btn"
+
+    def test_cmd_fill(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("fill", {"selector": "#input", "value": "hello"})
+        page.fill.assert_called_once_with("#input", "hello")
+        assert result["filled"] == "#input"
+
+    def test_cmd_hover(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("hover", {"selector": ".tip"})
+        page.hover.assert_called_once_with(".tip")
+        assert result["hovered"] == ".tip"
+
+    def test_cmd_press(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("press", {"key": "Enter"})
+        page.keyboard.press.assert_called_once_with("Enter")
+        assert result["pressed"] == "Enter"
+
+    def test_cmd_scroll(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("scroll", {"selector": "#footer"})
+        page.locator.assert_called_once_with("#footer")
+        page.locator.return_value.scroll_into_view_if_needed.assert_called_once()
+        assert result["scrolled"] == "#footer"
+
+    def test_cmd_wait(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("wait", {"selector": ".loaded", "timeout": 5000})
+        page.locator.assert_called_once_with(".loaded")
+        page.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=5000)
+        assert result["visible"] == ".loaded"
+
+    def test_cmd_wait_default_timeout(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("wait", {"selector": ".loaded"})
+        page.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        assert result["visible"] == ".loaded"
+
+    def test_cmd_screenshot(self, tmp_path):
+        server, page, *_ = self._make_server()
+        output = str(tmp_path / "shot.png")
+        result = server.dispatch("screenshot", {"output": output, "full_page": True})
+        page.screenshot.assert_called_once_with(path=output, full_page=True)
+        assert result["screenshot"] == output
+        assert result["url"] == "http://localhost:8000/"
+        assert result["title"] == "Test Page"
+        assert "console" in result
+
+    def test_cmd_screenshot_default_output(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("screenshot", {})
+        assert result["screenshot"].startswith("capture_")
+        assert result["screenshot"].endswith(".png")
+
+    def test_cmd_screenshot_drains_console(self):
+        server, page, *_ = self._make_server()
+        server.console_messages.append({"type": "error", "text": "oops", "location": {}})
+        result = server.dispatch("screenshot", {})
+        assert len(result["console"]) == 1
+        assert result["console"][0]["text"] == "oops"
+        # Console should be drained after screenshot
+        assert len(server.console_messages) == 0
+
+    def test_cmd_text(self):
+        server, page, *_ = self._make_server()
+        page.locator.return_value.text_content.return_value = "Hello World"
+        result = server.dispatch("text", {"selector": "h1"})
+        page.locator.assert_called_once_with("h1")
+        assert result["text"] == "Hello World"
+
+    def test_cmd_html_with_selector(self):
+        server, page, *_ = self._make_server()
+        page.locator.return_value.inner_html.return_value = "<span>Hi</span>"
+        result = server.dispatch("html", {"selector": "#content"})
+        page.locator.assert_called_once_with("#content")
+        assert result["html"] == "<span>Hi</span>"
+
+    def test_cmd_html_full_page(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("html", {})
+        page.content.assert_called_once()
+        assert result["html"] == "<html><body>Hello</body></html>"
+
+    def test_cmd_js(self):
+        server, page, *_ = self._make_server()
+        page.evaluate.return_value = {"count": 42}
+        result = server.dispatch("js", {"expression": "document.querySelectorAll('a').length"})
+        page.evaluate.assert_called_once_with("document.querySelectorAll('a').length")
+        assert result["result"] == {"count": 42}
+
+    def test_cmd_auth(self):
+        server, page, *_ = self._make_server()
+        with patch.object(mod, "authenticate") as mock_auth:
+            result = server.dispatch(
+                "auth",
+                {
+                    "auth_url": "http://localhost/login",
+                    "username": "admin",
+                    "password": "secret",
+                },
+            )
+        mock_auth.assert_called_once_with(page, "http://localhost/login", "admin", "secret")
+        assert result["authenticated"] == "http://localhost/login"
+
+
+class TestSessionCommandsCLI:
+    """CLI subcommands for session commands should exist and route correctly."""
+
+    def test_open_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "open", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_click_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_screenshot_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "screenshot", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_open_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "http://localhost/"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "open", "--session", "s1", "http://localhost/"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "open", url="http://localhost/")
+
+    def test_click_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"clicked": "#btn"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "#btn"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "click", selector="#btn")
+
+    def test_fill_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"filled": "#input"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "fill", "--session", "s1", "#input", "hello"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "fill", selector="#input", value="hello")
+
+    def test_screenshot_routes_to_send_command(self):
+        with (
+            patch.object(
+                mod,
+                "_send_command",
+                return_value={"screenshot": "out.png", "url": "http://localhost/", "title": "T", "console": []},
+            ) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "screenshot",
+                    "--session",
+                    "s1",
+                    "--output",
+                    "out.png",
+                    "--full-page",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "screenshot", output="out.png", full_page=True)
+
+    def test_auth_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"authenticated": "http://localhost/login"}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "auth",
+                    "--session",
+                    "s1",
+                    "--auth-url",
+                    "http://localhost/login",
+                    "--username",
+                    "admin",
+                    "--password",
+                    "secret",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "auth", auth_url="http://localhost/login", username="admin", password="secret"
+        )
+
+    def test_js_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"result": 42}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "js", "--session", "s1", "1+1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "js", expression="1+1")
+
+    def test_start_recording_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"recording": True}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "start-recording",
+                    "--session",
+                    "s1",
+                    "--output",
+                    "vid.webm",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "start_recording", output="vid.webm")
+
+    def test_stop_recording_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"video": "vid.webm"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop-recording", "--session", "s1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "stop_recording")
+
+
+class TestVideoRecording:
+    """Test video recording commands on SessionServer."""
+
+    def _make_server(self):
+        """Create a SessionServer with mock Playwright objects."""
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test"
+        context = MagicMock()
+        context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
+        browser = MagicMock()
+        pw = MagicMock()
+        # Set up the new_context mock to return a proper recording context
+        rec_context = MagicMock()
+        rec_page = MagicMock()
+        rec_page.url = "http://localhost:8000/"
+        rec_page.video.path.return_value = "/tmp/video123.webm"
+        rec_context.new_page.return_value = rec_page
+        rec_context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
+        browser.new_context.return_value = rec_context
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, rec_context, rec_page
+
+    def test_start_recording(self):
+        server, page, context, browser, rec_context, rec_page = self._make_server()
+        result = server.dispatch("start_recording", {"output": "/tmp/out.webm"})
+        assert result["recording"] is True
+        assert server.recording is True
+        # Should have created new context with video recording
+        browser.new_context.assert_called_once()
+        call_kwargs = browser.new_context.call_args[1]
+        assert "record_video_dir" in call_kwargs
+        # Should have copied cookies
+        rec_context.add_cookies.assert_called_once()
+        # Page should now be the recording page
+        assert server.page == rec_page
+
+    def test_start_recording_while_already_recording(self):
+        server, *_ = self._make_server()
+        server.recording = True
+        result = server.dispatch("start_recording", {})
+        assert "error" in result
+        assert "Already recording" in result["error"]
+
+    def test_stop_recording(self, tmp_path):
+        server, page, context, browser, rec_context, rec_page = self._make_server()
+        # Start recording first
+        server.dispatch("start_recording", {"output": str(tmp_path / "out.webm")})
+
+        # Set up base_context to return a fresh page for restoration
+        restore_page = MagicMock()
+        restore_page.url = "http://localhost:8000/"
+        context.new_page.return_value = restore_page
+
+        # Create the fake video file so rename works
+        video_src = Path(rec_page.video.path.return_value)
+        video_src.parent.mkdir(parents=True, exist_ok=True)
+        video_src.write_bytes(b"fake video")
+
+        result = server.dispatch("stop_recording", {})
+        assert "video" in result
+        assert server.recording is False
+        # Recording context should be closed
+        rec_context.close.assert_called_once()
+        # Should have restored to base context
+        assert server.context == context
+        assert server.page == restore_page
+
+    def test_stop_recording_when_not_recording(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("stop_recording", {})
+        assert "error" in result
+        assert "Not recording" in result["error"]
+
+    def test_recording_preserves_navigation(self):
+        """After start_recording, the page should navigate to the same URL."""
+        server, page, context, browser, rec_context, rec_page = self._make_server()
+        page.url = "http://localhost:8000/dashboard"
+        server.dispatch("start_recording", {})
+        rec_page.goto.assert_called_with("http://localhost:8000/dashboard")
+
+    def test_interaction_during_recording_uses_recording_page(self):
+        """Commands during recording should operate on the recording page."""
+        server, page, context, browser, rec_context, rec_page = self._make_server()
+        server.dispatch("start_recording", {})
+        # Now click should go to rec_page
+        server.dispatch("click", {"selector": "#btn"})
+        rec_page.click.assert_called_once_with("#btn")
+        # Original page should not be touched
+        page.click.assert_not_called()
+
+
+class TestActionRecording:
+    """Test action recording commands on SessionServer."""
+
+    def _make_server(self):
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test"
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_cmd_record_starts_recording(self):
+        server, page, context, *_ = self._make_server()
+        result = server.dispatch("record", {})
+        assert result["recording_actions"] is True
+        assert server.recording_actions is True
+        context.add_init_script.assert_called_once()
+        # evaluate called 3 times: clear sessionStorage + reset guard + inject RECORDER_JS
+        assert page.evaluate.call_count == 3
+
+    def test_cmd_record_with_output(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("record", {"output": "actions.json"})
+        assert result["recording_actions"] is True
+        assert server._record_output == "actions.json"
+
+    def test_cmd_record_while_already_recording(self):
+        server, *_ = self._make_server()
+        server.recording_actions = True
+        result = server.dispatch("record", {})
+        assert "error" in result
+        assert "Already recording" in result["error"]
+
+    def test_cmd_stop_record_returns_actions(self):
+        server, page, *_ = self._make_server()
+        server.recording_actions = True
+        # Simulate browser-side actions array
+        page.evaluate.side_effect = [
+            [{"click": "#btn"}, {"fill": ["#input", "hello"]}],  # read
+            None,  # clear
+        ]
+        result = server.dispatch("stop_record", {})
+        assert result["count"] == 2
+        assert result["actions"] == [{"click": "#btn"}, {"fill": ["#input", "hello"]}]
+        assert server.recording_actions is False
+
+    def test_cmd_stop_record_with_accumulated_actions(self):
+        """Actions drained before navigation should be included."""
+        server, page, *_ = self._make_server()
+        server.recording_actions = True
+        server._accumulated_actions = [{"goto": "http://localhost:8000/page2"}]
+        # Current page has additional actions
+        page.evaluate.side_effect = [
+            [{"click": "#btn"}],  # read
+            None,  # clear
+        ]
+        result = server.dispatch("stop_record", {})
+        assert result["count"] == 2
+        assert result["actions"][0] == {"goto": "http://localhost:8000/page2"}
+        assert result["actions"][1] == {"click": "#btn"}
+
+    def test_cmd_stop_record_saves_to_file(self, tmp_path):
+        server, page, *_ = self._make_server()
+        server.recording_actions = True
+        page.evaluate.side_effect = [
+            [{"click": "#btn"}],  # read
+            None,  # clear
+        ]
+        output = str(tmp_path / "actions.json")
+        server._record_output = output
+        result = server.dispatch("stop_record", {})
+        assert result["count"] == 1
+        saved = json.loads(Path(output).read_text())
+        assert saved == [{"click": "#btn"}]
+
+    def test_cmd_stop_record_when_not_recording(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("stop_record", {})
+        assert "error" in result
+        assert "Not recording" in result["error"]
+
+    def test_drain_collects_from_page(self):
+        server, page, *_ = self._make_server()
+        server.recording_actions = True
+        page.evaluate.side_effect = [
+            [{"click": "#a"}, {"click": "#b"}],  # read
+            None,  # clear
+        ]
+        server._drain_recorded_actions()
+        assert len(server._accumulated_actions) == 2
+        assert server._accumulated_actions[0] == {"click": "#a"}
+
+    def test_drain_noop_when_not_recording(self):
+        server, page, *_ = self._make_server()
+        server.recording_actions = False
+        server._drain_recorded_actions()
+        page.evaluate.assert_not_called()
+
+    def test_open_drains_before_navigation(self):
+        """cmd_open should drain recorded actions before navigating."""
+        server, page, *_ = self._make_server()
+        server.recording_actions = True
+        # First evaluate call is drain (returns actions), second is clear,
+        # then goto happens, then wait_for_load_state
+        page.evaluate.side_effect = [
+            [{"click": "#btn"}],  # drain read
+            None,  # drain clear
+        ]
+        server.dispatch("open", {"url": "http://localhost:8000/new"})
+        assert len(server._accumulated_actions) == 1
+        page.goto.assert_called_once_with("http://localhost:8000/new")
+
+    def test_install_recorder_injects_js(self):
+        server, page, context, *_ = self._make_server()
+        server._install_recorder()
+        context.add_init_script.assert_called_once()
+        # evaluate called twice: reset guard + inject RECORDER_JS
+        assert page.evaluate.call_count == 2
+
+    def test_status_includes_recording_actions(self):
+        server, *_ = self._make_server()
+        server.recording_actions = True
+        result = server.dispatch("status", {})
+        assert result["recording_actions"] is True

@@ -197,7 +197,7 @@ Include visual findings as inline review comments with severity labels, attached
 
 ### Path B: No Screenshots Present
 
-Attempt to generate screenshots using `capture-ui.py` from the `capturing-ui-screenshots` skill.
+Attempt to generate screenshots using `drive-browser.py` from the `driving-a-browser` skill.
 
 **1. Determine the dev server URL:**
 - Check `package.json` scripts for dev/start/serve commands and their ports
@@ -212,7 +212,7 @@ Attempt to generate screenshots using `capture-ui.py` from the `capturing-ui-scr
 curl -sf http://localhost:<port>/ > /dev/null
 
 # Capture each relevant page
-capture-ui.py capture "http://localhost:<port>/<route>" --output /tmp/ui-review-1.png --path-only
+drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-review-1.png --path-only
 ```
 
 **3. If generation succeeds:**

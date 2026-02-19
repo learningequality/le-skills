@@ -76,7 +76,7 @@ Detect UI changes by scanning diff for:
 
 **If UI changes detected:**
 1. Start dev server if detectable (package.json, manage.py, etc.) OR ask user to start it and provide URL
-2. Use `capturing-ui-screenshots` skill to automate capture
+2. Use `driving-a-browser` skill to automate capture
 3. Include captured assets in PR description using table format (see below)
 
 Don't create PR without screenshots for UI work.
@@ -124,7 +124,7 @@ Or with multiple states:
 
 Prefer a video recording over static screenshots when the change involves animations, transitions, drag-and-drop, or multi-step interactions that are hard to convey in a single image.
 
-Use the `capturing-ui-screenshots` skill's `video` command to record, then upload via `upload-to-imgur`.
+Use the `driving-a-browser` skill's `video` command to record, then upload via `upload-to-imgur`.
 
 Include recordings as an embedded video alongside a representative screenshot:
 

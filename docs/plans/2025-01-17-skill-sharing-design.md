@@ -46,14 +46,14 @@ Edit skills/scripts directly in repo. Restart Claude to pick up changes.
 ## Skills Included
 
 - browser-testing
-- capturing-ui-screenshots
+- driving-a-browser
 - creating-pull-requests
 - github-pr-review
 - writing-github-issues
 
 ## Scripts Included
 
-- capture-ui.py
+- drive-browser.py
 - gh-add-blocked-by
 - gh-add-sub-issue
 - gh-ci-failures
