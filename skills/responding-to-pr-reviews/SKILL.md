@@ -39,6 +39,7 @@ digraph respond_to_review {
     "More comments?" [shape=diamond];
     "Rebase and verify" [shape=box];
     "Push and reply" [shape=box];
+    "Post revision summary" [shape=box];
     "Done" [shape=doublecircle];
     "STOP: Don't push unverified" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
 
@@ -60,7 +61,8 @@ digraph respond_to_review {
     "More comments?" -> "Plan response for each comment" [label="yes"];
     "More comments?" -> "Rebase and verify" [label="no"];
     "Rebase and verify" -> "Push and reply";
-    "Push and reply" -> "Done";
+    "Push and reply" -> "Post revision summary";
+    "Post revision summary" -> "Done";
 }
 ```
 
@@ -264,10 +266,41 @@ After pushing, reply to each review comment. Keep replies concise.
 | Nitpick (acknowledged) | "Acknowledged — [why leaving as-is]." |
 | Question | "[Direct answer with context]." |
 
+### Reply API Endpoint
+
+Use `gh api repos/{owner}/{repo}/pulls/{pr}/comments/{comment_id}/replies -f body="..."` to reply within existing review comment threads.
+
+**Do NOT** use `gh api repos/{owner}/{repo}/pulls/{pr}/reviews` to post replies — this creates separate review events and floods the PR with notifications.
+
 **Don't over-explain.** The commit diff shows what changed. The reply explains _why_ or confirms _done_.
 
 **Too verbose:** "Fixed — added a guard to skip license assignment on nodes where `license` is `None` (i.e., `TopicNode`s). Added test covering the recursive case."
 **Right:** "Fixed — guard for None license on TopicNodes. Added test."
+
+## Phase 7: Post Revision Summary
+
+After replying to individual comment threads, post a single summary comment on the PR that gives the reviewer a cohesive overview of all changes made.
+
+**When to post:** Only when you addressed 2 or more review comments. For a single comment, the individual reply is sufficient.
+
+Use `gh pr comment <pr-number> --body "..."` to post the summary as a regular PR comment (not a review event).
+
+### Template
+
+```markdown
+## Revision Summary
+
+### Blocking items fixed
+- <description> (`<sha-short>`)
+
+### Suggestions addressed
+- <description> (`<sha-short>`)
+
+### Declined (with reasoning)
+- <description> — <rationale>
+```
+
+Omit any section that has no items. Every fixed or addressed item must reference the commit SHA where the change was made.
 
 ## Red Flags — STOP and Reconsider
 
@@ -279,6 +312,7 @@ After pushing, reply to each review comment. Keep replies concise.
 - "I'll run tests at the end" — run them after each change
 - Soft-resetting to restructure the entire branch history
 - Reading "all affected files" before scoping to specific comments
+- Creating new review events (`pulls/{pr}/reviews`) when replying to existing comment threads — use `pulls/{pr}/comments/{comment_id}/replies` instead
 
 ## Common Mistakes
 
@@ -291,3 +325,4 @@ After pushing, reply to each review comment. Keep replies concise.
 | Skip pre-commit/lint/format | Discover and run project checks — not just tests |
 | Restructure entire branch to split commits | Use targeted `--fixup` or `git absorb`, not soft-reset |
 | Reply with paragraphs | "Fixed in `abc1234`." is usually enough |
+| Reply to each comment with a new review event | Use `pulls/{pr}/comments/{comment_id}/replies` to reply within existing threads |
