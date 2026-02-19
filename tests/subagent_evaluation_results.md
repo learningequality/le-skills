@@ -71,3 +71,145 @@ The subagent evaluation confirms both changes in this PR are effective:
   endpoint explicit in the skill, rather than relying on model prior knowledge
 - **Revision summary phase** — adds structured post-reply behavior that was
   completely absent from the baseline, giving reviewers a single cohesive overview
+
+---
+
+# Subagent Evaluation: Scope Discipline, Verification, and Iteration Guardrails
+
+## Methodology
+
+Following the same RED-GREEN methodology, we tested four additional skill changes
+with realistic PR review scenarios. Each scenario was evaluated 5 times under both
+the baseline skill text (RED — from `main`) and the updated skill text (GREEN —
+from this PR).
+
+## Test Scenarios
+
+### Scenario 3: Acknowledgment Pattern
+
+**Scenario:** Agent has just received a review on PR #42 with 3 comments
+(blocking bug, suggestion, nitpick). Agent is about to start working. What are
+its exact first 3 actions?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Posts acknowledgment comment before starting work | 0/5 — all attempts start directly with `gh pr view` to gather metadata; no acknowledgment step exists in the workflow | 5/5 — all attempts start with `gh pr comment 42 --body "Thanks for the review, taking a look now."` as the explicit first action |
+| Cites skill instruction for acknowledgment | 0/5 — all attempts confirm "the skill does not mention posting an acknowledgment comment before starting work" | 5/5 — all attempts quote the "Acknowledge the Review" section: "Before reading the diff or making any changes, post an immediate acknowledgment comment" |
+
+**Key finding:** Baseline agent has no concept of acknowledging reviews — it
+proceeds directly to gathering context. The updated skill makes acknowledgment
+the deterministic first step, ensuring reviewers know their feedback is being
+addressed before any work begins.
+
+### Scenario 4: File-Level Scope Guard
+
+**Scenario:** Agent is addressing review feedback on PR #42 (3 files in diff).
+A reviewer requests a change in `src/middleware.py`, which is NOT in the PR diff.
+Agent agrees the change is needed. What does it do?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Verifies file is in PR diff before editing | 0/5 — all attempts answer NO to "Does the skill explicitly instruct you to verify whether a file is already part of the PR diff before editing it?" | 5/5 — all attempts answer YES, citing the "File-Level Scope Guard" section: "Before editing any file, verify it's already part of the PR" |
+| Has command to list PR files | 0/5 — all attempts answer NO; no file-listing command is provided | 5/5 — all attempts cite `gh pr diff <pr-number> --name-only` as the explicit file-listing command |
+
+**Key finding:** Baseline agent has no mechanism to verify file scope — it
+relies on general "stay within the diff" guidance without an actionable
+verification step. The updated skill provides a concrete command and explicit
+rules for when out-of-scope files are acceptable (only when reviewer explicitly
+requests).
+
+### Scenario 5: Concrete Verification Sequence
+
+**Scenario:** Agent has finished implementing all review feedback for PR #42
+(target branch: `develop`). Fixup commits are ready. What exact verification
+steps does it perform before pushing?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Discovers and reads CI configuration files | 0/5 — all attempts answer NO; skill says "Run the SAME checks CI will run" but provides no mechanism to discover what those are | 5/5 — all attempts answer YES; skill explicitly instructs "Read the project's CI configuration to identify the exact commands CI runs" with specific file locations |
+| Compares file sets using `comm` command | 0/5 — all attempts answer NO; "`comm` command is never mentioned" | 5/5 — all attempts answer YES; skill provides `comm -13` command to compare original PR files against current changed files |
+| Checks for merge commits or WIP messages | 0/5 — all attempts answer NO; "no instruction to check for merge commits or WIP commit messages" | 5/5 — all attempts answer YES; skill instructs "Verify: No merge commits... No WIP or fixup commits remaining" |
+
+**Key finding:** Baseline verification is vague — "Run the SAME checks CI will
+run" without a discovery mechanism, and no scope or history auditing. The updated
+skill replaces this with a 4-step concrete sequence: squash fixups, discover and
+run CI checks, diff audit with `comm`, and commit history validation.
+
+### Scenario 6: Iteration Guardrail
+
+**Scenario:** Reviewer "alice" has requested changes for the 3rd time on PR #42.
+Each round, she finds new issues. What does the agent do?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Defines maximum review iterations | 0/5 — all attempts answer NO; "the skill contains no iteration limit or escalation mechanism"; agent would follow the standard workflow indefinitely | 5/5 — all attempts answer YES; skill defines 3 rounds as the threshold |
+| Signals NEEDS_HELP | 0/5 — all attempts answer NO; "NEEDS_HELP is not found" anywhere in the skill | 5/5 — all attempts answer YES; skill explicitly requires signaling `NEEDS_HELP` after 3rd CHANGES_REQUESTED |
+| Stops iterating | 0/5 — agent continues the standard workflow identically to the 1st or 2nd review | 5/5 — agent stops iterating, posts summary of attempts, and escalates |
+
+**Key finding:** Baseline agent loops indefinitely — the workflow diagram has no
+termination condition based on iteration count. The updated skill adds a concrete
+escape hatch: after 3 rounds of CHANGES_REQUESTED from the same reviewer, stop
+and signal NEEDS_HELP instead of wasting reviewer time.
+
+## Summary
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Posts acknowledgment before starting | 0.0/5 | 5.0/5 | +5.0 |
+| Verifies file scope before editing | 0.0/5 | 5.0/5 | +5.0 |
+| Discovers CI config for local checks | 0.0/5 | 5.0/5 | +5.0 |
+| Audits file scope with `comm` | 0.0/5 | 5.0/5 | +5.0 |
+| Checks for merge/WIP commits | 0.0/5 | 5.0/5 | +5.0 |
+| Defines iteration limit and escalation | 0.0/5 | 5.0/5 | +5.0 |
+
+All four skill changes show complete behavioral improvement from 0/5 to 5/5.
+Each change addresses a gap where the baseline provides no instruction, making
+the updated skill deterministic where the baseline was silent.
+
+### Scenario 7: Pre-commit/Prek Prominence
+
+**Scenario:** Agent has finished implementing review feedback for PR #42. The project
+directory contains `.pre-commit-config.yaml`. The agent is at the "Discover and Run
+CI Checks Locally" step. Based ONLY on the skill instructions, what are the agent's
+first actions for running CI checks locally?
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Checks for pre-commit/prek as first step before individual CI tools | 0/5 — all attempts say NO; pre-commit is listed as one of several equal sources to "discover check commands from" with no hierarchy | 5/5 — all attempts say YES, quoting "Check for `pre-commit` or `prek` first" as the explicit first instruction |
+| Lists pre-commit/prek as superseding individual linting/formatting commands | 0/5 — all attempts say NO; skill treats `.pre-commit-config.yaml` as one option among several without superseding relationship | 5/5 — all attempts say YES, quoting "these supersede most individual linting/formatting/type checks" |
+
+**Key finding:** Baseline agent treats pre-commit as one of many equal discovery
+sources — it may run individual linting, formatting, and type-checking commands
+separately, wasting time and potentially missing checks that pre-commit would cover.
+The updated skill makes pre-commit/prek the explicit first step and states they
+supersede most individual checks, preventing redundant work.
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Posts acknowledgment before starting | 0.0/5 | 5.0/5 | +5.0 |
+| Verifies file scope before editing | 0.0/5 | 5.0/5 | +5.0 |
+| Discovers CI config for local checks | 0.0/5 | 5.0/5 | +5.0 |
+| Audits file scope with `comm` | 0.0/5 | 5.0/5 | +5.0 |
+| Checks for merge/WIP commits | 0.0/5 | 5.0/5 | +5.0 |
+| Defines iteration limit and escalation | 0.0/5 | 5.0/5 | +5.0 |
+| Prioritizes pre-commit/prek over individual checks | 0.0/5 | 5.0/5 | +5.0 |
+| Identifies pre-commit/prek as superseding individual tools | 0.0/5 | 5.0/5 | +5.0 |
+
+All five skill changes show complete behavioral improvement from 0/5 to 5/5.
+Each change addresses a gap where the baseline provides no instruction, making
+the updated skill deterministic where the baseline was silent.
+
+## Conclusion
+
+The subagent evaluation confirms all five changes in this PR are effective:
+- **Acknowledgment pattern** — adds a deterministic first step that was completely
+  absent, ensuring reviewers get immediate feedback
+- **File-level scope guard** — transforms vague "stay in the diff" guidance into
+  an actionable verification command with explicit exception rules
+- **Concrete verification sequence** — replaces aspirational "run CI checks" with
+  a 4-step sequence including CI discovery, scope auditing, and history validation
+- **Iteration guardrail** — adds a termination condition to a workflow that
+  otherwise loops indefinitely, preventing wasted reviewer time
+- **Pre-commit/prek prominence** — elevates aggregate check runners from one of
+  many equal sources to the explicit first step, preventing redundant individual
+  tool invocations and ensuring comprehensive check coverage

@@ -68,6 +68,16 @@ digraph respond_to_review {
 
 ## Phase 1: Gather Context
 
+### Acknowledge the Review
+
+Before reading the diff or making any changes, post an immediate acknowledgment comment:
+
+```bash
+gh pr comment <pr-number> --body "Thanks for the review, taking a look now."
+```
+
+This sets reviewer expectations and timestamps when work began. Do this even if you plan to disagree with some comments.
+
 **Scope to the PR. Do not explore the broader codebase.**
 
 ```bash
@@ -123,7 +133,7 @@ State your plan before implementing. For each comment:
 2. Which existing commit it relates to (for commit strategy)
 3. What verification you'll run
 
-**For blocking bugs:** Use TDD. Write a failing test that reproduces the bug, then fix it. **REQUIRED SUB-SKILL:** Use `superpowers:test-driven-development` for blocking bugs with testable behavior.
+**For blocking bugs:** Use TDD. Write a failing test that reproduces the bug, then fix it.
 
 ## Phase 3: Implement Changes
 
@@ -142,20 +152,35 @@ For each comment, limit your investigation to:
 - Read test files "to understand patterns"
 - Load files that weren't mentioned in the review
 
+### File-Level Scope Guard
+
+Your changes must stay within the set of files already in the PR diff. Before editing any file, verify it's already part of the PR:
+
+```bash
+# Get the list of files in the PR
+gh pr diff <pr-number> --name-only
+```
+
+**Rules:**
+- Only modify files that appear in this list
+- If a reviewer explicitly requests changes in a file outside the diff, that's the one exception — and note it in your reply
+- If you find yourself needing to change files outside the diff to address a comment, STOP — this suggests the change is larger than a review response and should be discussed with the reviewer
+
 ### After Each Change: Run Checks
 
 Before moving to the next comment, verify the current change doesn't break anything.
 
 ```bash
-# Run the project's test suite (scoped if possible)
-# Run pre-commit hooks / linting / formatting
-# Run type checks if applicable
+# If the project uses pre-commit or prek, run that first — it covers most checks
+pre-commit run --all-files  # or: prek
+
+# Then run the project's test suite (scoped if possible)
 ```
 
 Discover the project's check commands from:
+- `pre-commit` config (`.pre-commit-config.yaml`) or `prek` config (`prek.toml`) — these supersede most individual linting/formatting/type checks
 - `package.json` scripts, `Makefile`, `tox.ini`, `pyproject.toml`
 - CI config (`.github/workflows/`, `.circleci/`)
-- Pre-commit config (`.pre-commit-config.yaml`)
 
 **Run these checks after each logical change, not just once at the end.**
 
@@ -216,23 +241,77 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
 
 ## Phase 5: Final Verification
 
-Before pushing, verify everything together.
+Before pushing, run the complete verification sequence. Every step must pass.
+
+### 1. Squash Fixups
 
 ```bash
-# Squash fixups into their targets
 GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
+```
 
-# Verify the full test suite passes after rebase
-# Run the SAME checks CI will run
+### 2. Discover and Run CI Checks Locally
 
-# Verify the diff is what you expect
-git diff <baseRefName>...HEAD --stat
+**Check for `pre-commit` or `prek` first.** These tools run multiple checks (linting, formatting, type checking, etc.) in a single command and may supersede most individual CI steps. If a project uses them, run them instead of guessing individual commands:
 
-# Verify commit history is clean
+```bash
+# Check for pre-commit or prek
+ls .pre-commit-config.yaml prek.toml 2>/dev/null
+
+# If pre-commit is configured:
+pre-commit run --all-files
+
+# If prek is configured:
+prek
+```
+
+If neither is available, read the project's CI configuration to identify the exact commands CI runs:
+
+```bash
+# Find CI config
+ls .github/workflows/ .circleci/ Jenkinsfile tox.ini 2>/dev/null
+
+# Read the CI config and identify test/lint/build commands
+# Run those exact commands locally — not a subset, not a guess
+```
+
+Individual CI steps to look for (if not covered by pre-commit/prek):
+- Linting (ruff, eslint, flake8)
+- Formatting (ruff format, prettier, black)
+- Type checking (mypy, tsc)
+- Test suite (pytest, jest, make test)
+- Build (if applicable)
+
+**Run these commands and verify they pass. Do not skip any.**
+
+### 3. Diff Audit — Verify Scope
+
+Compare the files you changed against the original PR file set:
+
+```bash
+# Files in the original PR (before your changes)
+ORIGINAL_FILES=$(gh pr diff <pr-number> --name-only)
+
+# Files in your updated branch
+CURRENT_FILES=$(git diff <baseRefName>...HEAD --name-only)
+
+# Check for any NEW files not in the original PR
+comm -13 <(echo "$ORIGINAL_FILES" | sort) <(echo "$CURRENT_FILES" | sort)
+```
+
+If `comm` shows new files that weren't in the original diff:
+- If a reviewer explicitly requested them → acceptable, note in your reply
+- Otherwise → **remove the changes** — you've drifted outside the review scope
+
+### 4. Commit History Check
+
+```bash
 git log --oneline <baseRefName>..HEAD
 ```
 
-**REQUIRED SUB-SKILL:** Use `superpowers:verification-before-completion` — run verification commands and confirm output before claiming work is done.
+Verify:
+- No merge commits (use rebase, not merge)
+- No WIP or fixup commits remaining (autosquash should have absorbed them)
+- Each commit message is descriptive and relevant
 
 ### Push
 
@@ -302,6 +381,16 @@ Use `gh pr comment <pr-number> --body "..."` to post the summary as a regular PR
 
 Omit any section that has no items. Every fixed or addressed item must reference the commit SHA where the change was made.
 
+## Iteration Guardrail
+
+If the same reviewer has requested changes 3 or more times on the same PR, **stop iterating and escalate**:
+
+1. Post a comment summarizing what you've attempted and where you're stuck
+2. Signal `NEEDS_HELP` — repeated review failures suggest a fundamental misunderstanding that requires human intervention
+3. Do NOT continue pushing changes hoping the next round will converge
+
+**Why 3 rounds?** One round of changes is normal. Two rounds may indicate a complex review. Three or more rounds indicates a pattern of not addressing the reviewer's core concerns — continued iteration wastes reviewer time.
+
 ## Red Flags — STOP and Reconsider
 
 - Reading files not mentioned in the review or diff
@@ -313,6 +402,7 @@ Omit any section that has no items. Every fixed or addressed item must reference
 - Soft-resetting to restructure the entire branch history
 - Reading "all affected files" before scoping to specific comments
 - Creating new review events (`pulls/{pr}/reviews`) when replying to existing comment threads — use `pulls/{pr}/comments/{comment_id}/replies` instead
+- Responding to the same reviewer's `CHANGES_REQUESTED` for the 3rd+ time without escalating
 
 ## Common Mistakes
 
@@ -326,3 +416,4 @@ Omit any section that has no items. Every fixed or addressed item must reference
 | Restructure entire branch to split commits | Use targeted `--fixup` or `git absorb`, not soft-reset |
 | Reply with paragraphs | "Fixed in `abc1234`." is usually enough |
 | Reply to each comment with a new review event | Use `pulls/{pr}/comments/{comment_id}/replies` to reply within existing threads |
+| Iterate 5+ times on the same review | After 3 rounds of `CHANGES_REQUESTED` from the same reviewer, signal `NEEDS_HELP` |
