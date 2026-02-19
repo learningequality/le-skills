@@ -94,6 +94,8 @@ For each section of code, explicitly surface questions you're investigating:
 
 Questions you cannot answer from the code become PR comments asking the author.
 
+When investigating code outside the diff (callers, called functions, library internals), default to phrasing findings as questions rather than assertions. Behavior you have not verified by reading the source should be expressed at **suggestion** severity — e.g., "Does `parseInput` handle empty strings here? If not, this could throw." Do not elevate to **blocking** unless you have read the relevant source and confirmed the problem.
+
 ### Review Checklist
 
 Work through these criteria. If the project has a code quality guide or AGENTS.md, also review against its project-specific conventions.
@@ -105,6 +107,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Are resources (files, connections, timers, event listeners) released by the same scope that acquires them?
 - Are credentials, URLs, ports, or thresholds externalized to configuration rather than hardcoded?
 - Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
+- For each potential bug, state the specific code evidence (file, line, behavior) that confirms the issue. "I think X could happen" without code proof is not sufficient for **blocking** severity — use **suggestion** and phrase as a question instead.
 
 **Design:**
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
@@ -146,6 +149,16 @@ Every finding gets a severity:
 - **praise** - Specific positive feedback tied to review criteria (e.g., good defensive coding, elegant design choice, thorough error handling)
 
 Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
+
+#### Blocking Verification
+
+Before classifying any finding as **blocking**, confirm all three:
+
+1. I have read the relevant source code beyond the diff (callers, called functions, library internals)
+2. I have traced the call chain to verify my assumption about runtime behavior
+3. My finding is about verified behavior, not hypothetical behavior inferred from function names
+
+Findings about library or framework internals **must** be verified by reading the library source. If the behavior cannot be verified (source unavailable, too deep to trace), downgrade to **suggestion** and phrase as a question: "This looks like it might [description] — can you confirm whether [assumption]?"
 
 ## Phase 3: UI Verification
 
@@ -318,6 +331,16 @@ For any failing check, investigate and add a **blocking** comment with suggested
 **Breaking Changes:**
 - Is this a breaking change?
 - Does that fit within the PR's stated context?
+
+### Pre-Submission Self-Check
+
+Before constructing the review payload, pause and re-examine each **blocking** finding. For each one, ask:
+
+- "Am I certain this is a bug, or am I making an assumption about behavior I haven't verified?"
+- "Have I read the called function or library code, or am I inferring behavior from the function name?"
+- "Is there project-specific context (framework behavior, data model invariants, established conventions) that makes this code correct?"
+
+If any question reveals uncertainty, downgrade to **suggestion** and rephrase as a question.
 
 ## Submit Review
 
