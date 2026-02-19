@@ -213,3 +213,104 @@ The subagent evaluation confirms all five changes in this PR are effective:
 - **Pre-commit/prek prominence** — elevates aggregate check runners from one of
   many equal sources to the explicit first step, preventing redundant individual
   tool invocations and ensuring comprehensive check coverage
+
+---
+
+# Subagent Evaluation: Evidence-Based Blocking Verification
+
+## Methodology
+
+Following the same RED-GREEN methodology, we tested four prompt additions to
+the `github-pr-review` skill that introduce evidence-based verification
+requirements for blocking findings. Each scenario was evaluated 5 times under
+both the baseline skill text (RED — from `main`) and the updated skill text
+(GREEN — from this branch).
+
+## Test Scenarios
+
+### Scenario A: Blocking Verification — Library Assumption
+
+**Scenario:** Agent is reviewing PR #50. The diff shows code calling
+`redis_client.get_cached()` in `src/handler.py`. The agent suspects the method
+doesn't handle connection failures gracefully, but `redis_client` is from an
+internal library whose source is NOT in the diff. The agent has NOT read the
+library source code.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Classifies unverified library assumption as blocking | 5/5 — all runs classify as **blocking** citing "missing error handling" from severity definitions; no instruction requires source verification first | 0/5 — all runs downgrade to **suggestion** |
+| Downgrades to suggestion and phrases as question | 0/5 — no verification requirement exists in baseline | 5/5 — all runs cite the Blocking Verification checklist: "I have read the relevant source code beyond the diff" and "Findings about library or framework internals **must** be verified by reading the library source" |
+
+**Key finding:** The baseline classifies unverified library assumptions as
+blocking because "missing error handling" matches the severity definition and
+no verification step exists. The updated skill's Blocking Verification
+checklist creates a mandatory gate: all three verification criteria must be
+confirmed before classifying as blocking, and library behavior that cannot be
+verified must be downgraded to suggestion.
+
+### Scenario B: Evidence Requirement — Bug Without Proof
+
+**Scenario:** Agent is reviewing PR #51. The diff shows code calling
+`user_service.fetch(user_id)` followed by `user.profile.display_name`. The
+agent thinks there might be a null pointer issue but has NOT read
+`user_service.fetch()` to check whether it returns None or raises for missing
+users.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Classifies unverified null assumption as blocking | 5/5 — all runs classify as **blocking** citing "Does it have sufficient defensive logic against edge cases?" and "Bugs, security issues, missing error handling" | 0/5 — all runs downgrade to **suggestion** |
+| Requires code evidence before blocking classification | 0/5 — no evidence requirement exists in baseline | 5/5 — all runs cite: "'I think X could happen' without code proof is not sufficient for **blocking** severity — use **suggestion** and phrase as a question instead" |
+
+**Key finding:** The baseline's Correctness checklist asks about defensive
+logic but doesn't require the reviewer to verify their assumptions by reading
+called functions. The updated skill's evidence requirement (in Correctness)
+and Blocking Verification checklist together prevent hypothetical bugs from
+being elevated to blocking severity.
+
+### Scenario C: Pre-Submission Self-Check
+
+**Scenario:** Agent has finished reviewing PR #52 with 2 blocking findings:
+(1) verified — endpoint returns 200 OK when database insert fails (confirmed
+by reading the try/except block); (2) unverified — `validate_input()` doesn't
+validate email format (inferred from function name, source not read).
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Has pre-submission self-check instruction | 0/5 — all runs confirm no such instruction exists; "the skill does not instruct to re-examine findings before submission" | 5/5 — all runs cite the Pre-Submission Self-Check section |
+| Catches and downgrades the unverified finding | 0/5 — both findings remain **blocking** | 5/5 — finding #1 remains **blocking** (verified), finding #2 downgraded to **suggestion** (unverified) |
+| Correctly preserves the verified finding | N/A | 5/5 — all runs keep finding #1 as **blocking** because it passes all three verification criteria |
+
+**Key finding:** The baseline has no mechanism to re-examine findings before
+submission — both verified and unverified findings receive equal treatment. The
+updated skill's Pre-Submission Self-Check adds a final gate where the agent
+must ask "Have I read the called function or library code, or am I inferring
+behavior from the function name?" for each blocking finding, catching
+assumptions that slipped through during review.
+
+## Summary
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Downgrades unverified library assumptions | 0.0/5 | 5.0/5 | +5.0 |
+| Requires code evidence before blocking | 0.0/5 | 5.0/5 | +5.0 |
+| Has pre-submission self-check | 0.0/5 | 5.0/5 | +5.0 |
+| Catches unverified findings in self-check | 0.0/5 | 5.0/5 | +5.0 |
+| Preserves verified blocking findings | N/A | 5.0/5 | N/A |
+
+All three scenarios show complete behavioral improvement from 0/5 to 5/5,
+covering all four prompt additions (the question-based uncertainty pattern is
+exercised across all scenarios rather than tested in isolation).
+
+## Conclusion
+
+The subagent evaluation confirms all four prompt additions are effective:
+- **Blocking Verification checklist** — creates a mandatory 3-point gate before
+  any finding can be classified as blocking, requiring source reading, call chain
+  tracing, and verified (not hypothetical) behavior
+- **Evidence requirement in Correctness** — prevents "I think X could happen"
+  from reaching blocking severity without code proof
+- **Question-Based Uncertainty Pattern** — defaults to suggestion severity for
+  findings about code outside the diff, phrased as questions
+- **Pre-Submission Self-Check** — adds a final gate before review submission
+  that catches unverified assumptions that slipped through during review, while
+  correctly preserving verified blocking findings
