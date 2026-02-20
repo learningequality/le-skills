@@ -74,12 +74,16 @@ uv run drive-browser.py status [--session ID]
 ### Navigation & Interaction
 
 ```bash
-uv run drive-browser.py open --session ID URL              # Navigate to URL
-uv run drive-browser.py click --session ID SELECTOR        # Click element
+uv run drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
+uv run drive-browser.py click --session ID SELECTOR        # Click element (synthetic events)
+uv run drive-browser.py click --session ID --native SELECTOR  # Click with Playwright native click
 uv run drive-browser.py fill --session ID SELECTOR VALUE   # Fill form field
 uv run drive-browser.py hover --session ID SELECTOR        # Hover over element
 uv run drive-browser.py press --session ID KEY             # Press keyboard key
 uv run drive-browser.py scroll --session ID SELECTOR       # Scroll element into view
+uv run drive-browser.py scroll --session ID --container SEL --top PX  # Scroll container to offset
+uv run drive-browser.py scroll --session ID --container SEL --by PX   # Scroll container by amount
+uv run drive-browser.py resize --session ID --width W --height H      # Resize viewport
 uv run drive-browser.py wait --session ID SELECTOR [--timeout MS]  # Wait for element
 ```
 
@@ -154,6 +158,24 @@ uv run drive-browser.py stop --session collab
 ```
 
 The recorded actions are in the same format as the `execute_actions` format (click, fill, goto, scroll, press, hover) and can be replayed programmatically.
+
+### Batch Execution
+
+Execute multiple commands sequentially from stdin, useful for time-sensitive UI state sequences:
+
+```bash
+uv run drive-browser.py batch --session ID <<EOF
+click .play-button
+wait 500
+scroll --container .wrapper --top 0
+wait 500
+screenshot --output sticky.png
+EOF
+```
+
+Supports `wait <ms>` for delays between steps. Lines starting with `#` are comments. Quoted strings are supported for values with spaces. Also supports file input: `batch --session ID < steps.txt`.
+
+Each command result is printed as a JSON line (JSONL format).
 
 ### Other Commands
 
@@ -323,3 +345,32 @@ The `creating-pull-requests` skill should:
 | "Element not found" | Selector incorrect, inspect page to verify |
 | "Session already running" | Run `stop` first, or use a different `--session` ID |
 | "Daemon not responding" | Check `~/.drive-browser/sessions/ID/daemon.log` for errors |
+| Navigation timeout on loaded page | Page has persistent connections (WebSocket, long-polling). Use `--no-wait-for-idle`: `open --session ID URL --no-wait-for-idle` |
+| Responsive testing | Use `resize` to change viewport without restarting: `resize --session ID --width 412 --height 915` |
+
+## Framework Component Interaction
+
+The `click` command dispatches a synthetic event sequence (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. This triggers event handlers in Vue (`@click`), React (`onClick`), and Angular (`(click)`) that don't respond to Playwright's native browser click.
+
+If you encounter edge cases where synthetic click doesn't work (e.g., elements behind overlays, `pointer-events: none`), use the `--native` flag:
+```bash
+uv run drive-browser.py click --session ID --native SELECTOR
+```
+
+### Scrolling in SPAs
+
+Many single-page applications render content inside scrollable containers (`overflow-y: auto` divs) rather than the window. The default `scroll SELECTOR` (scroll-into-view) may not work for navigating within these containers.
+
+Use `--container` to scroll within a specific element:
+```bash
+# Scroll to a pixel offset within a container
+uv run drive-browser.py scroll --session ID --container ".content-wrapper" --top 1600
+
+# Scroll by a relative amount
+uv run drive-browser.py scroll --session ID --container ".content-wrapper" --by 500
+```
+
+To discover which element scrolls, use `js` to inspect the DOM:
+```bash
+uv run drive-browser.py js --session ID "document.querySelector('.content-wrapper').scrollHeight"
+```

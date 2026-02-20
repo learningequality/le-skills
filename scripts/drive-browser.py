@@ -8,12 +8,14 @@ Session lifecycle:
     ./drive-browser.py status [--session ID]
 
 Navigation & interaction:
-    ./drive-browser.py open --session ID URL
-    ./drive-browser.py click --session ID SELECTOR
+    ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
+    ./drive-browser.py click --session ID SELECTOR [--native]
     ./drive-browser.py fill --session ID SELECTOR VALUE
     ./drive-browser.py hover --session ID SELECTOR
     ./drive-browser.py press --session ID KEY
     ./drive-browser.py scroll --session ID SELECTOR
+    ./drive-browser.py scroll --session ID --container SEL --top PX
+    ./drive-browser.py resize --session ID --width W --height H
     ./drive-browser.py wait --session ID SELECTOR [--timeout MS]
     ./drive-browser.py auth --session ID --auth-url URL --username U --password P
 
@@ -34,6 +36,9 @@ Action recording (for headful sessions):
     ./drive-browser.py record --session ID [--output PATH]
     ./drive-browser.py stop-record --session ID
 
+Batch execution:
+    ./drive-browser.py batch --session ID < commands.txt
+
 Other:
     ./drive-browser.py detect-servers
 """
@@ -49,6 +54,7 @@ import argparse
 import http.server
 import json
 import os
+import shlex
 import signal
 import socket
 import subprocess
@@ -167,7 +173,7 @@ def execute_actions(page, actions: list, pace: int = 0):
     """
     for i, action in enumerate(actions):
         if "click" in action:
-            page.click(action["click"])
+            page.locator(action["click"]).evaluate(SYNTHETIC_CLICK_JS)
         elif "fill" in action:
             selector, value = action["fill"]
             page.fill(selector, value)
@@ -361,6 +367,17 @@ RECORDER_JS = """
 })();
 """
 
+
+SYNTHETIC_CLICK_JS = """
+(el) => {
+    const opts = {bubbles: true, cancelable: true};
+    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    el.dispatchEvent(new MouseEvent('mousedown', opts));
+    el.dispatchEvent(new PointerEvent('pointerup', opts));
+    el.dispatchEvent(new MouseEvent('mouseup', opts));
+    el.dispatchEvent(new MouseEvent('click', opts));
+}
+"""
 
 DEFAULT_PORTS = [3000, 4200, 5000, 5173, 8000, 8080, 8888, 9000]
 
@@ -594,16 +611,23 @@ class SessionServer(http.server.HTTPServer):
             "recording_actions": self.recording_actions,
         }
 
-    def cmd_open(self, url: str) -> dict:
+    def cmd_open(self, url: str, timeout: int = None, no_wait_for_idle: bool = False) -> dict:
         """Navigate to a URL."""
         self._drain_recorded_actions()
-        self.page.goto(url)
-        self.page.wait_for_load_state("networkidle")
+        goto_kwargs = {}
+        if timeout is not None:
+            goto_kwargs["timeout"] = timeout
+        self.page.goto(url, **goto_kwargs)
+        wait_state = "domcontentloaded" if no_wait_for_idle else "networkidle"
+        self.page.wait_for_load_state(wait_state)
         return {"url": self.page.url}
 
-    def cmd_click(self, selector: str) -> dict:
-        """Click an element."""
-        self.page.click(selector)
+    def cmd_click(self, selector: str, native: bool = False) -> dict:
+        """Click an element using synthetic events for framework compatibility."""
+        if native:
+            self.page.click(selector)
+        else:
+            self.page.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
         return {"clicked": selector}
 
     def cmd_fill(self, selector: str, value: str) -> dict:
@@ -621,10 +645,27 @@ class SessionServer(http.server.HTTPServer):
         self.page.keyboard.press(key)
         return {"pressed": key}
 
-    def cmd_scroll(self, selector: str) -> dict:
-        """Scroll an element into view."""
-        self.page.locator(selector).scroll_into_view_if_needed()
-        return {"scrolled": selector}
+    def cmd_scroll(self, selector: str = None, container: str = None, top: int = None, by: int = None) -> dict:
+        """Scroll an element into view, or scroll within a container."""
+        if container:
+            if by is not None:
+                self.page.locator(container).evaluate(f"el => el.scrollTop += {by}")
+                return {"scrolled": container, "by": by}
+            else:
+                offset = top if top is not None else 0
+                self.page.locator(container).evaluate(f"el => el.scrollTop = {offset}")
+                return {"scrolled": container, "top": offset}
+        else:
+            if selector is None:
+                return {"error": "Either selector or --container is required"}
+            self.page.locator(selector).scroll_into_view_if_needed()
+            return {"scrolled": selector}
+
+    def cmd_resize(self, width: int, height: int) -> dict:
+        """Resize the viewport without restarting the session."""
+        self.page.set_viewport_size({"width": width, "height": height})
+        self.viewport = (width, height)
+        return {"viewport": {"width": width, "height": height}}
 
     def cmd_wait(self, selector: str, timeout: int = 30000) -> dict:
         """Wait for an element to be visible."""
@@ -1086,10 +1127,17 @@ def main():
 
     open_parser = subparsers.add_parser("open", help="Navigate to a URL")
     _add_session_arg(open_parser)
+    open_parser.add_argument("--timeout", type=int, default=None, help="Navigation timeout in ms")
+    open_parser.add_argument(
+        "--no-wait-for-idle", action="store_true", help="Don't wait for network idle (use domcontentloaded)"
+    )
     open_parser.add_argument("url", help="URL to navigate to")
 
     click_parser = subparsers.add_parser("click", help="Click an element")
     _add_session_arg(click_parser)
+    click_parser.add_argument(
+        "--native", action="store_true", help="Use Playwright native click instead of synthetic events"
+    )
     click_parser.add_argument("selector", help="CSS/text selector")
 
     fill_parser = subparsers.add_parser("fill", help="Fill a form field")
@@ -1105,9 +1153,17 @@ def main():
     _add_session_arg(press_parser)
     press_parser.add_argument("key", help="Key to press (e.g., Enter, Escape)")
 
-    scroll_parser = subparsers.add_parser("scroll", help="Scroll an element into view")
+    scroll_parser = subparsers.add_parser("scroll", help="Scroll element into view or scroll within a container")
     _add_session_arg(scroll_parser)
-    scroll_parser.add_argument("selector", help="CSS/text selector")
+    scroll_parser.add_argument("selector", nargs="?", default=None, help="CSS/text selector to scroll into view")
+    scroll_parser.add_argument("--container", help="CSS selector for scrollable container")
+    scroll_parser.add_argument("--top", type=int, default=None, help="Scroll container to this pixel offset")
+    scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
+
+    resize_parser = subparsers.add_parser("resize", help="Resize viewport without restarting session")
+    _add_session_arg(resize_parser)
+    resize_parser.add_argument("--width", type=int, required=True, help="New viewport width")
+    resize_parser.add_argument("--height", type=int, required=True, help="New viewport height")
 
     wait_parser = subparsers.add_parser("wait", help="Wait for an element to be visible")
     _add_session_arg(wait_parser)
@@ -1168,6 +1224,10 @@ def main():
     serve_parser.add_argument("--height", type=int, default=720)
     serve_parser.add_argument("--headful", action="store_true")
 
+    # Batch command
+    batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
+    _add_session_arg(batch_parser)
+
     args = parser.parse_args()
 
     try:
@@ -1201,15 +1261,88 @@ def main():
         elif args.command == "_serve":
             _serve(args.session, args.port, args.width, args.height, headful=args.headful)
 
+        elif args.command == "batch":
+            sid = _get_session_id(args)
+            _batch_specs = {
+                "open": {
+                    "positional": ["url"],
+                    "flags": {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)},
+                },
+                "click": {"positional": ["selector"], "flags": {"--native": ("native", None)}},
+                "fill": {"positional": ["selector", "value"], "flags": {}},
+                "hover": {"positional": ["selector"], "flags": {}},
+                "press": {"positional": ["key"], "flags": {}},
+                "scroll": {
+                    "positional": [],
+                    "flags": {"--container": ("container", str), "--top": ("top", int), "--by": ("by", int)},
+                },
+                "resize": {"positional": [], "flags": {"--width": ("width", int), "--height": ("height", int)}},
+                "screenshot": {
+                    "positional": [],
+                    "flags": {"--output": ("output", str), "--full-page": ("full_page", None)},
+                },
+                "text": {"positional": ["selector"], "flags": {}},
+                "html": {"positional": [], "flags": {}},
+                "js": {"positional": ["expression"], "flags": {}},
+            }
+            for line in sys.stdin:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = shlex.split(line)
+                cmd_name = parts[0]
+                cmd_args = parts[1:]
+
+                if cmd_name == "wait":
+                    ms = int(cmd_args[0]) if cmd_args else 1000
+                    time.sleep(ms / 1000.0)
+                    print(json.dumps({"waited": ms}))
+                    continue
+
+                if cmd_name == "scroll" and cmd_args and not cmd_args[0].startswith("--"):
+                    result = _send_command(sid, "scroll", selector=cmd_args[0])
+                    print(json.dumps(result))
+                    continue
+
+                spec = _batch_specs.get(cmd_name)
+                if spec is None:
+                    print(json.dumps({"error": f"Unknown batch command: {cmd_name}"}))
+                    continue
+
+                kwargs = {}
+                positional_idx = 0
+                i = 0
+                while i < len(cmd_args):
+                    arg = cmd_args[i]
+                    if arg.startswith("--"):
+                        flag_spec = spec["flags"].get(arg)
+                        if flag_spec:
+                            name, typ = flag_spec
+                            if typ is None:
+                                kwargs[name] = True
+                            else:
+                                i += 1
+                                kwargs[name] = typ(cmd_args[i])
+                    else:
+                        if positional_idx < len(spec["positional"]):
+                            kwargs[spec["positional"][positional_idx]] = arg
+                            positional_idx += 1
+                    i += 1
+
+                result = _send_command(sid, cmd_name, **kwargs)
+                print(json.dumps(result))
+
         # Session commands (thin wrappers around _send_command)
         elif args.command == "open":
             sid = _get_session_id(args)
-            result = _send_command(sid, "open", url=args.url)
+            result = _send_command(
+                sid, "open", url=args.url, timeout=args.timeout, no_wait_for_idle=args.no_wait_for_idle
+            )
             print(json.dumps(result))
 
         elif args.command == "click":
             sid = _get_session_id(args)
-            result = _send_command(sid, "click", selector=args.selector)
+            result = _send_command(sid, "click", selector=args.selector, native=args.native)
             print(result["clicked"])
 
         elif args.command == "fill":
@@ -1229,8 +1362,20 @@ def main():
 
         elif args.command == "scroll":
             sid = _get_session_id(args)
-            result = _send_command(sid, "scroll", selector=args.selector)
-            print(result["scrolled"])
+            result = _send_command(
+                sid,
+                "scroll",
+                container=args.container,
+                top=args.top,
+                by=args.by,
+                selector=args.selector,
+            )
+            print(json.dumps(result))
+
+        elif args.command == "resize":
+            sid = _get_session_id(args)
+            result = _send_command(sid, "resize", width=args.width, height=args.height)
+            print(json.dumps(result))
 
         elif args.command == "wait":
             sid = _get_session_id(args)
