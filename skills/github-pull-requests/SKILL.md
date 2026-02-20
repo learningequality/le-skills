@@ -77,7 +77,8 @@ Detect UI changes by scanning diff for:
 **If UI changes detected:**
 1. Start dev server if detectable (package.json, manage.py, etc.) OR ask user to start it and provide URL
 2. Use `driving-a-browser` skill to automate capture
-3. Include captured assets in PR description using table format (see below)
+3. Run `a11y` audit via `driving-a-browser` skill on each captured page and include summary in PR description
+4. Include captured assets in PR description using table format (see below)
 
 Don't create PR without screenshots for UI work.
 

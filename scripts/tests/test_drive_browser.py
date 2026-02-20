@@ -725,6 +725,161 @@ class TestSessionCommands:
         assert result["authenticated"] == "http://localhost/login"
 
 
+class TestA11yCommand:
+    """Test a11y accessibility auditing command on SessionServer."""
+
+    AXE_CDN_URL = "https://cdn.jsdelivr.net/npm/axe-core@latest/axe.min.js"
+
+    # Realistic axe-core response for test fixtures
+    SAMPLE_AXE_RESULTS = {
+        "violations": [
+            {
+                "id": "color-contrast",
+                "impact": "serious",
+                "description": "Elements must have sufficient color contrast",
+                "tags": ["cat.color", "wcag2aa", "wcag143", "ACT"],
+                "nodes": [
+                    {"target": ["#header h1"]},
+                    {"target": [".nav-link"]},
+                ],
+            },
+            {
+                "id": "image-alt",
+                "impact": "critical",
+                "description": "Images must have alternate text",
+                "tags": ["cat.text-alternatives", "wcag2a", "wcag111"],
+                "nodes": [
+                    {"target": ["img.hero"]},
+                ],
+            },
+            {
+                "id": "link-in-text-block",
+                "impact": "serious",
+                "description": "Links must be distinguishable without relying on color",
+                "tags": ["cat.color", "wcag2aaa", "wcag141"],
+                "nodes": [
+                    {"target": ["a.subtle-link"]},
+                ],
+            },
+            {
+                "id": "region",
+                "impact": "minor",
+                "description": "All page content should be contained by landmarks",
+                "tags": ["cat.keyboard", "best-practice"],
+                "nodes": [
+                    {"target": ["div.wrapper"]},
+                ],
+            },
+        ],
+        "passes": [{"id": "html-has-lang", "impact": None, "tags": ["wcag2a"]}],
+        "incomplete": [],
+        "inapplicable": [{"id": "aria-hidden-focus", "tags": ["wcag2a"]}],
+    }
+
+    def _make_server(self):
+        """Create a SessionServer with mock Playwright objects."""
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test Page"
+        page.evaluate.return_value = self.SAMPLE_AXE_RESULTS
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_injects_axe_core_from_cdn(self):
+        server, page, *_ = self._make_server()
+        server.dispatch("a11y", {})
+        page.add_script_tag.assert_called_once_with(url=self.AXE_CDN_URL)
+
+    def test_runs_axe_core(self):
+        server, page, *_ = self._make_server()
+        server.dispatch("a11y", {})
+        page.evaluate.assert_called_once_with("axe.run()")
+
+    def test_compact_output_structure(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {})
+        assert result["url"] == "http://localhost:8000/"
+        assert "violations_count" in result
+        assert "violations" in result
+        assert isinstance(result["violations"], list)
+
+    def test_compact_violation_fields(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {})
+        for v in result["violations"]:
+            assert "id" in v
+            assert "impact" in v
+            assert "description" in v
+            assert "wcag" in v
+            assert "nodes_count" in v
+            assert "selectors" in v
+
+    def test_default_filters_aa_and_moderate(self):
+        """Default --level AA --severity moderate: excludes AAA-only and minor violations."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {})
+        ids = [v["id"] for v in result["violations"]]
+        assert "color-contrast" in ids
+        assert "image-alt" in ids
+        assert "link-in-text-block" not in ids
+        assert "region" not in ids
+        assert result["violations_count"] == 2
+
+    # --- Filter edge case tests (Task 3) ---
+
+    def test_level_a_excludes_aa_and_aaa(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"level": "A", "severity": "minor"})
+        ids = [v["id"] for v in result["violations"]]
+        assert "image-alt" in ids
+        assert "color-contrast" not in ids
+        assert "link-in-text-block" not in ids
+
+    def test_level_aaa_includes_all_wcag(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"level": "AAA", "severity": "minor"})
+        ids = [v["id"] for v in result["violations"]]
+        assert "image-alt" in ids
+        assert "color-contrast" in ids
+        assert "link-in-text-block" in ids
+        assert "region" not in ids
+
+    def test_severity_critical_only(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"level": "AAA", "severity": "critical"})
+        ids = [v["id"] for v in result["violations"]]
+        assert "image-alt" in ids
+        assert "color-contrast" not in ids
+
+    def test_severity_minor_includes_all(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"level": "AA", "severity": "minor"})
+        ids = [v["id"] for v in result["violations"]]
+        assert "image-alt" in ids
+        assert "color-contrast" in ids
+        assert "region" not in ids
+
+    # --- Verbose mode tests (Task 4) ---
+
+    def test_verbose_returns_full_response(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"verbose": True})
+        assert result["url"] == "http://localhost:8000/"
+        assert "results" in result
+        assert "violations" in result["results"]
+        assert "passes" in result["results"]
+        assert "incomplete" in result["results"]
+        assert "inapplicable" in result["results"]
+
+    def test_verbose_skips_filtering(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("a11y", {"verbose": True})
+        assert len(result["results"]["violations"]) == 4
+
+
 class TestSessionCommandsCLI:
     """CLI subcommands for session commands should exist and route correctly."""
 
@@ -859,6 +1014,56 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with("s1", "stop_recording")
+
+
+class TestA11yCLI:
+    """CLI subparser for a11y command should exist and route correctly."""
+
+    def test_a11y_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "a11y", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_a11y_routes_with_defaults(self):
+        with (
+            patch.object(
+                mod,
+                "_send_command",
+                return_value={"url": "http://localhost/", "violations_count": 0, "violations": []},
+            ) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "a11y", "--session", "s1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "a11y", level="AA", severity="moderate", verbose=False)
+
+    def test_a11y_routes_with_custom_args(self):
+        with (
+            patch.object(
+                mod,
+                "_send_command",
+                return_value={"url": "http://localhost/", "violations_count": 0, "violations": []},
+            ) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "a11y",
+                    "--session",
+                    "s1",
+                    "--level",
+                    "AAA",
+                    "--severity",
+                    "critical",
+                    "--verbose",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "a11y", level="AAA", severity="critical", verbose=True)
 
 
 class TestVideoRecording:

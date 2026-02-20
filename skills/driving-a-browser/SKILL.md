@@ -1,6 +1,6 @@
 ---
 name: driving-a-browser
-description: Use when driving a browser, taking screenshots of web pages, capturing UI, recording video or screencasts of interactions, making GIFs of UI behavior, visually verifying frontend changes, autonomously debugging CSS or layout issues with a capture-inspect-fix loop, recording navigation paths for complex UIs, detecting active dev servers, or attaching screenshots and videos to a pull request.
+description: Use when driving a browser, taking screenshots of web pages, capturing UI, recording video or screencasts of interactions, making GIFs of UI behavior, visually verifying frontend changes, autonomously debugging CSS or layout issues with a capture-inspect-fix loop, running accessibility audits, checking WCAG compliance, detecting a11y violations, auditing accessibility issues on a page, recording navigation paths for complex UIs, detecting active dev servers, or attaching screenshots and videos to a pull request.
 ---
 
 # Driving a Browser
@@ -101,6 +101,20 @@ uv run drive-browser.py auth --session ID \
 ```
 
 Auth persists for the session's lifetime (cookies stay in the browser context).
+
+### Accessibility Auditing
+
+```bash
+uv run drive-browser.py a11y --session ID [--level A|AA|AAA] [--severity critical|serious|moderate|minor] [--verbose]
+```
+
+Runs axe-core on the current page and returns accessibility violations as JSON.
+
+- `--level` filters by WCAG conformance level (default: `AA`). `A` = Level A only, `AA` = A + AA, `AAA` = all.
+- `--severity` sets the minimum severity to include (default: `moderate`). `--severity critical` shows only critical; `--severity moderate` shows critical, serious, and moderate. Order: critical > serious > moderate > minor.
+- `--verbose` returns the full unfiltered axe-core response (violations, passes, incomplete, inapplicable).
+
+Violations with no WCAG tags (best-practice rules) are excluded in compact mode.
 
 ### Video Recording
 
@@ -236,11 +250,12 @@ You are a multimodal model. When you capture a screenshot, **read the image file
 ```
 1. Start session
 2. Open page → screenshot → read image + check console
-3. Diagnose issues from visual + console evidence
-4. Make code fixes
-5. Reload (open same URL) → screenshot → verify fix
-6. Repeat until correct
-7. Stop session
+3. Run a11y audit to check accessibility
+4. Diagnose issues from visual + console + a11y evidence
+5. Make code fixes
+6. Reload (open same URL) → screenshot + a11y → verify fix
+7. Repeat until correct
+8. Stop session
 ```
 
 This loop lets you autonomously debug and refine frontend interfaces. Use it whenever you make UI changes. The session stays alive so each iteration is fast.
@@ -284,7 +299,7 @@ uv run drive-browser.py stop --session test
 
 ### When to Use This Workflow
 
-- **After any UI code change** - Capture and verify visually instead of assuming correctness
+- **After any UI code change** - Run a11y audit alongside visual verification, especially for changes affecting interactive elements, forms, color/contrast, or semantic structure
 - **When debugging CSS/layout issues** - The screenshot shows you exactly what's wrong
 - **When console errors appear** - Cross-reference the visual state with error messages
 - **Before creating a PR** - Capture final state for PR documentation

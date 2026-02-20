@@ -203,7 +203,7 @@ Read each image path from the manifest's `images` array with the Read tool. For 
 - Layout and alignment — are elements properly positioned?
 - Visual completeness — does the UI look finished, or are there missing elements?
 - Consistency — does it match the visual patterns established in the codebase?
-- Accessibility indicators — sufficient contrast, focus states visible, text readable?
+- Accessibility indicators — sufficient contrast, focus states visible, text readable? If a browser session is available, run `a11y` audit via `driving-a-browser` skill for axe-core verification.
 - Responsive concerns — does the layout suggest it might break at other viewport sizes?
 
 Cross-reference the visual state with the code changes from Phase 2.

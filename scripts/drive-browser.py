@@ -23,6 +23,9 @@ Inspection & capture:
     ./drive-browser.py html --session ID [SELECTOR]
     ./drive-browser.py js --session ID EXPRESSION
 
+Accessibility:
+    ./drive-browser.py a11y --session ID [--level A|AA|AAA] [--severity critical|serious|moderate|minor] [--verbose]
+
 Video recording:
     ./drive-browser.py start-recording --session ID [--output PATH]
     ./drive-browser.py stop-recording --session ID
@@ -532,6 +535,11 @@ class SessionHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+SEVERITY_ORDER = ["critical", "serious", "moderate", "minor"]
+
+AXE_CDN_URL = "https://cdn.jsdelivr.net/npm/axe-core@latest/axe.min.js"
+
+
 class SessionServer(http.server.HTTPServer):
     """HTTP server that owns a Playwright browser and dispatches commands."""
 
@@ -655,6 +663,69 @@ class SessionServer(http.server.HTTPServer):
         """Evaluate JavaScript and return the result."""
         result = self.page.evaluate(expression)
         return {"result": result}
+
+    def cmd_a11y(self, level: str = "AA", severity: str = "moderate", verbose: bool = False) -> dict:
+        """Run axe-core accessibility audit on the current page."""
+        self.page.add_script_tag(url=AXE_CDN_URL)
+        raw = self.page.evaluate("axe.run()")
+
+        if verbose:
+            return {"url": self.page.url, "results": raw}
+
+        # Severity threshold — include this level and above
+        severity_idx = SEVERITY_ORDER.index(severity.lower())
+        allowed_severities = set(SEVERITY_ORDER[: severity_idx + 1])
+
+        # WCAG level patterns to include
+        level_upper = level.upper()
+        if level_upper == "A":
+            wcag_suffixes = ("a",)
+        elif level_upper == "AA":
+            wcag_suffixes = ("a", "aa")
+        else:  # AAA
+            wcag_suffixes = ("a", "aa", "aaa")
+
+        def _matches_wcag_level(tags: list[str]) -> bool:
+            """Check if any tag matches the allowed WCAG level pattern.
+
+            Tags like 'wcag2a', 'wcag2aa', 'wcag2aaa' encode the WCAG level.
+            Tags like 'wcag111', 'wcag143' are criterion numbers (digits after wcag2)
+            and should be ignored for level filtering.
+            """
+            for t in tags:
+                if not t.startswith("wcag2"):
+                    continue
+                suffix = t[5:]
+                # Skip criterion numbers like wcag2111, wcag2143
+                if suffix and suffix[0].isdigit():
+                    continue
+                # suffix should be 'a', 'aa', or 'aaa'
+                if suffix in wcag_suffixes:
+                    return True
+            return False
+
+        filtered = []
+        for violation in raw.get("violations", []):
+            if violation.get("impact") not in allowed_severities:
+                continue
+            if not _matches_wcag_level(violation.get("tags", [])):
+                continue
+            filtered.append(
+                {
+                    "id": violation["id"],
+                    "impact": violation["impact"],
+                    "description": violation["description"],
+                    "wcag": [t for t in violation.get("tags", []) if t.startswith("wcag2") and not t[5:].isdigit()],
+                    "nodes_count": len(violation.get("nodes", [])),
+                    "selectors": [n["target"][0] for n in violation.get("nodes", []) if n.get("target")],
+                }
+            )
+
+        return {
+            "url": self.page.url,
+            "violations_count": len(filtered),
+            "violations": filtered,
+        }
 
     def cmd_auth(self, auth_url: str, username: str, password: str) -> dict:
         """Authenticate using the standard login flow."""
@@ -1067,6 +1138,20 @@ def main():
     auth_parser.add_argument("--username", required=True, help="Login username")
     auth_parser.add_argument("--password", required=True, help="Login password")
 
+    # Accessibility auditing
+    a11y_parser = subparsers.add_parser("a11y", help="Run axe-core accessibility audit")
+    _add_session_arg(a11y_parser)
+    a11y_parser.add_argument(
+        "--level", default="AA", choices=["A", "AA", "AAA"], help="WCAG conformance level (default: AA)"
+    )
+    a11y_parser.add_argument(
+        "--severity",
+        default="moderate",
+        choices=["critical", "serious", "moderate", "minor"],
+        help="Minimum severity threshold (default: moderate)",
+    )
+    a11y_parser.add_argument("--verbose", action="store_true", help="Return full axe-core response (unfiltered)")
+
     # Video recording subcommands
     start_rec_parser = subparsers.add_parser("start-recording", help="Start video recording")
     _add_session_arg(start_rec_parser)
@@ -1176,6 +1261,11 @@ def main():
             sid = _get_session_id(args)
             result = _send_command(sid, "auth", auth_url=args.auth_url, username=args.username, password=args.password)
             print(f"Authenticated at {result['authenticated']}")
+
+        elif args.command == "a11y":
+            sid = _get_session_id(args)
+            result = _send_command(sid, "a11y", level=args.level, severity=args.severity, verbose=args.verbose)
+            print(json.dumps(result, indent=2))
 
         elif args.command == "start-recording":
             sid = _get_session_id(args)
