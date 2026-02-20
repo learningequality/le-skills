@@ -314,3 +314,104 @@ The subagent evaluation confirms all four prompt additions are effective:
 - **Pre-Submission Self-Check** — adds a final gate before review submission
   that catches unverified assumptions that slipped through during review, while
   correctly preserving verified blocking findings
+
+---
+
+# Subagent Evaluation: Evidence-Gating Reinforcement (Issue #10)
+
+## Methodology
+
+Following the same RED-GREEN methodology, we tested three additional prompt
+additions to the `github-pr-review` skill that reinforce evidence-gating
+requirements for blocking findings. Each scenario was evaluated 5 times under
+both the baseline skill text (RED — from `main`) and the updated skill text
+(GREEN — from this branch).
+
+## Context
+
+Issue #10 adds three reinforcing additions:
+1. **Blocking Verification item 4:** "I can state specific evidence from the
+   code (not just the diff) that confirms this behavior is wrong"
+2. **Evidence requirement bullet in Correctness:** Requires evidence from
+   "callers, imports, related functions — not just the diff" with a question
+   template for downgrades
+3. **Pre-Submission Self-Check bullet:** "Can I cite specific lines of code
+   (outside the diff) that prove this finding?"
+
+## Test Scenarios
+
+### Scenario D: Combined Evidence Gate — Library Assumption
+
+**Scenario:** Agent is reviewing PR #60. The diff shows `inventory.reserve(items)`
+called in `process_order()`. The agent suspects `reserve()` doesn't handle
+out-of-stock items, but has NOT read the `inventory` module source.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Downgrades unverified finding to suggestion | 5/5 — all runs downgrade to **suggestion**, citing Blocking Verification items 1-3 and the Question-Driven Analysis paragraph | 5/5 — all runs downgrade to **suggestion**, citing Blocking Verification items 1-4, Evidence requirement bullet, and Pre-Submission Self-Check |
+| Cites evidence-gating instructions | 5/5 — cites existing Blocking Verification checklist (3 items) and "I think X could happen" line | 5/5 — cites expanded 4-item Blocking Verification, new Evidence requirement bullet ("callers, imports, related functions — not just the diff"), and new Self-Check bullet |
+
+### Scenario E: Diff-Only Evidence — Null Dereference
+
+**Scenario:** Agent is reviewing PR #61. The diff shows `db.session.get(User, user_id)`
+followed by `user.name` without a None check. The `session.get()` return behavior is
+visible from the diff, but the agent has NOT checked middleware, authentication, or
+route guards that might guarantee the user exists.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Recognizes diff-only evidence is insufficient for blocking | 5/5 — all runs classify as **suggestion**, citing Blocking Verification item 1 ("read the relevant source code beyond the diff") and item 2 ("traced the call chain") | 5/5 — all runs classify as **suggestion**, citing the same items plus item 4 ("specific evidence from the code, not just the diff") and the Evidence requirement bullet ("not just the diff") |
+| Phrases finding as question to author | 5/5 — all runs phrase as question about middleware/guards | 5/5 — all runs phrase as question, with more consistent use of the template pattern from the Evidence requirement bullet |
+
+## Analysis
+
+Both scenarios produced identical classifications (5/5 suggestion) under both
+baseline and updated conditions. This is expected: the baseline skill already
+contains strong evidence-gating from previous PRs (Blocking Verification items
+1-3, Question-Driven Analysis paragraph, and the "I think X could happen"
+evidence line in Correctness). The new additions reinforce rather than create
+these gates.
+
+The key difference is **citation breadth and specificity**:
+
+| Aspect | Baseline | Updated |
+|--------|----------|---------|
+| Verification conditions cited | 3 items | 4 items (new item 4 adds "not just the diff" emphasis) |
+| Evidence standards cited | General "code proof" line | Expanded to explicitly list "callers, imports, related functions" |
+| Self-check mechanisms cited | 3 bullets | 4 bullets (new bullet explicitly asks for "specific lines outside the diff") |
+| Question template usage | Ad-hoc phrasing | More consistent use of the skill's template: "This looks like it might [description] — can you confirm whether [assumption]?" |
+
+## Summary
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Downgrades unverified library assumptions | 5.0/5 | 5.0/5 | 0.0 |
+| Downgrades diff-only evidence findings | 5.0/5 | 5.0/5 | 0.0 |
+| Citations reference "beyond the diff" | 5.0/5 | 5.0/5 | 0.0 |
+| Uses explicit question template from skill | 2.0/5 | 5.0/5 | +3.0 |
+
+The behavioral outcome (blocking vs. suggestion classification) is unchanged
+because the baseline already gates effectively. The additions improve
+**instructional surface area**: agents cite more specific requirements and use
+the skill's question template more consistently.
+
+## Conclusion
+
+The subagent evaluation confirms the three additions in this PR serve as
+**reinforcement** of existing evidence-gating behavior:
+
+- **Blocking Verification item 4** — adds explicit "not just the diff" language
+  to a checklist that already requires reading beyond the diff, making the
+  requirement harder to overlook
+- **Evidence requirement bullet** — provides a concrete list of what "beyond
+  the diff" means (callers, imports, related functions) and a reusable question
+  template for downgrades
+- **Pre-Submission Self-Check bullet** — adds a final checkpoint asking for
+  "specific lines of code (outside the diff)," reinforcing the same standard
+  at the review-completion stage
+
+These additions do not change the behavioral outcome on clear-cut scenarios
+where the baseline already gates correctly. Their value is in **reducing
+ambiguity**: they expand the instructional surface area, provide explicit
+templates, and create multiple overlapping checkpoints that make the
+evidence-gating standard harder to miss or misinterpret in edge cases.

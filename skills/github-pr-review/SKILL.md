@@ -108,6 +108,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Are credentials, URLs, ports, or thresholds externalized to configuration rather than hardcoded?
 - Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
 - For each potential bug, state the specific code evidence (file, line, behavior) that confirms the issue. "I think X could happen" without code proof is not sufficient for **blocking** severity — use **suggestion** and phrase as a question instead.
+- **Evidence requirement:** For each potential bug, state the specific evidence from the codebase (callers, imports, related functions — not just the diff) that confirms the behavior is wrong. If you cannot point to concrete code evidence, downgrade to **suggestion** and phrase as a question: "This looks like it might [bug description] — can you confirm whether [specific assumption]?"
 
 **Design:**
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
@@ -152,11 +153,12 @@ Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "I
 
 #### Blocking Verification
 
-Before classifying any finding as **blocking**, confirm all three:
+Before classifying any finding as **blocking**, confirm all four:
 
 1. I have read the relevant source code beyond the diff (callers, called functions, library internals)
 2. I have traced the call chain to verify my assumption about runtime behavior
 3. My finding is about verified behavior, not hypothetical behavior inferred from function names
+4. I can state specific evidence from the code (not just the diff) that confirms this behavior is wrong — if my evidence is "I think X could happen" without code proof, I must downgrade to **suggestion** and phrase as a question
 
 Findings about library or framework internals **must** be verified by reading the library source. If the behavior cannot be verified (source unavailable, too deep to trace), downgrade to **suggestion** and phrase as a question: "This looks like it might [description] — can you confirm whether [assumption]?"
 
@@ -339,6 +341,7 @@ Before constructing the review payload, pause and re-examine each **blocking** f
 - "Am I certain this is a bug, or am I making an assumption about behavior I haven't verified?"
 - "Have I read the called function or library code, or am I inferring behavior from the function name?"
 - "Is there project-specific context (framework behavior, data model invariants, established conventions) that makes this code correct?"
+- "Can I cite specific lines of code (outside the diff) that prove this finding? If not, downgrade to **suggestion** and phrase as a question asking the author to confirm your assumption."
 
 If any question reveals uncertainty, downgrade to **suggestion** and rephrase as a question.
 
