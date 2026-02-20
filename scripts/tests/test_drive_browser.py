@@ -42,9 +42,9 @@ class TestGotoAction:
             {"click": "#btn2"},
         ]
         execute_actions(page, actions)
-        page.click.assert_any_call("#btn")
+        # click actions use locator().evaluate() for synthetic dispatch
+        assert page.locator.call_count == 2
         page.goto.assert_called_once_with("http://localhost:8000/other")
-        page.click.assert_any_call("#btn2")
 
     def test_multiple_gotos(self):
         page = MagicMock()
@@ -204,9 +204,22 @@ class TestUnknownActionWarning:
         page = MagicMock()
         # Should not raise
         execute_actions(page, [{"click": "#btn"}, {"typo_action": "value"}, {"wait": 100}])
-        # The known actions should still execute
-        page.click.assert_called_once_with("#btn")
+        # click uses synthetic dispatch via locator().evaluate()
+        page.locator.assert_called_once_with("#btn")
         page.wait_for_timeout.assert_called_once_with(100)
+
+
+class TestExecuteActionsSyntheticClick:
+    """execute_actions should use synthetic click dispatch like cmd_click."""
+
+    def test_click_action_uses_locator_evaluate(self):
+        page = MagicMock()
+        execute_actions(page, [{"click": "#btn"}])
+        page.click.assert_not_called()
+        page.locator.assert_called_once_with("#btn")
+        page.locator.return_value.evaluate.assert_called_once()
+        js_code = page.locator.return_value.evaluate.call_args[0][0]
+        assert "pointerdown" in js_code
 
 
 class TestRecorderJS:
@@ -617,7 +630,26 @@ class TestSessionCommands:
     def test_cmd_click(self):
         server, page, *_ = self._make_server()
         result = server.dispatch("click", {"selector": "#btn"})
+        # Should NOT use native page.click — uses synthetic dispatch
+        page.click.assert_not_called()
+        # Should use locator().evaluate() to dispatch synthetic events
+        page.locator.assert_called_once_with("#btn")
+        page.locator.return_value.evaluate.assert_called_once()
+        # The JS should contain the synthetic event sequence
+        js_code = page.locator.return_value.evaluate.call_args[0][0]
+        assert "pointerdown" in js_code
+        assert "mousedown" in js_code
+        assert "pointerup" in js_code
+        assert "mouseup" in js_code
+        assert "click" in js_code
+        assert result["clicked"] == "#btn"
+
+    def test_cmd_click_native_uses_playwright_click(self):
+        """click with native=True should use Playwright's native click."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("click", {"selector": "#btn", "native": True})
         page.click.assert_called_once_with("#btn")
+        page.locator.return_value.evaluate.assert_not_called()
         assert result["clicked"] == "#btn"
 
     def test_cmd_fill(self):
@@ -913,7 +945,7 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "open", "--session", "s1", "http://localhost/"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "open", url="http://localhost/")
+        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=False)
 
     def test_click_routes_to_send_command(self):
         with (
@@ -921,7 +953,15 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "#btn"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "click", selector="#btn")
+        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=False)
+
+    def test_click_native_routes_correctly(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"clicked": "#btn"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "--native", "#btn"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=True)
 
     def test_fill_routes_to_send_command(self):
         with (
@@ -1151,11 +1191,12 @@ class TestVideoRecording:
         """Commands during recording should operate on the recording page."""
         server, page, context, browser, rec_context, rec_page = self._make_server()
         server.dispatch("start_recording", {})
-        # Now click should go to rec_page
+        # Now click should go to rec_page (synthetic dispatch via locator)
         server.dispatch("click", {"selector": "#btn"})
-        rec_page.click.assert_called_once_with("#btn")
+        rec_page.locator.assert_called_once_with("#btn")
+        rec_page.locator.return_value.evaluate.assert_called_once()
         # Original page should not be touched
-        page.click.assert_not_called()
+        page.locator.assert_not_called()
 
 
 class TestActionRecording:
@@ -1284,3 +1325,305 @@ class TestActionRecording:
         server.recording_actions = True
         result = server.dispatch("status", {})
         assert result["recording_actions"] is True
+
+
+class TestResizeCommand:
+    """resize command should change viewport without restarting session."""
+
+    def _make_server(self):
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test"
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_resize_changes_viewport(self):
+        server, page, *_ = self._make_server()
+        result = server.dispatch("resize", {"width": 412, "height": 915})
+        page.set_viewport_size.assert_called_once_with({"width": 412, "height": 915})
+        assert result["viewport"] == {"width": 412, "height": 915}
+
+    def test_resize_updates_stored_viewport(self):
+        server, page, *_ = self._make_server()
+        assert server.viewport == (1280, 720)
+        server.dispatch("resize", {"width": 375, "height": 812})
+        assert server.viewport == (375, 812)
+
+    def test_resize_preserves_page(self):
+        """Resize should not create a new page or context."""
+        server, page, context, browser, *_ = self._make_server()
+        server.dispatch("resize", {"width": 412, "height": 915})
+        browser.new_context.assert_not_called()
+        context.new_page.assert_not_called()
+
+    def test_status_after_resize_shows_new_viewport(self):
+        server, page, *_ = self._make_server()
+        server.dispatch("resize", {"width": 412, "height": 915})
+        result = server.dispatch("status", {})
+        assert result["viewport"] == {"width": 412, "height": 915}
+
+
+class TestResizeCLI:
+    """CLI resize subcommand should exist and route correctly."""
+
+    def test_resize_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "resize", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_resize_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"viewport": {"width": 412, "height": 915}}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                ["drive-browser.py", "resize", "--session", "s1", "--width", "412", "--height", "915"],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "resize", width=412, height=915)
+
+
+class TestEnhancedScroll:
+    """scroll command should support container targeting and pixel offsets."""
+
+    def _make_server(self):
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test"
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_scroll_element_into_view_unchanged(self):
+        """Default scroll behavior (positional selector only) should be preserved."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("scroll", {"selector": "#footer"})
+        page.locator.assert_called_once_with("#footer")
+        page.locator.return_value.scroll_into_view_if_needed.assert_called_once()
+        assert result["scrolled"] == "#footer"
+
+    def test_scroll_container_with_top(self):
+        """--container with --top should set scrollTop on the container."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("scroll", {"container": ".wrapper", "top": 1600})
+        page.locator.assert_called_once_with(".wrapper")
+        page.locator.return_value.evaluate.assert_called_once()
+        js_code = page.locator.return_value.evaluate.call_args[0][0]
+        assert "scrollTop" in js_code
+        assert result["scrolled"] == ".wrapper"
+        assert result["top"] == 1600
+
+    def test_scroll_container_with_by(self):
+        """--container with --by should increment scrollTop."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("scroll", {"container": ".wrapper", "by": 500})
+        page.locator.assert_called_once_with(".wrapper")
+        page.locator.return_value.evaluate.assert_called_once()
+        js_code = page.locator.return_value.evaluate.call_args[0][0]
+        assert "scrollTop" in js_code
+        assert result["scrolled"] == ".wrapper"
+        assert result["by"] == 500
+
+    def test_scroll_container_default_to_top_zero(self):
+        """--container without --top or --by should scroll to top."""
+        server, page, *_ = self._make_server()
+        result = server.dispatch("scroll", {"container": ".wrapper"})
+        page.locator.assert_called_once_with(".wrapper")
+        page.locator.return_value.evaluate.assert_called_once()
+        assert result["top"] == 0
+
+
+class TestEnhancedScrollCLI:
+    """CLI scroll command should support --container, --top, --by flags."""
+
+    def test_scroll_container_top_routes_correctly(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"scrolled": ".wrapper", "top": 1600}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                ["drive-browser.py", "scroll", "--session", "s1", "--container", ".wrapper", "--top", "1600"],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "scroll", container=".wrapper", top=1600, by=None, selector=None)
+
+    def test_scroll_container_by_routes_correctly(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"scrolled": ".wrapper", "by": 500}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                ["drive-browser.py", "scroll", "--session", "s1", "--container", ".wrapper", "--by", "500"],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "scroll", container=".wrapper", top=None, by=500, selector=None)
+
+    def test_scroll_element_routes_correctly(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"scrolled": "#footer"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "scroll", "--session", "s1", "#footer"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "scroll", container=None, top=None, by=None, selector="#footer")
+
+
+class TestOpenTimeout:
+    """open command should support configurable timeout and no-wait-for-idle."""
+
+    def _make_server(self):
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        page.title.return_value = "Test"
+        context = MagicMock()
+        browser = MagicMock()
+        pw = MagicMock()
+        server = SessionServer(0, pw, browser, context, page, (1280, 720))
+        return server, page, context, browser, pw
+
+    def test_open_default_waits_for_networkidle(self):
+        """Default open should wait for networkidle (existing behavior)."""
+        server, page, *_ = self._make_server()
+        server.dispatch("open", {"url": "http://localhost:8000/"})
+        page.goto.assert_called_once_with("http://localhost:8000/")
+        page.wait_for_load_state.assert_called_once_with("networkidle")
+
+    def test_open_with_custom_timeout(self):
+        """open with timeout should pass it to goto."""
+        server, page, *_ = self._make_server()
+        server.dispatch("open", {"url": "http://localhost:8000/", "timeout": 60000})
+        page.goto.assert_called_once_with("http://localhost:8000/", timeout=60000)
+
+    def test_open_no_wait_for_idle(self):
+        """open with no_wait_for_idle should use domcontentloaded instead of networkidle."""
+        server, page, *_ = self._make_server()
+        server.dispatch("open", {"url": "http://localhost:8000/", "no_wait_for_idle": True})
+        page.wait_for_load_state.assert_called_once_with("domcontentloaded")
+
+    def test_open_timeout_and_no_wait_together(self):
+        """Both flags can be used together."""
+        server, page, *_ = self._make_server()
+        server.dispatch("open", {"url": "http://localhost:8000/", "timeout": 60000, "no_wait_for_idle": True})
+        page.goto.assert_called_once_with("http://localhost:8000/", timeout=60000)
+        page.wait_for_load_state.assert_called_once_with("domcontentloaded")
+
+
+class TestOpenTimeoutCLI:
+    """CLI open command should support --timeout and --no-wait-for-idle."""
+
+    def test_open_with_timeout(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "http://localhost/"}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                ["drive-browser.py", "open", "--session", "s1", "--timeout", "60000", "http://localhost/"],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=60000, no_wait_for_idle=False)
+
+    def test_open_with_no_wait_for_idle(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "http://localhost/"}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                ["drive-browser.py", "open", "--session", "s1", "--no-wait-for-idle", "http://localhost/"],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=True)
+
+
+class TestBatchCommand:
+    """batch command should execute commands from stdin sequentially."""
+
+    def test_batch_subcommand_exists(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--help"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 0
+
+    def test_batch_executes_commands_sequentially(self):
+        """Batch should call _send_command for each line."""
+        input_lines = "click #btn\nscreenshot --output shot.png\n"
+        results = [
+            {"clicked": "#btn"},
+            {"screenshot": "shot.png", "url": "http://localhost/", "title": "T", "console": []},
+        ]
+        call_count = [0]
+
+        def fake_send(sid, cmd, **kwargs):
+            result = results[call_count[0]]
+            call_count[0] += 1
+            return result
+
+        import io
+
+        with (
+            patch.object(mod, "_send_command", side_effect=fake_send) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        assert mock_send.call_count == 2
+        mock_send.assert_any_call("s1", "click", selector="#btn")
+        mock_send.assert_any_call("s1", "screenshot", output="shot.png")
+
+    def test_batch_wait_sleeps(self):
+        """wait <ms> should sleep on the client side, not send a command."""
+        input_lines = "wait 500\n"
+        import io
+
+        with (
+            patch.object(mod, "_send_command") as mock_send,
+            patch.object(mod.time, "sleep") as mock_sleep,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        mock_send.assert_not_called()
+        mock_sleep.assert_called_once_with(0.5)
+
+    def test_batch_skips_blank_lines_and_comments(self):
+        """Blank lines and # comments should be skipped."""
+        input_lines = "\n# This is a comment\nclick #btn\n\n"
+        import io
+
+        with (
+            patch.object(mod, "_send_command", return_value={"clicked": "#btn"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        mock_send.assert_called_once()
+
+    def test_batch_quoted_values(self):
+        """Values with spaces should be handled via shlex quoting."""
+        input_lines = 'fill #search "hello world"\n'
+        import io
+
+        with (
+            patch.object(mod, "_send_command", return_value={"filled": "#search"}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        mock_send.assert_called_once_with("s1", "fill", selector="#search", value="hello world")
