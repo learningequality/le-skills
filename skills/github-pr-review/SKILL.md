@@ -54,6 +54,28 @@ Summarize your understanding:
 
 If PR description is empty and no issues are linked, note this as a finding.
 
+### CI Status (check early)
+
+```bash
+gh-ci-status <branch>
+# If any failures:
+gh-ci-failures <branch>
+```
+
+Check CI early so failures inform your code review. Failing tests point to specific code paths worth scrutinizing in Phase 2. Note the CI status in your summary.
+
+### Acceptance Criteria Checklist
+
+After gathering context, list each acceptance criterion from linked issues as a checklist:
+
+> Acceptance criteria for #<issue>:
+> - [ ] Criterion 1 — will verify in Phase 2
+> - [ ] Criterion 2 — will verify in Phase 2
+
+Check off each criterion during Phase 2. Any unchecked criterion at Phase 4 becomes a **blocking** finding (failure to meet stated acceptance criteria).
+
+If no issues are linked or no acceptance criteria are stated, note this and proceed.
+
 ## Phase 2: Code Review
 
 ### Setup
@@ -148,6 +170,8 @@ Every finding gets a severity:
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
 - **praise** - Specific positive feedback tied to review criteria (e.g., good defensive coding, elegant design choice, thorough error handling)
+
+Every review MUST include at least one **praise** finding identifying something done well, tied to a specific review criterion. This ensures thorough reading and builds reviewer trust. If you genuinely cannot find anything praiseworthy after thorough review, note the specific aspect you examined most closely.
 
 Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
 
@@ -286,7 +310,9 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 
 ## Phase 4: Completeness
 
-### CI Status
+### CI Status (re-check)
+
+Re-check CI for any checks that were still running during Phase 1.
 
 ```bash
 gh-ci-status <branch>
