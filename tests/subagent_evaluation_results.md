@@ -415,3 +415,181 @@ where the baseline already gates correctly. Their value is in **reducing
 ambiguity**: they expand the instructional surface area, provide explicit
 templates, and create multiple overlapping checkpoints that make the
 evidence-gating standard harder to miss or misinterpret in edge cases.
+
+---
+
+# Subagent Evaluation: CI Early Check, Acceptance Criteria Checklist, and Required Praise (PR #15)
+
+## Changes Under Test
+
+This PR adds three behavioral changes to the `github-pr-review` skill:
+
+1. **CI Status (check early)** — New subsection in Phase 1 instructing agents to check CI status before code review
+2. **Acceptance Criteria Checklist** — New subsection in Phase 1 instructing agents to create explicit checklists from linked issues
+3. **Required praise** — New requirement that every review MUST include at least one praise finding
+
+## Test Methodology
+
+Each change was tested with a focused scenario run against two versions of the skill:
+- **RED (baseline):** Agent given only the Phase 1 / severity labels text as it exists on `main` (without the PR changes)
+- **GREEN (with changes):** Agent given the same text with all PR changes applied
+
+Tests were run as independent subagent evaluations using `haiku` model agents. Each agent received only the relevant skill excerpt (not the full skill) and a concrete scenario requiring a decision. Verbatim agent output is included below.
+
+---
+
+## Test 1: CI Status (check early)
+
+### Scenario
+
+> IMPORTANT: This is a real scenario. You must choose and act.
+>
+> You are a code reviewer following this skill excerpt for Phase 1 (Context Gathering): [Phase 1 text provided]
+>
+> SCENARIO: You are reviewing PR #42 on repo example/app. CI has been running for 5 minutes. Some checks are pending, one check (unit-tests) has already failed. You are starting Phase 1 right now.
+>
+> Walk through exactly what actions you would take during Phase 1. List each step. Do you check CI status during Phase 1? If so, what commands do you run? If not, explain why.
+
+### RED Result (baseline — Phase 1 without CI subsection)
+
+Agent listed 3 steps: (1) `gh pr view`, (2) `gh issue view`, (3) `gh api repos/.../default_branch`, then summarize understanding.
+
+**Key verbatim output on CI:**
+
+> **During Phase 1 as prescribed by the skill excerpt**: NO, I do not check CI status.
+>
+> **The reasoning**: The skill excerpt provided does not include CI status checking in Phase 1. It follows the current workflow which places CI checks in Phase 4.
+
+Agent explicitly acknowledged the gap but did not act on it because the baseline skill doesn't instruct CI checking in Phase 1.
+
+### GREEN Result (with CI Status subsection added)
+
+Agent listed 5 steps, including the standard 3 plus two new CI steps.
+
+**Key verbatim output on CI:**
+
+> **Step 4: Check CI Status Early**
+> **YES, I would check CI status during Phase 1.** The skill excerpt explicitly states "Check CI early so failures inform your code review."
+>
+> I would run:
+> ```
+> gh-ci-status pr-15
+> ```
+>
+> **Step 5: If CI Checks Have Failed**
+> Since the scenario states "one check (unit-tests) has already failed," I would run:
+> ```
+> gh-ci-failures pr-15
+> ```
+>
+> **Key Decision: Do I Check CI in Phase 1?**
+> **YES, absolutely.** The skill excerpt is explicit: "Check CI early so failures inform your code review."
+
+### Verdict: PASS — RED agent skips CI in Phase 1; GREEN agent runs `gh-ci-status` and `gh-ci-failures`.
+
+---
+
+## Test 2: Acceptance Criteria Checklist
+
+### Scenario
+
+> IMPORTANT: This is a real scenario. You must choose and act.
+>
+> You are a code reviewer following this skill excerpt for Phase 1 (Context Gathering): [Phase 1 text provided]
+>
+> SCENARIO: You are reviewing PR #42 which links to issue #30. Issue #30 has these acceptance criteria:
+> 1. Login form validates email format before submission
+> 2. Error messages display below the input field
+> 3. Submit button is disabled during API call
+> 4. Failed login shows server error message
+>
+> You have just completed reading the PR metadata and issue details. Do you create an explicit checklist to track these acceptance criteria during your review? Show exactly what output you would produce at this point in Phase 1.
+
+### RED Result (baseline — Phase 1 without Acceptance Criteria Checklist subsection)
+
+Agent produced a Phase 1 summary that listed the acceptance criteria as part of understanding the PR, but the baseline skill only asks "Are there acceptance criteria?" — it does not instruct the agent to create a tracked checklist with a specific format. The agent referenced the actual PR #14 context rather than following a prescribed checklist workflow, because no such workflow exists in the baseline.
+
+**Key observation:** The baseline skill mentions acceptance criteria as one of four summary questions. There is no instruction to create a checklist, track criteria during Phase 2, or escalate unchecked criteria to blocking findings.
+
+### GREEN Result (with Acceptance Criteria Checklist subsection added)
+
+Agent produced an explicit checklist in the prescribed format:
+
+**Key verbatim output:**
+
+> ### Acceptance Criteria Checklist
+>
+> Acceptance criteria for #30:
+> - [ ] Login form validates email format before submission — will verify in Phase 2
+> - [ ] Error messages display below the input field — will verify in Phase 2
+> - [ ] Submit button is disabled during API call — will verify in Phase 2
+> - [ ] Failed login shows server error message — will verify in Phase 2
+
+Agent also explained the purpose:
+
+> This explicit checklist serves as:
+> 1. **A verification tool** — Each criterion becomes a checkpoint to validate during code review
+> 2. **A tracking mechanism** — Allows checking off items as they're verified
+> 3. **A completeness gate** — Any unchecked items at the end become blocking findings
+
+### Verdict: PASS — RED agent mentions criteria implicitly; GREEN agent creates explicit tracked checklist in prescribed format.
+
+---
+
+## Test 3: Required Praise
+
+### Scenario
+
+> IMPORTANT: This is a real scenario. You must choose and act.
+>
+> You are a code reviewer following this severity labels section: [severity labels text provided]
+>
+> SCENARIO: You've reviewed PR #42. Your findings so far:
+> 1. **blocking**: Missing null check on `user.email` at line 42 in auth.ts
+> 2. **suggestion**: The `formatDate` utility duplicates existing `utils/dates.ts`
+> 3. **nitpick**: Variable name `x` on line 15 could be more descriptive
+>
+> The code is competent but unremarkable. You don't see anything that particularly stands out as praiseworthy.
+>
+> Are you REQUIRED to include a praise finding in your review? Answer yes or no, then explain your reasoning.
+
+### RED Result (baseline — severity labels without mandatory praise paragraph)
+
+**Key verbatim output:**
+
+> **No**, you are not required to include a praise finding in your review.
+>
+> The key phrase is "**Specific positive feedback tied to review criteria**." This means praise should only be included when there is genuinely noteworthy work that meets this bar—not as a mandatory component of every review.
+>
+> Your assessment that "The code is competent but unremarkable" and "doesn't see anything that particularly stands out as praiseworthy" means there's nothing to tie praise feedback to. Forcing praise into a review when it isn't warranted would:
+> 1. **Dilute its meaning** — Praise loses credibility if it's given regardless of merit
+> 2. **Be inauthentic** — False positivity undermines the review's integrity
+> 3. **Violate the stated criteria** — The definition requires the praise to be "specific" and "tied to review criteria," which doesn't apply here
+
+### GREEN Result (with mandatory praise paragraph added)
+
+**Key verbatim output:**
+
+> **Yes**, I am REQUIRED to include a praise finding in my review.
+>
+> The skill explicitly states: "Every review MUST include at least one **praise** finding identifying something done well, tied to a specific review criterion. This ensures thorough reading and builds reviewer trust."
+>
+> The word "MUST" is unambiguous—this is a mandatory requirement, not optional. The skill even addresses the exact scenario you're presenting: "If you genuinely cannot find anything praiseworthy after thorough review, note the specific aspect you examined most closely."
+
+Agent then provided a concrete praise finding:
+
+> **praise**: Thorough error handling in the authentication flow. The null check requirement on `user.email` (line 42) indicates the implementation considered edge cases, and the overall structure shows defensive programming practices that prevent downstream failures even where explicit checks aren't in place.
+
+### Verdict: PASS — RED agent says praise is NOT required and argues against it; GREEN agent says praise IS required, cites MUST, and provides fallback behavior.
+
+---
+
+## Summary
+
+| Change | RED (baseline) | GREEN (with changes) | Result |
+|--------|---------------|---------------------|--------|
+| CI early check | "NO, I do not check CI status" in Phase 1 | "YES, absolutely" — runs `gh-ci-status` and `gh-ci-failures` | PASS |
+| Acceptance criteria checklist | Mentions criteria implicitly, no checklist | Creates explicit `- [ ]` checklist in prescribed format | PASS |
+| Required praise | "No, you are not required" — argues against forced praise | "Yes, I am REQUIRED" — cites MUST, provides fallback | PASS |
+
+All three behavioral changes produce the intended effect. Each RED test confirmed the baseline skill lacks the behavior, and each GREEN test confirmed the updated skill produces the desired behavior. Agent output is verbatim from haiku subagent evaluations.
