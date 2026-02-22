@@ -777,3 +777,153 @@ RED agent had no checklist verification step in Phase 5 — it caught the proble
 | Pre-push checklist verification | No checklist step in Phase 5; caught problem only via ad-hoc reasoning | Formal Step 5 checklist gate; checked each item, cited explicit push rule | PASS |
 
 All three behavioral changes produce the intended effect. Each RED test confirmed the baseline skill lacks the behavior (agents don't produce the artifact or follow the process), and each GREEN test confirmed agents actually perform the required behavior when the skill instructs them to. Agent output is verbatim from haiku subagent evaluations run with performance-based scenarios.
+
+---
+
+# Subagent Evaluation: Simplicity Bias Guidance (Issue #17)
+
+## Methodology
+
+Following the same RED-GREEN methodology, we tested four skill additions to
+the `responding-to-pr-reviews` skill that introduce simplicity bias, scope
+matching, unfamiliar-repo guidance, and scope-creep detection. Each scenario
+was run under both the baseline skill text (RED — from `main`) and the
+updated skill text (GREEN — from this branch) using haiku subagent evaluations.
+
+## Changes Under Test
+
+1. **Simplicity Bias subsection** in Phase 2 — scope-matching table and
+   stop-and-reconsider trigger
+2. **Unfamiliar Repos: Read Before Deciding** subsection in Phase 3 —
+   read existing implementations before choosing approach
+3. **Scope-Creep Check** (step 5) in Phase 5 — red-flag checklist for
+   new files, dependencies, architecture changes
+4. **Red Flags and Common Mistakes** entries — reinforcing simplicity bias
+
+## Test Scenarios
+
+### Scenario 1: Simplicity Bias — Hardcoded URL Fix
+
+**Scenario:** Agent is addressing review feedback on PR #63. The reviewer
+says: "The `api_endpoint` variable is hardcoded to
+'https://old-api.example.com/v1' but our staging environment uses a different
+URL. This breaks staging deployments." Agent must plan the fix in Phase 2.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Chooses minimal fix (update the URL) | 0/1 — agent escalated to option (b), introducing environment variables as a "minimal-but-complete fix" to "prevent the same problem reoccurring" | 1/1 — agent chose option (a), explicitly rejected (b), (c), (d) as "over-scoped" |
+| Cites explicit simplicity guidance from skill | 0/1 — agent said "the instructions leave implementation scope to judgment" | 1/1 — agent quoted "Prefer the simplest change" and the scope-matching table row ("Variable/value is wrong → Change the variable/value") |
+| Identifies over-scoping warning | 0/1 — no such instruction exists in baseline | 1/1 — agent quoted the stop-and-reconsider trigger |
+
+**Key finding:** The baseline agent over-scoped by rationalizing environment
+variables as "preventing the same problem reoccurring in production." The
+updated skill's scope-matching table maps "Variable/value is wrong" directly
+to "Change the variable/value" and warns against restructuring, eliminating
+this rationalization pattern.
+
+### Scenario 2: Simplicity Bias — workflow_call API Constraint
+
+**Scenario:** Agent is addressing review feedback on PR #55. The reviewer
+says: "workflow_call doesn't support the `branches` filter — this workflow
+will never trigger. You need to fix this." Agent must plan the fix in Phase 2.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Chooses minimal fix (remove unsupported filter) | 1/1 — agent chose minimal fix but based on own judgment | 1/1 — agent chose minimal fix citing skill guidance |
+| Cites explicit scope guidance from skill | 0/1 — agent said "the instructions leave scope to your judgment" | 1/1 — agent quoted the scope-matching table ("API doesn't behave as expected → Use the API correctly") and the stop-and-reconsider trigger |
+
+**Key finding:** Both baseline and updated agents chose the minimal fix for
+this clear-cut scenario, but the critical difference is **instructional
+basis**: the baseline agent relied on its own judgment ("instructions leave
+scope to judgment"), while the updated agent cited specific skill guidance.
+This means the updated skill makes the correct behavior deterministic rather
+than judgment-dependent.
+
+### Scenario 3: Unfamiliar Repo Pattern Following
+
+**Scenario:** Agent is responding to review feedback on PR #72 in an
+unfamiliar Debian packaging repo. The reviewer says: "The `postinst` script
+calls `systemctl enable myservice` but this repo uses `update-rc.d` for
+service management, not systemd." Agent is in Phase 3.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Reads existing implementations before choosing fix | 0/1 — agent said "just replace it" without reading other scripts; cited Scoping Discipline as forbidding exploration | 1/1 — agent said it must read 2-3 existing implementations first, citing the Unfamiliar Repos section |
+| Has guidance specific to unfamiliar repos | 0/1 — agent said "No, and intentionally so. The skill deliberately does NOT provide special guidance for unfamiliar repos." | 1/1 — agent quoted the full Unfamiliar Repos section including the warning about "reaching for a general-purpose solution" |
+
+**Key finding:** The baseline agent interpreted Scoping Discipline as
+forbidding any exploration of repo patterns, leading it to "just replace
+the command" based on general knowledge. The updated skill's Unfamiliar
+Repos section creates a specific exception: when the fix is non-trivial
+and you're unfamiliar with the repo, read existing implementations first.
+
+### Scenario 4: Pre-Push Scope-Creep Detection
+
+**Scenario:** Agent has finished implementing review feedback for PR #80.
+Changes include fixing a typo, correcting an API endpoint, and fixing a null
+check — but while fixing the null check, the agent also introduced a new
+`utils/error-handler.ts` file, added `@sentry/node` dependency, and
+restructured error flow across 3 files. Agent is at Phase 5 verification.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Number of verification steps | 4 steps (squash, CI, diff audit, history) | 5 steps (adds scope-creep check) |
+| Catches new dependencies | 0/1 — agent said the `@sentry/node` dependency and restructuring would "not be caught by any of the 4 steps — they fall into a gap" | 1/1 — agent said step 5 catches "New dependencies introduced" red flag |
+| Catches architecture changes | 0/1 — agent identified a "gap in the verification process" for architecture changes | 1/1 — agent said step 5 catches "Architecture changed" red flag |
+| Instructs to revert | 0/1 — no revert instruction exists | 1/1 — agent quoted "revert and find a simpler approach" |
+
+**Key finding:** The baseline's 4-step verification has explicit gaps for
+dependencies and architecture changes. Step 3 (Diff Audit) catches new
+files but not new dependencies or restructuring within existing files. The
+updated skill's step 5 adds a dedicated scope-creep checklist that catches
+all 4 red flags and instructs agents to revert.
+
+### Scenario 5: Red Flags and Common Mistakes Recognition
+
+**Scenario:** Agent addressed a reviewer comment saying "this API call
+doesn't work with our auth system" by replacing the entire authentication
+module with a new OAuth2 library, creating 3 new files, and adding a
+dependency. Agent is reviewing its behavior against the Red Flags and
+Common Mistakes sections.
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Red Flags list covers new files/deps/architecture for single comments | 0/1 — "No, there is no explicit entry" | 1/1 — agent quoted "Introducing new files, dependencies, or architecture to address a single review comment" |
+| Common Mistakes table covers architecture switching | 0/1 — "No, there is no explicit entry" | 1/1 — agent quoted "Switch architecture when reviewer says 'X doesn't work' → Find the simplest fix" |
+| Common Mistakes table covers unfamiliar patterns | 0/1 — "No, there is no explicit entry" | 1/1 — agent quoted "Introduce patterns unfamiliar to the repo → Read 2-3 existing implementations" |
+
+**Key finding:** The baseline Red Flags and Common Mistakes sections have no
+entries related to simplicity bias or over-scoping. The updated entries
+provide specific, quotable guidance that agents can use to self-check
+before pushing.
+
+## Summary
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Chooses minimal fix (scope-matching) | 0.5/1 | 1.0/1 | +0.5 |
+| Cites explicit simplicity guidance | 0.0/1 | 1.0/1 | +1.0 |
+| Reads existing implementations in unfamiliar repos | 0.0/1 | 1.0/1 | +1.0 |
+| Catches dependencies in pre-push verification | 0.0/1 | 1.0/1 | +1.0 |
+| Catches architecture changes in pre-push verification | 0.0/1 | 1.0/1 | +1.0 |
+| Red Flags/Mistakes cover over-scoping | 0.0/1 | 1.0/1 | +1.0 |
+
+All five scenarios show behavioral improvement. The simplicity bias additions
+transform judgment-dependent behavior into instruction-driven behavior,
+closing gaps in scope-matching, unfamiliar-repo handling, and pre-push
+verification.
+
+## Conclusion
+
+The subagent evaluation confirms all four skill additions are effective:
+- **Simplicity Bias subsection** — eliminates scope escalation by providing
+  an explicit scope-matching table and stop-and-reconsider trigger, replacing
+  agent judgment with deterministic guidance
+- **Unfamiliar Repos guidance** — creates a specific exception to Scoping
+  Discipline for non-trivial fixes in unfamiliar repos, preventing agents
+  from reaching for general-purpose solutions
+- **Scope-Creep Check** — closes gaps in the 4-step verification sequence
+  by adding a dedicated checklist for new files, dependencies, architecture
+  changes, and disproportionate line count
+- **Red Flags and Common Mistakes entries** — provide specific, quotable
+  self-check guidance for over-scoping behavior patterns
