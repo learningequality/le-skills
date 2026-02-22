@@ -157,6 +157,23 @@ Example:
 
 This checklist is your tracking artifact. You will verify every item against it before pushing in Phase 5.
 
+### Simplicity Bias
+
+When planning your response to each comment, apply these principles:
+
+**Prefer the simplest change that satisfies the reviewer's concern.** If a reviewer says "X doesn't work here", find the minimal alternative within the current approach — don't switch to a different architecture.
+
+**Match the scope of your fix to the scope of the feedback:**
+
+| Feedback scope | Appropriate response | Over-scoped response |
+|---------------|---------------------|---------------------|
+| Variable/value is wrong | Change the variable/value | Restructure the function |
+| API doesn't behave as expected | Use the API correctly or find a close alternative | Switch to a different API/architecture |
+| Missing edge case handling | Add the specific guard | Redesign the error handling strategy |
+| Style/naming issue | Rename/reformat | Extract into a new abstraction |
+
+If your planned change introduces new files, new dependencies, or changes the architecture of the PR, **stop and reconsider** — you're likely over-scoping. The reviewer flagged a specific concern, not a request to redesign.
+
 ## Phase 3: Implement Changes
 
 Work through comments in priority order: blocking first, then suggestions, then nitpicks.
@@ -187,6 +204,16 @@ gh pr diff <pr-number> --name-only
 - Only modify files that appear in this list
 - If a reviewer explicitly requests changes in a file outside the diff, that's the one exception — and note it in your reply
 - If you find yourself needing to change files outside the diff to address a comment, STOP — this suggests the change is larger than a review response and should be discussed with the reviewer
+
+### Unfamiliar Repos: Read Before Deciding
+
+When the reviewer's feedback requires a non-trivial fix (not just renaming or reformatting), and you're not deeply familiar with the repo's conventions:
+
+1. **Before choosing an approach**, read 2-3 existing implementations of similar functionality in the repo
+2. **Follow existing patterns** rather than introducing new ones — if the repo solves similar problems with pattern X, use pattern X
+3. **If the reviewer says "this doesn't work"**, check how the repo handles similar cases elsewhere before proposing an alternative
+
+This prevents the failure mode where an agent, unfamiliar with a repo's tooling (e.g., GitHub Actions `workflow_call` semantics), reaches for a general-purpose solution instead of extending the existing approach.
 
 ### After Each Change: Run Checks
 
@@ -371,7 +398,25 @@ Before pushing, verify every item from your Phase 2 checklist has been addressed
 
 **Do NOT push with unchecked items.** This is the gate that prevents the "addressed some but missed others" failure pattern.
 
-### 6. Push
+### 6. Scope-Creep Check
+
+Before pushing, verify your changes match the scope of the review feedback:
+
+```bash
+# Compare your changes against the original PR
+git diff HEAD~<number-of-new-commits>..HEAD --stat
+```
+
+**Red flags — any of these suggest over-scoping:**
+
+- [ ] New files added that weren't requested by the reviewer
+- [ ] New dependencies introduced (check package.json, requirements.txt, go.mod, etc.)
+- [ ] Architecture changed (e.g., switched from one pattern/framework/event type to another)
+- [ ] Changes span significantly more lines than the reviewer's comment warranted
+
+If any box is checked: **revert and find a simpler approach.** The reviewer flagged a specific concern — address that concern, not a redesign.
+
+### 7. Push
 
 ```bash
 # If you rebased/amended: force-push safely
@@ -463,6 +508,8 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - Responding to the same reviewer's `CHANGES_REQUESTED` for the 3rd+ time without escalating
 - Pushing without verifying all review-item checklist entries are addressed
 - Modifying skills/prompts/templates without providing before/after evidence
+- Introducing new files, dependencies, or architecture to address a single review comment
+- Proposing an alternative approach without first checking how the repo solves similar problems
 
 ## Common Mistakes
 
@@ -479,3 +526,5 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 | Iterate 5+ times on the same review | After 3 rounds of `CHANGES_REQUESTED` from the same reviewer, signal `NEEDS_HELP` |
 | Pushing with unchecked review items | Verify every Phase 2 checklist item before Phase 5 Push |
 | Skill/prompt changes without evidence | Provide RED/GREEN or before/after evidence in PR description |
+| Switch architecture when reviewer says "X doesn't work" | Find the simplest fix within the existing approach |
+| Introduce patterns unfamiliar to the repo | Read 2-3 existing implementations of similar functionality first |
