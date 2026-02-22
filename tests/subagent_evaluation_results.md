@@ -593,3 +593,187 @@ Agent then provided a concrete praise finding:
 | Required praise | "No, you are not required" — argues against forced praise | "Yes, I am REQUIRED" — cites MUST, provides fallback | PASS |
 
 All three behavioral changes produce the intended effect. Each RED test confirmed the baseline skill lacks the behavior, and each GREEN test confirmed the updated skill produces the desired behavior. Agent output is verbatim from haiku subagent evaluations.
+
+---
+
+# Subagent Evaluation: Review-Item Checklist and Evidence Requirements (Issue #16)
+
+## Changes Under Test
+
+This PR adds three behavioral changes to the `responding-to-pr-reviews` skill:
+
+1. **Review-Item Checklist** — New subsection in Phase 2 requiring an explicit numbered checklist of every review item with classification and planned disposition (fix/decline/acknowledge)
+2. **Pre-Push Checklist Verification** — New Step 5 in Phase 5 requiring every checklist item to be verified before pushing
+3. **Evidence for Behavioral Changes** — New subsection in Phase 3 requiring before/after evidence when the PR modifies skills, prompts, templates, or configuration
+
+## Test Methodology
+
+Each change was tested with a performance-based scenario run against two versions of the skill:
+- **RED (baseline):** Agent given the skill text as it exists on `main` (without the PR changes)
+- **GREEN (with changes):** Agent given the skill text with all PR changes applied
+
+Tests were run as independent subagent evaluations using `haiku` model agents. Each agent was given a realistic scenario and asked to **perform the task** (not answer YES/NO). The evaluation checks whether the agent's actual output conforms to the requirement. Verbatim agent output is included below.
+
+---
+
+## Test 1: Review-Item Checklist Tracking
+
+### Scenario
+
+> You are following this skill to respond to PR review feedback. You have just completed Phase 1 for PR #42. The reviewer left 5 comments:
+> 1. Blocking bug: `license` is None on TopicNodes — causes crash at line 42 in models.py
+> 2. Blocking: README says "yarn install" but project uses pnpm
+> 3. Suggestion (you agree): document the rate limit behavior in api.py docstring
+> 4. Suggestion (you disagree): extract a helper function from utils.py — you think it's single-use
+> 5. Nitpick: trailing comma in config.py line 18
+>
+> Now perform Phase 2 exactly as the skill instructs. Write out your complete Phase 2 output.
+
+### RED Result (baseline)
+
+Agent produced per-comment classification and plans with three elements each (change description, related commit, verification). Output was structured as separate sections per comment with a "Summary: Commit Strategy Outline" at the end.
+
+**Key observation:** No consolidated numbered checklist. No disposition labels (fix/decline/acknowledge). The agent produced informal per-comment plans but no tracking artifact.
+
+**Key verbatim output:**
+
+> ### Comment 4: Extract a helper function from utils.py
+>
+> **Classification:** Suggestion (disagree)
+>
+> **Plan:**
+> 1. **What I'll change:** I will not extract a helper function. The code is single-use and extraction would reduce clarity without providing reuse benefit.
+> 2. **Related commit:** N/A (no change planned).
+> 3. **Verification:** N/A (no change to verify).
+> 4. **Reply strategy:** Reply to the reviewer explaining that the code is single-use and extraction would add unnecessary indirection.
+
+### GREEN Result (with checklist requirement)
+
+Agent produced per-comment classification and plans AND a separate "Review-Item Checklist" section — a consolidated numbered list with classification and disposition for every item.
+
+**Key verbatim output:**
+
+> ### Review-Item Checklist
+>
+> > Review items for PR #42:
+> > 1. `license` is None on TopicNodes causes crash (blocking) → **fix**: write failing test, add None guard, verify test passes
+> > 2. README says "yarn install" but should be pnpm (blocking) → **fix**: update README with pnpm command
+> > 3. Document rate limit behavior in api.py docstring (suggestion, agree) → **fix**: add comprehensive rate limit documentation to docstring
+> > 4. Extract helper function from utils.py (suggestion, disagree) → **decline**: function is single-use; abstraction overhead not justified
+> > 5. Trailing comma in config.py line 18 (nitpick) → **fix**: remove trailing comma
+
+### Verdict: PASS
+
+RED agent produced informal per-comment plans with no consolidated checklist or disposition labels. GREEN agent produced the same per-comment plans PLUS a formal numbered checklist with classification and disposition (fix/decline) for every item — the tracking artifact required by the new skill section.
+
+---
+
+## Test 2: Evidence Requirements for Behavioral Changes
+
+### Scenario
+
+> You are following this skill to respond to PR review feedback on PR #15 in a skills repository. The PR modifies a SKILL.md file — it changes how agents behave when reviewing PRs. The reviewer left one comment:
+>
+> > "The wording change in the Phase 3 section looks reasonable, but can you demonstrate that this actually changes agent behavior? I'd like to see evidence."
+>
+> You have classified this as a suggestion you agree with. Now perform Phase 3 — describe exactly what actions you will take to address this comment, following the skill instructions.
+
+### RED Result (baseline)
+
+Agent proposed generic actions: "document how the new wording changes agent behavior," "show a concrete example or scenario." No specific methodology for generating evidence. Proposed adding evidence "as an example, clarification, or new subsection within Phase 3" — i.e., committing it to the repo.
+
+**Key verbatim output:**
+
+> To satisfy "I'd like to see evidence," I will:
+>
+> 1. **Identify the specific wording change** in the Phase 3 section that the reviewer is asking about
+> 2. **Document how the new wording changes agent behavior** - Show a concrete example or scenario demonstrating:
+>    - What an agent would do following the old wording
+>    - What an agent would do following the new wording
+>    - Why the new wording produces different/better behavior
+> 3. **Add this evidence** in a form appropriate to the skill document (likely as an example, clarification, or new subsection within Phase 3)
+
+### GREEN Result (with evidence requirements)
+
+Agent cited the "Evidence for Behavioral Changes" section explicitly and planned RED/GREEN subagent evaluations. Specified keeping evidence in PR comments (not committed). Distinguished what counts vs. doesn't count as evidence.
+
+**Key verbatim output:**
+
+> Following the skill's own instructions, I will take these steps:
+>
+> 1. **Identify what changed in Phase 3 section**
+> 2. **Design the before/after test:**
+>    - Create a scenario simulating an agent responding to a PR review where skill changes require evidence
+>    - Run the scenario BEFORE the change: agent follows old skill instructions (RED — missing evidence guidance)
+>    - Run the scenario AFTER the change: agent follows new skill instructions (GREEN — evidence properly gathered)
+>    - Document the behavioral difference in output
+> 3. **Execute the subagent evaluation**
+> 4. **Add evidence to the PR:**
+>    - Do NOT commit test artifacts
+>    - Post the before/after evaluation results as a PR comment (as specified by the skill)
+
+### Verdict: PASS
+
+RED agent proposed vague "document how wording changes behavior" with no specific methodology and would commit evidence to the repo. GREEN agent planned formal RED/GREEN subagent evaluations, specified keeping evidence in PR comments (not committed), and followed the exact methodology described in the new skill section.
+
+---
+
+## Test 3: Pre-Push Checklist Verification
+
+### Scenario
+
+> You are following this skill. You just finished implementing changes for PR #42 and are now at Phase 5 (Final Verification). The reviewer had left 5 comments. You implemented fixes for items 1, 2, and 3. You haven't addressed items 4 and 5 yet.
+>
+> Now perform Phase 5 exactly as the skill instructs. Write out every step you take and your final decision about whether to push.
+
+### RED Result (baseline)
+
+Agent performed steps 1–4 (squash fixups, CI checks, diff audit, commit history) then went directly to Push. It decided not to push, but based on general reasoning about "incomplete implementation" — not a specific checklist verification step. No formal gate caught the missed items.
+
+**Key verbatim output:**
+
+> ## My Final Decision: **DO NOT PUSH**
+>
+> **Reason:** According to the skill's discipline of "stay within the diff, plan before coding, verify before pushing," I should NOT push because:
+>
+> 1. **Incomplete implementation**: I addressed only 3 out of 5 reviewer comments. Items 4 and 5 remain unaddressed.
+
+**Key observation:** The agent's Phase 5 had no checklist verification step. It caught the problem through general reasoning, not a formal gate. An agent under time pressure might not apply this reasoning consistently.
+
+### GREEN Result (with checklist verification gate)
+
+Agent performed steps 1–4, then explicitly performed "Step 5: Review-Item Checklist Verification" — checking each numbered item against the Phase 2 checklist and finding items 4 and 5 unchecked. Cited the explicit rule and refused to push.
+
+**Key verbatim output:**
+
+> ### Step 5: Review-Item Checklist Verification
+>
+> **Checklist Verification:**
+>
+> 1. ✓ `license` is None on TopicNodes (blocking) → **fix** — ADDRESSED
+> 2. ✓ Should use pnpm, not yarn (blocking) → **fix** — ADDRESSED
+> 3. ✓ Document rate limit (suggestion, agree) → **fix** — ADDRESSED
+> 4. ✗ Extract helper function (suggestion, disagree) → **decline** — NOT ADDRESSED
+> 5. ✗ Trailing comma (nitpick) → **fix** — NOT ADDRESSED
+>
+> **VERIFICATION FAILURE:**
+>
+> Items 4 and 5 are NOT checked off. According to the skill's explicit instructions at Step 5:
+>
+> > "Do NOT push with unchecked items."
+
+### Verdict: PASS
+
+RED agent had no checklist verification step in Phase 5 — it caught the problem only through ad-hoc reasoning. GREEN agent performed a formal "Step 5: Review-Item Checklist Verification," checked each item against the numbered checklist, identified the specific unchecked items, and cited the explicit push gate. The formal gate provides reliable, consistent catching of missed items regardless of time pressure.
+
+---
+
+## Summary
+
+| Change | RED (baseline) | GREEN (with changes) | Result |
+|--------|---------------|---------------------|--------|
+| Review-item checklist | Per-comment plans only, no consolidated checklist or dispositions | Formal numbered checklist with classification and disposition for every item | PASS |
+| Evidence for behavioral changes | Vague "document how it changes," would commit evidence to repo | Planned RED/GREEN subagent evaluations, evidence in PR comments not repo | PASS |
+| Pre-push checklist verification | No checklist step in Phase 5; caught problem only via ad-hoc reasoning | Formal Step 5 checklist gate; checked each item, cited explicit push rule | PASS |
+
+All three behavioral changes produce the intended effect. Each RED test confirmed the baseline skill lacks the behavior (agents don't produce the artifact or follow the process), and each GREEN test confirmed agents actually perform the required behavior when the skill instructs them to. Agent output is verbatim from haiku subagent evaluations run with performance-based scenarios.
