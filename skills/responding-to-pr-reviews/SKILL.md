@@ -28,6 +28,7 @@ digraph respond_to_review {
     "Gather context from PR" [shape=box];
     "Classify comments by type" [shape=box];
     "Plan response for each comment" [shape=box];
+    "Write review-item checklist" [shape=box, style=filled, fillcolor=lightyellow];
     "Any blocking bugs?" [shape=diamond];
     "Write failing test first" [shape=box];
     "Implement fix" [shape=box];
@@ -38,6 +39,7 @@ digraph respond_to_review {
     "New commit" [shape=box];
     "More comments?" [shape=diamond];
     "Rebase and verify" [shape=box];
+    "Verify all checklist items addressed" [shape=box, style=filled, fillcolor=lightyellow];
     "Push and reply" [shape=box];
     "Post revision summary" [shape=box];
     "Done" [shape=doublecircle];
@@ -46,7 +48,8 @@ digraph respond_to_review {
     "Review received" -> "Gather context from PR";
     "Gather context from PR" -> "Classify comments by type";
     "Classify comments by type" -> "Plan response for each comment";
-    "Plan response for each comment" -> "Any blocking bugs?";
+    "Plan response for each comment" -> "Write review-item checklist";
+    "Write review-item checklist" -> "Any blocking bugs?";
     "Any blocking bugs?" -> "Write failing test first" [label="yes"];
     "Any blocking bugs?" -> "Implement change" [label="no"];
     "Write failing test first" -> "Implement fix";
@@ -60,7 +63,8 @@ digraph respond_to_review {
     "New commit" -> "More comments?";
     "More comments?" -> "Plan response for each comment" [label="yes"];
     "More comments?" -> "Rebase and verify" [label="no"];
-    "Rebase and verify" -> "Push and reply";
+    "Rebase and verify" -> "Verify all checklist items addressed";
+    "Verify all checklist items addressed" -> "Push and reply";
     "Push and reply" -> "Post revision summary";
     "Post revision summary" -> "Done";
 }
@@ -135,6 +139,24 @@ State your plan before implementing. For each comment:
 
 **For blocking bugs:** Use TDD. Write a failing test that reproduces the bug, then fix it.
 
+### Review-Item Checklist
+
+After classifying and planning, write an explicit numbered checklist of **every** review item. Each entry must include:
+1. The review comment (brief summary)
+2. Your classification (blocking, suggestion, nitpick, question)
+3. Your planned disposition: **fix**, **decline** (with reasoning), or **acknowledge**
+
+Example:
+
+> Review items for PR #42:
+> 1. `license` is None on TopicNodes (blocking) → **fix**: add None guard, write test
+> 2. Should use pnpm, not yarn (blocking) → **fix**: update README
+> 3. Document rate limit (suggestion, agree) → **fix**: add docstring note
+> 4. Extract helper function (suggestion, disagree) → **decline**: single-use, not worth abstracting
+> 5. Trailing comma (nitpick) → **fix**: remove it
+
+This checklist is your tracking artifact. You will verify every item against it before pushing in Phase 5.
+
 ## Phase 3: Implement Changes
 
 Work through comments in priority order: blocking first, then suggestions, then nitpicks.
@@ -183,6 +205,25 @@ Discover the project's check commands from:
 - CI config (`.github/workflows/`, `.circleci/`)
 
 **Run these checks after each logical change, not just once at the end.**
+
+### Evidence for Behavioral Changes
+
+When the PR modifies **skills, prompts, templates, or configuration** that affect agent behavior, the reviewer cannot verify correctness just by reading the diff. These changes require demonstrated outcomes.
+
+**Before pushing, provide before/after evidence:**
+- Run the same scenario against the baseline (before your change) and the updated version
+- Show concrete output differences (e.g., subagent evaluation results, example runs, behavioral diffs)
+- Keep evidence in the **PR description or a dedicated PR comment** — do NOT commit evidence artifacts to the repo
+
+**What counts as evidence:**
+- RED/GREEN subagent evaluation results showing behavioral change
+- Before/after command output demonstrating different behavior
+- Screenshots of different UI behavior (for frontend config changes)
+
+**What does NOT count:**
+- "I tested it and it works" without showing output
+- Evidence mixed into production code commits
+- Committed test artifacts that aren't part of the project's test suite
 
 ## Phase 4: Commit Strategy
 
@@ -313,7 +354,24 @@ Verify:
 - No WIP or fixup commits remaining (autosquash should have absorbed them)
 - Each commit message is descriptive and relevant
 
-### Push
+### 5. Review-Item Checklist Verification
+
+Before pushing, verify every item from your Phase 2 checklist has been addressed:
+
+> Review items for PR #42:
+> 1. ~~`license` is None on TopicNodes (blocking) → **fix**~~ ✓ Fixed in `abc1234`
+> 2. ~~Should use pnpm, not yarn (blocking) → **fix**~~ ✓ Fixed in `def5678`
+> 3. ~~Document rate limit (suggestion, agree) → **fix**~~ ✓ Fixed in `ghi9012`
+> 4. ~~Extract helper function (suggestion, disagree) → **decline**~~ ✓ Will reply with reasoning
+> 5. ~~Trailing comma (nitpick) → **fix**~~ ✓ Fixed in `abc1234`
+
+**Every item must be checked off.** If any item is not addressed:
+- If you forgot it: go back and address it now
+- If you intentionally skipped it: document why in the checklist
+
+**Do NOT push with unchecked items.** This is the gate that prevents the "addressed some but missed others" failure pattern.
+
+### 6. Push
 
 ```bash
 # If you rebased/amended: force-push safely
@@ -403,6 +461,8 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - Reading "all affected files" before scoping to specific comments
 - Creating new review events (`pulls/{pr}/reviews`) when replying to existing comment threads — use `pulls/{pr}/comments/{comment_id}/replies` instead
 - Responding to the same reviewer's `CHANGES_REQUESTED` for the 3rd+ time without escalating
+- Pushing without verifying all review-item checklist entries are addressed
+- Modifying skills/prompts/templates without providing before/after evidence
 
 ## Common Mistakes
 
@@ -417,3 +477,5 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 | Reply with paragraphs | "Fixed in `abc1234`." is usually enough |
 | Reply to each comment with a new review event | Use `pulls/{pr}/comments/{comment_id}/replies` to reply within existing threads |
 | Iterate 5+ times on the same review | After 3 rounds of `CHANGES_REQUESTED` from the same reviewer, signal `NEEDS_HELP` |
+| Pushing with unchecked review items | Verify every Phase 2 checklist item before Phase 5 Push |
+| Skill/prompt changes without evidence | Provide RED/GREEN or before/after evidence in PR description |
