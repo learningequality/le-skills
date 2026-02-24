@@ -484,6 +484,42 @@ Use `gh pr comment <pr-number> --body "..."` to post the summary as a regular PR
 
 Omit any section that has no items. Every fixed or addressed item must reference the commit SHA where the change was made.
 
+### Review Item Enumeration
+
+The revision summary must enumerate **every** review item from your Phase 2 checklist with its final disposition. For each item, state one of:
+
+- **Addressed** — the item was fixed or implemented (with commit SHA)
+- **Deferred** — the item was not addressed in this revision, with a reason
+- **Disagreed** — you declined the suggestion, with technical reasoning
+
+End the revision summary with a structured summary line:
+
+> Addressed X/Y review items. Z deferred.
+
+Where X is items addressed, Y is total items, and Z is items deferred. Items marked "disagreed" count as addressed (you responded to them with reasoning).
+
+**Example complete revision summary:**
+
+```markdown
+## Revision Summary
+
+### Blocking items fixed
+- Guard for None license on TopicNodes (`abc1234`)
+
+### Suggestions addressed
+- Added rate limit documentation (`def5678`)
+
+### Declined (with reasoning)
+- Extract helper function — single-use, not worth abstracting
+
+### Deferred
+- Migrate to async client — requires broader refactor, tracked in #99
+
+Addressed 3/4 review items. 1 deferred.
+```
+
+This summary line gives the reviewer an at-a-glance count of what was handled. It builds trust and reduces review round-trips.
+
 ## Iteration Guardrail
 
 If the same reviewer has requested changes 3 or more times on the same PR, **stop iterating and escalate**:
