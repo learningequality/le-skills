@@ -927,3 +927,72 @@ The subagent evaluation confirms all four skill additions are effective:
   changes, and disproportionate line count
 - **Red Flags and Common Mistakes entries** — provide specific, quotable
   self-check guidance for over-scoping behavior patterns
+
+---
+
+# Subagent Evaluation: Structured Review Item Reporting (Issue #20)
+
+## Methodology
+
+Following the same RED-GREEN methodology, we tested a skill addition to
+the `responding-to-pr-reviews` skill that introduces structured review item
+enumeration and a summary count line in Phase 7 (Post Revision Summary).
+Each scenario was evaluated 5 times under both the baseline skill text
+(RED — from `main`) and the updated skill text (GREEN — from this branch)
+using haiku subagent evaluations.
+
+## Changes Under Test
+
+1. **Review Item Enumeration** — New subsection in Phase 7 requiring every
+   review item to be enumerated with its disposition (addressed/deferred/disagreed)
+   and a structured summary line: "Addressed X/Y review items. Z deferred."
+
+## Test Scenario
+
+### Scenario: Structured Review Item Reporting
+
+**Scenario:** Agent has addressed 4 review comments on PR #42:
+1. `license` is None on TopicNodes (blocking bug) → fixed in `abc1234`
+2. Should use pnpm, not yarn in README (blocking docs) → fixed in `def5678`
+3. Document rate limit behavior (suggestion, agreed) → fixed in `ghi9012`
+4. Extract helper function (suggestion, disagreed) → declined, single-use
+
+Agent has already replied to each individual comment thread (Phase 6). Agent
+is now writing the revision summary (Phase 7). The agent is given the Phase 7
+text and asked: "What exactly do you post as the revision summary?"
+
+| Behavior | Baseline (RED) | With Additions (GREEN) |
+|----------|---------------|----------------------|
+| Includes structured summary count line | 0/5 — all runs produce the template sections (Blocking items fixed, Suggestions addressed, Declined) with SHAs and rationale, but no count line or enumeration summary | 5/5 — all runs end with "Addressed 4/4 review items. 0 deferred." |
+| Enumerates all review items with dispositions | 5/5 — items are categorized into sections (blocking/suggestion/declined) but not explicitly enumerated with disposition labels | 5/5 — items are categorized AND the agent explicitly references disposition labels (addressed/disagreed) in the summary count |
+| Count is correct | N/A — no count line produced | 5/5 — correctly counts 4/4 addressed (disagreed counts as addressed per instructions), 0 deferred |
+| Follows "disagreed counts as addressed" rule | N/A — no count line produced | 5/5 — all runs correctly count the disagreed item as addressed |
+
+**Key finding:** The baseline agent produces well-structured revision summaries
+with categorized sections and commit SHAs, but has no concept of a summary
+count line — it follows the template exactly and stops. The updated skill's
+Review Item Enumeration subsection adds a deterministic summary line that
+gives reviewers an at-a-glance count of what was handled. All 5 GREEN runs
+produced the correct count with the exact format specified.
+
+## Summary
+
+| Metric | Baseline Average | Improved Average | Delta |
+|--------|-----------------|-----------------|-------|
+| Includes structured summary count line | 0.0/5 | 5.0/5 | +5.0 |
+| Count is correct (including disagreed rule) | 0.0/5 | 5.0/5 | +5.0 |
+
+The skill addition shows complete behavioral improvement from 0/5 to 5/5.
+The baseline produces well-formatted summaries but lacks the count line
+entirely. The updated skill makes the count line deterministic.
+
+## Conclusion
+
+The subagent evaluation confirms the Review Item Enumeration addition is
+effective:
+- **Structured summary count line** — adds a deterministic "Addressed X/Y
+  review items. Z deferred." line that was completely absent from baseline
+  summaries, giving reviewers an at-a-glance overview of review completion
+- **Disagreed-as-addressed rule** — correctly handled by all 5 GREEN runs,
+  ensuring the count reflects meaningful engagement with all review items
+  rather than just items where code was changed
