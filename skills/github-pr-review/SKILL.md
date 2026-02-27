@@ -177,6 +177,14 @@ Every review MUST include at least one **praise** finding identifying something 
 
 Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
 
+**Do not raise as findings:**
+- Trailing newlines or missing EOF newlines (linters catch these)
+- Whitespace-only differences (linters catch these)
+- Import ordering (linters catch these)
+- Trivial formatting that the project's pre-commit hooks or CI linting would catch
+
+If the project has pre-commit hooks or CI linting, trust those tools for formatting enforcement. Reserve **nitpick** severity for style choices that require human judgment (naming, code organization, comment clarity).
+
 #### Blocking Verification
 
 Before classifying any finding as **blocking**, confirm all four:
@@ -419,6 +427,24 @@ EOF
 | Any **blocking** issues | `REQUEST_CHANGES` |
 | Only **suggestions**, **nitpicks**, and/or **praise** | `COMMENT` |
 | No issues found | `APPROVE` |
+
+**Self-check before setting event:**
+1. Count your inline comments by severity (excluding praise)
+2. If you have ANY blocking findings → `REQUEST_CHANGES`
+3. If you have suggestions or nitpicks but NO blocking → `COMMENT`
+4. ONLY use `APPROVE` when you have zero suggestions, zero nitpicks, and zero blocking findings (praise-only is fine for APPROVE)
+
+> **Common mistake:** Do NOT approve a PR "with suggestions." If you have suggestions, the event MUST be `COMMENT`, not `APPROVE`. The `COMMENT` event still signals a positive review — it just preserves your suggestions as actionable items rather than burying them under an approval.
+
+### Calibrating to Project Norms
+
+Before finalizing your review, re-evaluate each finding's severity against the project's established patterns:
+
+1. **Check the PR's context for norms:** If the PR follows patterns used elsewhere in the codebase, a finding about that pattern is at most a **suggestion**, not blocking — even if the pattern is technically suboptimal.
+
+2. **Withdraw gracefully when appropriate:** If during your review you realize a finding is less important than you initially thought, withdraw it explicitly rather than leaving it as a low-severity nitpick. Example: "On reflection, this is a rare edge case and not worth the added complexity — withdrawing this suggestion."
+
+3. **Distinguish "could be better" from "should be changed":** A **suggestion** says "consider doing X"; it does NOT imply the current approach is wrong. Frame suggestions as options, not criticisms.
 
 - `line`: absolute line number from `nl -ba`
 - `side`: `RIGHT` for additions/unchanged, `LEFT` for deletions
