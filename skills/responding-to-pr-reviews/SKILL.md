@@ -1,6 +1,6 @@
 ---
 name: responding-to-pr-reviews
-description: Use when addressing code review feedback on a pull request, when a reviewer has requested changes or left comments, or when re-pushing after review. Covers scoping changes to the diff, commit strategy, verification, and reply etiquette.
+description: Use when addressing code review feedback on a pull request, when a reviewer has requested changes or left comments, or when re-pushing after review. Covers scoping changes to the diff, commit strategy, and verification.
 ---
 
 # Responding to PR Reviews
@@ -40,8 +40,7 @@ digraph respond_to_review {
     "More comments?" [shape=diamond];
     "Rebase and verify" [shape=box];
     "Verify all checklist items addressed" [shape=box, style=filled, fillcolor=lightyellow];
-    "Push and reply" [shape=box];
-    "Post revision summary" [shape=box];
+    "Push" [shape=box];
     "Done" [shape=doublecircle];
     "STOP: Don't push unverified" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
 
@@ -64,23 +63,12 @@ digraph respond_to_review {
     "More comments?" -> "Plan response for each comment" [label="yes"];
     "More comments?" -> "Rebase and verify" [label="no"];
     "Rebase and verify" -> "Verify all checklist items addressed";
-    "Verify all checklist items addressed" -> "Push and reply";
-    "Push and reply" -> "Post revision summary";
-    "Post revision summary" -> "Done";
+    "Verify all checklist items addressed" -> "Push";
+    "Push" -> "Done";
 }
 ```
 
 ## Phase 1: Gather Context
-
-### Acknowledge the Review
-
-Before reading the diff or making any changes, post an immediate acknowledgment comment:
-
-```bash
-gh pr comment <pr-number> --body "Thanks for the review, taking a look now."
-```
-
-This sets reviewer expectations and timestamps when work began. Do this even if you plan to disagree with some comments.
 
 **Scope to the PR. Do not explore the broader codebase.**
 
@@ -435,91 +423,6 @@ gh-ci-failures
 gh-ci-logs
 ```
 
-## Phase 6: Reply to Review Comments
-
-After pushing, reply to each review comment. Keep replies concise.
-
-| Comment type | Reply format |
-|-------------|--------------|
-| Blocking (fixed) | "Fixed in `<sha-short>`." or "Fixed — [brief description]." |
-| Suggestion (implemented) | "Done — [what you did]." |
-| Suggestion (declined) | "[Why not, with technical reasoning]." |
-| Nitpick (fixed) | "Fixed." |
-| Nitpick (acknowledged) | "Acknowledged — [why leaving as-is]." |
-| Question | "[Direct answer with context]." |
-
-### Reply API Endpoint
-
-Use `gh api repos/{owner}/{repo}/pulls/{pr}/comments/{comment_id}/replies -f body="..."` to reply within existing review comment threads.
-
-**Do NOT** use `gh api repos/{owner}/{repo}/pulls/{pr}/reviews` to post replies — this creates separate review events and floods the PR with notifications.
-
-**Don't over-explain.** The commit diff shows what changed. The reply explains _why_ or confirms _done_.
-
-**Too verbose:** "Fixed — added a guard to skip license assignment on nodes where `license` is `None` (i.e., `TopicNode`s). Added test covering the recursive case."
-**Right:** "Fixed — guard for None license on TopicNodes. Added test."
-
-## Phase 7: Post Revision Summary
-
-After replying to individual comment threads, post a single summary comment on the PR that gives the reviewer a cohesive overview of all changes made.
-
-**When to post:** Only when you addressed 2 or more review comments. For a single comment, the individual reply is sufficient.
-
-Use `gh pr comment <pr-number> --body "..."` to post the summary as a regular PR comment (not a review event).
-
-### Template
-
-```markdown
-## Revision Summary
-
-### Blocking items fixed
-- <description> (`<sha-short>`)
-
-### Suggestions addressed
-- <description> (`<sha-short>`)
-
-### Declined (with reasoning)
-- <description> — <rationale>
-```
-
-Omit any section that has no items. Every fixed or addressed item must reference the commit SHA where the change was made.
-
-### Review Item Enumeration
-
-The revision summary must enumerate **every** review item from your Phase 2 checklist with its final disposition. For each item, state one of:
-
-- **Addressed** — the item was fixed or implemented (with commit SHA)
-- **Deferred** — the item was not addressed in this revision, with a reason
-- **Disagreed** — you declined the suggestion, with technical reasoning
-
-End the revision summary with a structured summary line:
-
-> Addressed X/Y review items. Z deferred.
-
-Where X is items addressed, Y is total items, and Z is items deferred. Items marked "disagreed" count as addressed (you responded to them with reasoning).
-
-**Example complete revision summary:**
-
-```markdown
-## Revision Summary
-
-### Blocking items fixed
-- Guard for None license on TopicNodes (`abc1234`)
-
-### Suggestions addressed
-- Added rate limit documentation (`def5678`)
-
-### Declined (with reasoning)
-- Extract helper function — single-use, not worth abstracting
-
-### Deferred
-- Migrate to async client — requires broader refactor, tracked in #99
-
-Addressed 3/4 review items. 1 deferred.
-```
-
-This summary line gives the reviewer an at-a-glance count of what was handled. It builds trust and reduces review round-trips.
-
 ## Iteration Guardrail
 
 If the same reviewer has requested changes 3 or more times on the same PR, **stop iterating and escalate**:
@@ -540,7 +443,6 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - "I'll run tests at the end" — run them after each change
 - Soft-resetting to restructure the entire branch history
 - Reading "all affected files" before scoping to specific comments
-- Creating new review events (`pulls/{pr}/reviews`) when replying to existing comment threads — use `pulls/{pr}/comments/{comment_id}/replies` instead
 - Responding to the same reviewer's `CHANGES_REQUESTED` for the 3rd+ time without escalating
 - Pushing without verifying all review-item checklist entries are addressed
 - Modifying skills/prompts/templates without providing before/after evidence
@@ -557,8 +459,6 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 | Verify only at the end | Run checks after each logical change |
 | Skip pre-commit/lint/format | Discover and run project checks — not just tests |
 | Restructure entire branch to split commits | Use targeted `--fixup` or `git absorb`, not soft-reset |
-| Reply with paragraphs | "Fixed in `abc1234`." is usually enough |
-| Reply to each comment with a new review event | Use `pulls/{pr}/comments/{comment_id}/replies` to reply within existing threads |
 | Iterate 5+ times on the same review | After 3 rounds of `CHANGES_REQUESTED` from the same reviewer, signal `NEEDS_HELP` |
 | Pushing with unchecked review items | Verify every Phase 2 checklist item before Phase 5 Push |
 | Skill/prompt changes without evidence | Provide RED/GREEN or before/after evidence in PR description |
