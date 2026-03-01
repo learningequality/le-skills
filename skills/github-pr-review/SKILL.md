@@ -134,6 +134,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
 - For each potential bug, state the specific code evidence (file, line, behavior) that confirms the issue. "I think X could happen" without code proof is not sufficient for **blocking** severity — use **suggestion** and phrase as a question instead.
 - **Evidence requirement:** For each potential bug, state the specific evidence from the codebase (callers, imports, related functions — not just the diff) that confirms the behavior is wrong. If you cannot point to concrete code evidence, downgrade to **suggestion** and phrase as a question: "This looks like it might [bug description] — can you confirm whether [specific assumption]?"
+- When a bug is found in changed code, check whether the same pattern exists in related files (siblings in the same directory, callers, or files sharing the same base function). If it does, note it — even if those files aren't in the diff.
 
 **Design:**
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
@@ -178,6 +179,8 @@ Every review MUST include at least one **praise** finding identifying something 
 
 Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
 
+Every **blocking** finding MUST include actionable guidance that helps the author understand and resolve the issue. This can take several forms: explaining why the current code is problematic, pointing to an existing pattern in the codebase to follow, linking to relevant documentation, or providing an illustrative code example. The goal is to instruct and guide, not to dictate a specific fix. If you cannot provide enough guidance for the author to act on, downgrade to **suggestion** and phrase as a question.
+
 **Do not raise as findings:**
 - Trailing newlines or missing EOF newlines (linters catch these)
 - Whitespace-only differences (linters catch these)
@@ -196,6 +199,13 @@ Before classifying any finding as **blocking**, confirm all four:
 4. I can state specific evidence from the code (not just the diff) that confirms this behavior is wrong — if my evidence is "I think X could happen" without code proof, I must downgrade to **suggestion** and phrase as a question
 
 Findings about library or framework internals **must** be verified by reading the library source. If the behavior cannot be verified (source unavailable, too deep to trace), downgrade to **suggestion** and phrase as a question: "This looks like it might [description] — can you confirm whether [assumption]?"
+
+#### Large Blocking Changes
+
+When a blocking finding requires changes at many call sites (>5 locations):
+1. Show one concrete before/after example
+2. Suggest starting with a small subset (e.g., "Convert the 3 zoom tests first to demonstrate the pattern, then address the rest")
+3. Note the total scope so the author knows the full extent
 
 ## Phase 3: UI Verification
 
@@ -420,7 +430,7 @@ Be constructive and direct:
 
 The review summary and inline comments should be concise:
 - **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
-- **Inline comments:** State the issue, the evidence, and (if needed) a suggested fix. Don't explain the codebase back to the author or enumerate multiple hypothetical options when one clear recommendation suffices.
+- **Inline comments:** State the issue, the evidence, and (required for blocking) actionable guidance. Don't explain the codebase back to the author or enumerate multiple hypothetical options when one clear recommendation suffices.
 - **Cut ruthlessly:** If a sentence doesn't change the author's behavior, delete it.
 
 ### API Call
