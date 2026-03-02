@@ -22,6 +22,7 @@ where SKILL_DIR is this skill file's parent directory.
 
 **MANDATORY: Follow this sequence for EVERY issue:**
 
+0. **Multi-issue? Activate tracking** - If creating multiple related issues (sub-issues or a sequence), use `prerequisite-tracking` for inline cross-checks throughout all issue creation
 1. **Discover templates** - Check repo, then org `.github` via GitHub API
 2. **Ask which template** - Let user choose
 3. **Fetch template content** - Get template, parse headers (note the `type` field if present)
@@ -31,6 +32,7 @@ where SKILL_DIR is this skill file's parent directory.
 7. **Create issue** - Use composed body with `gh issue create --body`
 8. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
 9. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
+10. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
 ## Template Discovery and Fetching
 
