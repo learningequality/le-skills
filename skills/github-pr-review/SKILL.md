@@ -102,6 +102,14 @@ nl -ba path/to/file
 
 Never infer line numbers from diff output. Always use `nl -ba`.
 
+### Scope Verification
+
+If the PR has linked issues (from Phase 1), compare the changed file list against the scope described in those issues — title, body, acceptance criteria, and any explicit file lists.
+
+Files that fall outside the stated scope are a **blocking** finding: out-of-scope changes must be removed from the PR and submitted separately. Out-of-scope changes bypass issue tracking, make the PR harder to review, and can introduce unreviewed risk in areas the reviewer isn't expecting to scrutinize.
+
+If no issues are linked, skip scope verification — there is nothing to compare against.
+
 ### Large PRs (20+ source files)
 
 For PRs with more than 20 changed source files:
