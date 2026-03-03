@@ -50,18 +50,28 @@ You: "Now Acceptance Criteria. What needs to be true for this to be done?
 - Testing requirements?"
 
 Partner: "Users log in with Google, sessions persist, handle errors gracefully, needs tests"
+You: "Good start. A few things I want to pin down before I draft these:
+- 'Handle errors gracefully' — what should happen when Google is unreachable
+  vs when the user denies access? Different messages? Retry option?
+- 'Sessions persist' — across browser restarts? Across devices?
+- 'Needs tests' — unit tests on the auth flow, or integration tests against
+  Google's sandbox?"
+
+Partner: "Network errors show retry button, denied access shows explanation.
+Persist across restarts only. Unit tests on token handling."
 You: "Based on that:
 
 ## Acceptance Criteria
 - [ ] Users can authenticate via Google OAuth
-- [ ] Sessions persist across browser restarts
-- [ ] Auth errors display user-friendly messages
-- [ ] Tests cover OAuth flow
+- [ ] Sessions persist across browser restarts (cookie/token-based)
+- [ ] Network errors during OAuth display a retry button
+- [ ] Denied access shows explanation of required permissions
+- [ ] Unit tests cover token acquisition, refresh, and expiry
 
 What am I missing?"
 
-Partner: "Add error handling criteria"
-You: "Updated. Next is **Additional Context** (optional):
+Partner: "That covers it."
+You: "Next is **Additional Context** (optional):
 
 Any links, related issues, or additional notes to include? Or skip?"
 

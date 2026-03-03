@@ -172,6 +172,46 @@ After going through all template sections, always add:
 
 **Why mandatory:** Acceptance criteria define "done" and prevent scope creep. Without them, issues are incomplete.
 
+## Specific Enough to Implement
+
+**Self-check each AC: could you implement this yourself and be confident you got it right? If not, the AC is insufficiently specified.**
+
+Before presenting ACs to the user, evaluate each one. If an AC uses vague language, drill down with the user first:
+
+| Vague pattern | What's missing | Drill-down question |
+|---------------|---------------|-------------------|
+| "handle errors gracefully" | Which errors? What does "gracefully" mean? | "What should happen for [network error / invalid input / timeout]? Toast, inline message, redirect?" |
+| "support pagination" | Page size? Cursor vs offset? Response format? | "How many items per page? What pagination info goes in the response?" |
+| "update the data transformation" | Input/output formats? Error cases? | "What format comes in, what goes out, what happens on invalid data?" |
+| "improve performance" | Measured how? Target threshold? | "What's the current metric and what's the target?" |
+| "tests cover the flow" | Which paths? Unit/integration/e2e? | "Happy path only, or error cases too? Unit tests or integration?" |
+
+**The drill-down happens during the AC question phase** (step 6 of Core Workflow). When the user gives vague input, probe for specifics before drafting:
+
+```
+You: "Now Acceptance Criteria. What needs to be true for this to be done?"
+Partner: "Users log in with Google, sessions persist, handle errors gracefully, needs tests"
+You: "Good start. A few things I want to pin down:
+- 'Handle errors gracefully' — what should happen when Google is unreachable
+  vs when the user denies access? Different messages? Retry option?
+- 'Sessions persist' — across browser restarts? Across devices?
+- 'Needs tests' — unit tests on the auth flow, or integration tests against
+  Google's sandbox?"
+
+Partner: "Network errors show retry button, denied access shows explanation.
+Persist across restarts only. Unit tests on token handling."
+
+You: "Based on that:
+## Acceptance Criteria
+- [ ] Users can authenticate via Google OAuth
+- [ ] Sessions persist across browser restarts (cookie/token-based)
+- [ ] Network errors during OAuth display a retry button
+- [ ] Denied access shows explanation of required permissions
+- [ ] Unit tests cover token acquisition, refresh, and expiry
+```
+
+**Don't over-specify.** The goal is implementable, not exhaustive. Stop drilling when you could confidently implement the AC yourself.
+
 ## Clear Acceptance Criteria, Not Prescriptive Steps
 
 **Criteria describe outcomes. Context is fine. Prescriptive "do this" is not.**
