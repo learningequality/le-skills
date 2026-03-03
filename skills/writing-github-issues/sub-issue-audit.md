@@ -20,15 +20,15 @@ Fetch every issue created in this session via `gh issue view`. For each issue, e
 - **Assumptions:** What it needs to exist (from other issues or the codebase)
 - **Blocking relationships:** What was set via `gh-add-blocked-by`
 
-Then scan for these gap categories, in priority order:
+Then scan for these gap categories, in priority order (severity = implementation risk, not administrative completeness):
 
 | Category | What to look for | Severity |
 |----------|-----------------|----------|
-| **Coverage gaps** | Requirements from the parent issue that no sub-issue addresses | High |
-| **Missing prerequisites** | Issue B's ACs assume something that no prior issue's ACs guarantee | High |
-| **Missing blocking relationships** | Logical dependency exists but no `gh-add-blocked-by` was set | Medium |
-| **Conflicting criteria** | Two issues define the same thing differently (e.g., different permission wording) | Medium |
-| **Vague criteria** | ACs not specific enough for a developer to implement without guessing | Low |
+| **Missing prerequisites** | Issue B's ACs assume something that no prior issue's ACs guarantee — developer builds on wrong foundation | High |
+| **Conflicting criteria** | Two issues define the same thing differently (e.g., different permission wording) — at least one implementation will be wrong | High |
+| **Vague criteria** | ACs not specific enough for a developer to implement without guessing — likely rework | Medium |
+| **Coverage gaps** | Requirements from the parent issue that no sub-issue addresses — work may be missed but existing work is correct | Medium |
+| **Missing blocking relationships** | Logical dependency exists but no `gh-add-blocked-by` was set — sequencing issue only, code itself is unaffected | Low |
 
 **Filter threshold:** Skip findings that don't affect whether a developer could successfully implement the issue. "CoachImmersivePage is referenced without context" — skip. "Session numbering is a core parent requirement that no issue captures" — include.
 
