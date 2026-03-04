@@ -67,16 +67,6 @@ This plugin includes helper scripts. Each skill looks for these scripts in the p
 - `gh-plan-iteration`, `gh-format-iteration-table` - Iteration planning and visualization
 - `lib/gh-issue-lib.sh` - Shared library for issue operations (flexible reference parsing)
 
-## Development
-
-To develop this plugin locally:
-
-```bash
-claude --plugin-dir /path/to/le-skills
-```
-
-Changes take effect after restarting Claude.
-
 ## License
 
 MIT

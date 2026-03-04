@@ -1,0 +1,45 @@
+name: Auto CalVer Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip-release]')"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute CalVer version
+        id: version
+        run: |
+          TODAY=$(date -u +%y.%m.%d)
+          CURRENT=$(jq -r .version .claude-plugin/plugin.json)
+          if [[ "$CURRENT" == "$TODAY".* ]]; then
+            SUFFIX="${CURRENT#$TODAY.}"
+            NEW_VERSION="$TODAY.$((SUFFIX + 1))"
+          else
+            NEW_VERSION="$TODAY.0"
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "New version: $NEW_VERSION"
+
+      - name: Update version in plugin.json and marketplace.json
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          jq --arg v "$VERSION" '.version = $v' .claude-plugin/plugin.json > tmp && mv tmp .claude-plugin/plugin.json
+          jq --arg v "$VERSION" '.plugins[0].version = $v' .claude-plugin/marketplace.json > tmp && mv tmp .claude-plugin/marketplace.json
+
+      - name: Commit and tag
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .claude-plugin/plugin.json .claude-plugin/marketplace.json
+          git commit -m "chore: release v${VERSION} [skip-release]"
+          git tag "v${VERSION}"
+          git push origin main --follow-tags
