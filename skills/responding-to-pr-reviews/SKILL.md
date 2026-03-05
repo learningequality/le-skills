@@ -5,15 +5,6 @@ description: Use when addressing code review feedback on a pull request, when a 
 
 # Responding to PR Reviews
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 ## Overview
 
 Address reviewer feedback with scoped, verified changes. The core discipline: **stay within the diff, plan before coding, verify before pushing.**

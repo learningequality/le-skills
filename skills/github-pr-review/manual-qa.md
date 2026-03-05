@@ -6,15 +6,6 @@ Manual QA runs after Phase 2 (Code Review) when:
 
 If blocking code issues exist, skip manual QA — the author needs to fix code problems before interactive testing is worthwhile.
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 ## Prerequisites
 
 - `drive-browser.py` available (from `driving-a-browser` skill — same `scripts/` directory)

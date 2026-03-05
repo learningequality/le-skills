@@ -18,8 +18,7 @@ le-skills/
 ├── .claude-plugin/
 │   └── plugin.json           # Plugin metadata
 ├── hooks/
-│   ├── hooks.json            # Hook configuration
-│   └── SessionStart.sh       # Adds scripts/ to PATH
+│   └── hooks.json            # Hook configuration (SessionStart → scripts/session-init.sh)
 ├── scripts/                  # Helper scripts
 ├── skills/                   # 5 skill directories
 ├── docs/plans/               # Design documents

@@ -7,15 +7,6 @@ description: Use when planning an iteration, planning a sprint, scheduling GitHu
 
 Visualize iteration work as a Gantt-style table showing dependencies, parallel tracks, and potential gaps.
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 | Script | Purpose |
 |--------|---------|
 | `gh-plan-iteration --start-date DATE --weeks N <issues...>` | Fetches issues, builds schedule, outputs JSON to stdout |

@@ -5,15 +5,6 @@ description: Use when creating a pull request, opening a PR, submitting changes 
 
 # Creating Pull Requests
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 ## Overview
 
 Create PRs using repository templates and monitor CI to completion. Uses helper scripts for template discovery and CI monitoring.

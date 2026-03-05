@@ -5,15 +5,6 @@ description: Use when creating a GitHub issue, filing a bug, opening a feature r
 
 # Writing GitHub Issues
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 ## Overview
 
 **GitHub issues need clear acceptance criteria WITHOUT prescriptive implementation.** Build issues iteratively, section by section, using repository conventions.

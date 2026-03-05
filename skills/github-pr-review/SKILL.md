@@ -5,15 +5,6 @@ description: Use when reviewing a PR, reviewing code changes, giving feedback on
 
 # GitHub PR Review
 
-## Scripts
-
-Helper scripts are in the top-level `scripts/` directory (two levels up from this skill).
-Before running the first script, set PATH:
-
-    export PATH="SKILL_DIR/../../scripts:$PATH"
-
-where SKILL_DIR is this skill file's parent directory.
-
 ## Prerequisites
 
 - `gh` CLI authenticated (`gh auth status`)

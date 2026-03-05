@@ -5,13 +5,9 @@ description: Use when driving a browser, taking screenshots of web pages, captur
 
 # Driving a Browser
 
-## Script
-
-The script is two directories up from this skill at `../../scripts/drive-browser.py`. Resolve this to an absolute path from SKILL_DIR and use it with `uv run` for all commands. `uv run` reads inline script metadata and automatically creates an isolated environment with the correct Python version and `playwright` dependency. No manual `pip install` needed.
-
-In all examples below, `drive-browser.py` stands for the resolved absolute path.
-
 ## Overview
+
+All commands use `uv run drive-browser.py`, which reads inline script metadata and automatically creates an isolated environment with the correct Python version and `playwright` dependency. No manual `pip install` needed.
 
 Drive a browser using Playwright via persistent sessions. A session is a long-lived background browser process that you interact with step-by-step. Each command is fast (~200ms) because the browser stays running.
 
