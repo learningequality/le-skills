@@ -16,7 +16,8 @@ if git rev-parse --git-dir > /dev/null 2>&1; then
   CURRENT_BRANCH=$(git branch --show-current 2>/dev/null || echo "detached HEAD")
 
   # Try local ref first (instant), fall back to gh API (one network call)
-  DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's|refs/remotes/origin/||')
+  DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+  DEFAULT_BRANCH="${DEFAULT_BRANCH##*/}"
   if [ -z "$DEFAULT_BRANCH" ]; then
     DEFAULT_BRANCH=$(gh api 'repos/{owner}/{repo}' --jq '.default_branch' 2>/dev/null || echo "")
   fi
