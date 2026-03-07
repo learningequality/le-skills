@@ -1,6 +1,6 @@
 ---
 name: writing-github-issues
-description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, or creating sub-issues. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
+description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
 ---
 
 # Writing GitHub Issues
@@ -8,6 +8,10 @@ description: Use when creating a GitHub issue, filing a bug, opening a feature r
 ## Overview
 
 **GitHub issues need clear acceptance criteria WITHOUT prescriptive implementation.** Build issues iteratively, section by section, using repository conventions.
+
+## PRD Mode: Feature Issues from Raw Materials
+
+**Raw materials provided?** If user provides meeting notes, feedback docs, specs, or other unstructured materials for a feature issue, see `references/prd-mode.md` for the extraction, interview, and transition workflow. Enter PRD mode **before** the normal workflow.
 
 ## Core Workflow
 
@@ -345,6 +349,9 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 
 ## Red Flags - STOP Immediately
 
+- **Skipping extraction when raw materials are provided** — parse first, don't jump to sections
+- **Writing prose paragraphs instead of terse bullets** in feature issues
+- **Using hedging language** ("might", "could", "potentially") in feature issues
 - **Drafting content before asking clarifying questions**
 - **Inventing section content without user input**
 - **Ignoring context from earlier in the session**
