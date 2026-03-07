@@ -17,6 +17,10 @@
 | "Blockers section makes it visible" | GitHub UI shows relationships. Use `gh-add-blocked-by`. |
 | "Dependencies section is normal practice" | Normal ≠ correct. Use scripts for relationships. |
 | "I'll just inline the GraphQL" | Use the scripts. Don't improvise GraphQL. |
+| "I'll convert the notes directly into sections" | Extract first, flag gaps, interview, THEN build sections. |
+| "Prose is clearer than bullets" | Feature issues are working docs. Terse bullets, not prose. |
+| "This could potentially affect X" | No hedging. State it or don't. "Affects X" or remove it. |
+| "I'll just summarize the notes" | Summarizing ≠ extracting. Organize into PRD sections, flag gaps. |
 | "Skip template check to save time" | Takes 5 seconds. Shows professionalism. |
 | "This template fits best" | Show ALL templates. User decides which fits. |
 | "This optional section isn't needed" | Ask about EVERY optional section. User decides. |
