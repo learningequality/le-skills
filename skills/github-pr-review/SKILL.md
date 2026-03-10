@@ -385,6 +385,9 @@ For any failing check, investigate and add a **blocking** comment with suggested
 
 **Internationalization & Accessibility:**
 - Are strings properly internationalized?
+- **Numbers inside strings, not outside:** Check the template/render layer for dynamic values (numbers, dates, currencies) displayed adjacent to translated strings. If the template composes them separately (e.g., `{{ count }} {{ $t('itemsLabel') }}`), the number MUST be moved inside the i18n string as an interpolation parameter. Numbers outside the string prevent pluralization, locale-aware formatting, and translator control of word order. This is **blocking**.
+- **Interpolation syntax matches codebase conventions:** Read 2-3 existing i18n string definitions to identify the project's interpolation convention (ICU MessageFormat `{count, number}`, gettext `%(count)d`, Ruby `%{count}`, etc.). New strings must use the same syntax. Bare placeholders that skip the framework's formatting types (e.g., ICU `{count}` instead of `{count, number}`) miss locale-aware digit grouping and decimal separators.
+- **No hardcoded format characters:** Format-sensitive characters (%, currency symbols, unit abbreviations) adjacent to placeholders must be handled by the i18n framework's formatting types (e.g., ICU `{score, number, percent}` not `{score}%`), since placement varies by locale.
 - Are `aria-*` attributes present where needed?
 - Does it support LTR and RTL languages?
 - **Does this PR add new strings?**
