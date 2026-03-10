@@ -555,6 +555,7 @@ class SessionHandler(http.server.BaseHTTPRequestHandler):
 SEVERITY_ORDER = ["critical", "serious", "moderate", "minor"]
 
 AXE_CDN_URL = "https://cdn.jsdelivr.net/npm/axe-core@latest/axe.min.js"
+AXE_CACHE_PATH = Path.home() / ".drive-browser" / "axe-core.min.js"
 
 
 class SessionServer(http.server.HTTPServer):
@@ -705,9 +706,27 @@ class SessionServer(http.server.HTTPServer):
         result = self.page.evaluate(expression)
         return {"result": result}
 
+    def _inject_axe(self) -> None:
+        """Inject axe-core into the page, handling CSP restrictions."""
+        try:
+            self.page.add_script_tag(url=AXE_CDN_URL)
+            return
+        except Exception:
+            pass  # CSP or network blocked CDN — fall back to inline injection
+
+        # Download and cache axe-core locally, then inject via evaluate()
+        if not AXE_CACHE_PATH.exists():
+            import urllib.request
+
+            AXE_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            urllib.request.urlretrieve(AXE_CDN_URL, AXE_CACHE_PATH)
+
+        axe_source = AXE_CACHE_PATH.read_text()
+        self.page.evaluate(axe_source)
+
     def cmd_a11y(self, level: str = "AA", severity: str = "moderate", verbose: bool = False) -> dict:
         """Run axe-core accessibility audit on the current page."""
-        self.page.add_script_tag(url=AXE_CDN_URL)
+        self._inject_axe()
         raw = self.page.evaluate("axe.run()")
 
         if verbose:
