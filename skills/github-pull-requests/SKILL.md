@@ -7,32 +7,20 @@ description: Use when creating a pull request, opening a PR, submitting changes 
 
 ## Overview
 
-Create PRs using repository templates and monitor CI to completion. Uses helper scripts for template discovery and CI monitoring.
+Create PRs using repository templates and monitor CI to completion.
 
 ## Core Workflow
 
-1. **Discover templates** - `gh-get-templates pr`
-2. **Fetch template** - `gh-get-templates pr <name>`
-3. **Determine base branch** - `gh-get-target-branch <issue>`
-4. **Build iteratively** - Section by section following template
-5. **Create PR** - `gh pr create --base <branch> --body "$(cat <<'EOF' ... EOF)"`
-6. **Monitor CI** - `gh-ci-wait`
-7. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
+1. **Check PR template below** - Use the injected template to guide the PR body
+2. **Determine base branch** - `gh-get-target-branch <issue>`
+3. **Build iteratively** - Section by section following template
+4. **Create PR** - `gh pr create --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+5. **Monitor CI** - `gh-ci-wait`
+6. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
 
-## Template Discovery
+## PR Template
 
-```bash
-# List available PR templates
-gh-get-templates pr
-
-# Fetch template content
-gh-get-templates pr default
-gh-get-templates pr some_template.md
-```
-
-Checks repo first, falls back to org `.github` repo.
-
-**If no template found:** Use minimal Summary + Test plan structure.
+!`gh repo view --json pullRequestTemplates --jq '.pullRequestTemplates[0].body // empty' 2>/dev/null || echo "No PR template found — use minimal Summary + Test plan structure."`
 
 ## Determine Base Branch
 
@@ -214,7 +202,7 @@ gh-ci-wait
 
 ## Red Flags
 
-- Writing PR body without checking templates first
+- Writing PR body without using the injected template
 - Using `gh pr checks` (broken with fine-grained PATs)
 - Not linking to related issue
 - Not checking issue for target branch before creating PR

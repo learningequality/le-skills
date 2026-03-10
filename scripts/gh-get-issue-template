@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Fetch a GitHub issue template body by name
+# Usage: gh-get-issue-template <template_name>
+#
+# Example:
+#   gh-get-issue-template "Report a bug"
+#   gh-get-issue-template "Technical Task Issue"
+
+set -uo pipefail
+
+if [ $# -lt 1 ]; then
+  echo "Usage: gh-get-issue-template <template_name>" >&2
+  echo "Example: gh-get-issue-template 'Report a bug'" >&2
+  exit 1
+fi
+
+template_name="$1"
+
+body=$(gh repo view --json issueTemplates 2>/dev/null | jq -r --arg name "$template_name" '.issueTemplates[] | select(.name == $name) | .body')
+
+if [ -z "$body" ] || [ "$body" = "null" ]; then
+  echo "Template not found: ${template_name}" >&2
+  exit 1
+fi
+
+echo "$body"
