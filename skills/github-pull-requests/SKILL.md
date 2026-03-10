@@ -46,20 +46,44 @@ For each template section:
 
 **Help reviewers by anticipating what they check for.**
 
-### UI Changes → Screenshots Required
+### UI Changes → Screenshots AND Accessibility Audit Required
 
 Detect UI changes by scanning diff for:
 - Template files (`.html`, `.jsx`, `.tsx`, `.vue`)
 - CSS/styling changes
 - Frontend component modifications
 
-**If UI changes detected:**
-1. Start dev server if detectable (package.json, manage.py, etc.) OR ask user to start it and provide URL
-2. Use `driving-a-browser` skill to automate capture
-3. Run `a11y` audit via `driving-a-browser` skill on each captured page and include summary in PR description
-4. Include captured assets in PR description using table format (see below)
+**If UI changes detected, you MUST attempt screenshots and a11y audit. Both are mandatory.**
 
-Don't create PR without screenshots for UI work.
+**"Headless" ≠ "no browser."** Playwright runs headless browsers. `driving-a-browser` works in CLI sessions. You have the tools. Use them.
+
+**Required steps — execute all of them, do not skip:**
+1. Run `uv run drive-browser.py detect-servers` to find running dev servers
+2. If no server detected, inspect `package.json`, `Makefile`, `manage.py`, `docker-compose.yml` for a dev server command and start it
+3. If server needs data, search for seed/fixture commands before giving up: management commands (e.g., `manage.py generateuserdata`, `manage.py loaddata`), `fixtures/` directories, test factories, README/docs dev setup instructions, Makefile targets
+4. Use `driving-a-browser` skill to navigate to affected pages and capture screenshots
+5. **Capture whatever renders** — even an empty state or fallback UI is valuable evidence (proves the page loads without errors). Don't skip capture just because the ideal data isn't present.
+6. Upload screenshots via `upload-to-imgur`
+7. Run `a11y` audit via `driving-a-browser` skill on each captured page — this is not optional
+8. Include both screenshots and a11y summary in PR description using table format (see below)
+
+**Only skip if you hit a concrete, specific blocker.** If you genuinely cannot capture, state the exact reason in the PR body — e.g., "Dev server requires kolibri Python package which is not installed and has no requirements.txt in this environment", "Login requires OAuth credentials not available in environment." A vague "manual verification recommended" is never acceptable.
+
+**A text description is not a screenshot.** Prose describing what the UI looks like does not substitute for an actual `![image](url)` in the PR body.
+
+#### Screenshot Rationalization Red Flags
+
+If you catch yourself thinking any of these, STOP — you are rationalizing:
+
+| Thought | Reality |
+|---------|---------|
+| "I'm in a headless session, so I can't render a browser" | Playwright runs headless browsers. That's what headless means. |
+| "Capturing screenshots requires a running instance with seeded data" | Try `detect-servers`. Try starting the server. State the specific blocker if it fails. |
+| "Manual visual verification is recommended during review" | This is the rationalization. You have the tools. Attempt the capture. |
+| "I'll describe what the UI looks like instead" | Text is not a screenshot. Attempt the capture. |
+| "The user isn't available to start the dev server" | You can start it yourself. Check package.json/Makefile for the command. |
+| "The page is empty because there's no seed data" | Capture the empty state anyway — it proves the page loads without errors. Then search for seed/fixture commands. |
+| "The component conditionally renders so there's nothing to capture" | The page still renders. Capture it. An empty state screenshot is better than no screenshot. |
 
 ### Screenshot Formatting
 
@@ -207,6 +231,8 @@ gh-ci-wait
 - Not linking to related issue
 - Not checking issue for target branch before creating PR
 - Force pushing without `--force-with-lease`
-- Creating PR with UI changes but no screenshots
+- Creating PR with UI changes but no screenshots or a11y audit
+- Describing what the UI looks like in prose instead of capturing actual screenshots
+- Skipping screenshot capture because "headless session can't render a browser" (Playwright runs headless)
 - Not flagging risky areas (auth, migrations, API changes)
 - Describing what's obvious from the diff instead of why
