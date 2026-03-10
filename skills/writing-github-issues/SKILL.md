@@ -18,53 +18,24 @@ description: Use when creating a GitHub issue, filing a bug, opening a feature r
 **MANDATORY: Follow this sequence for EVERY issue:**
 
 0. **Multi-issue? Activate tracking** - If creating multiple related issues (sub-issues or a sequence), use `prerequisite-tracking` for inline cross-checks throughout all issue creation
-1. **Discover templates** - Check repo, then org `.github` via GitHub API
-2. **Ask which template** - Let user choose
-3. **Fetch template content** - Get template, parse headers (note the `type` field if present)
-4. **Fetch labels** - Run `gh label list`
-5. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building)
-6. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
-7. **Create issue** - Use composed body with `gh issue create --body`
-8. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
-9. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
-10. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
+1. **Ask which template** - Present ALL templates below to the user; let them choose:
+!`gh repo view --json issueTemplates --jq '.issueTemplates[] | "   - **" + .name + "** — " + .about' 2>/dev/null || echo "   No issue templates found."`
+   Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
+   If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
+2. **Fetch template content** - `gh-get-issue-template "Template Name"` to get the body; parse headers
+3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
+4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
+5. **Create issue** - Use composed body with `gh issue create --body`
+6. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
+7. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
+8. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
-## Template Discovery and Fetching
+## Fetching Template Content
 
-**Always discover and fetch templates before writing:**
-
-```bash
-# Step 1: Discover templates (checks repo, then org .github)
-gh-get-templates issue
-```
-
-**Step 2: Present ALL templates to the user**
-
-List ALL discovered templates - never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion:
-
-```
-Found these templates:
-- bug_issue.md
-- enhancement_issue.md
-- feature_issue.md
-- other_issue.md
-- product_issue.md
-- technical_task_issue.md
-- technical_tracking_issue.md
-
-Which template should we use?
-```
-
-Then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option.
-
-**NEVER decide which templates to show based on your judgment of what "fits" - always show the complete list.**
-
-**If user chooses "None (custom headers)":** Ask what sections they want, then build iteratively using those custom sections.
-
-**Step 3: Fetch chosen template content**
+After user chooses a template:
 
 ```bash
-gh-get-templates issue enhancement_issue.md
+gh-get-issue-template "Template Name"
 ```
 
 **Parse template headers:** Look for `## Heading` patterns to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
@@ -262,20 +233,18 @@ Using passport.js for OAuth.
 
 **Test:** Will developer think and decide, or copy-paste? Thinking = good. Copy-paste = too prescriptive.
 
-## Labels: Fetch, Don't Invent
+## Labels: Use, Don't Invent
 
-**Before suggesting labels:**
+**Available labels for this repository:**
 
-```bash
-gh label list
-```
+!`gh label list --sort name 2>/dev/null || echo "Could not fetch labels."`
 
 **Use labels for metadata, not title prefixes:**
 
 ❌ **Bad:** "Backend: Refactor authentication"
 ✅ **Good:** "Refactor authentication" + labels: `backend`, `tech-debt`
 
-**Never invent labels.** Use `gh label list` output only.
+**Never invent labels.** Only use labels from the list above.
 
 **Watch for mutually exclusive labels:**
 
@@ -366,7 +335,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - Step-by-step numbered implementation instructions
 - "Backend:" in title instead of labels
 - "Blockers", "Dependencies", "Subtasks", or "Tasks" sections in body
-- Not running `gh label list` before suggesting labels
+- Inventing labels not in the injected label list
 - Not fetching template before writing
 - "Proposed Implementation Approach" or similar prescriptive section
 - **Inlining GraphQL instead of using `gh-set-issue-type`, `gh-add-sub-issue`, `gh-add-blocked-by`**
@@ -390,12 +359,12 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - [ ] No copy-paste instructions
 
 **Labels:**
-- [ ] From `gh label list` only
+- [ ] From injected label list only
 - [ ] In labels, not title
 - [ ] Only ONE from each mutually exclusive group (P0/P1/P2, etc.)
 
 **Helper scripts:**
-- `gh-get-templates issue [name]` - Discover or fetch issue templates
+- `gh-get-issue-template <template-name>` - Fetch issue template body by name
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship
 - `gh-add-blocked-by <blocked-issue> <blocker-issue>` - Add blocking relationship
