@@ -106,7 +106,7 @@ Some dependency updates require code changes (API migrations, config updates). I
 CI is the primary safety net for dependency updates. Check:
 
 ```bash
-gh-ci-status <branch>
+gh-ci status <branch>
 ```
 
 | CI Result | Action |

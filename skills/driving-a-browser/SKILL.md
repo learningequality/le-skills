@@ -51,132 +51,19 @@ drive-browser.py stop --session myapp
 
 ## Commands Reference
 
-### Session Lifecycle
+!`drive-browser.py --help`
 
-```bash
-# Start a session (auto-assigns port, or specify --port)
-# Use --headful to show the browser window for human observation/collaboration
-drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful]
+Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 
-# Stop a session
-drive-browser.py stop --session ID
+### Key behavioral notes
 
-# Show session info (or list all active sessions)
-drive-browser.py status [--session ID]
-```
-
-### Navigation & Interaction
-
-```bash
-drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
-drive-browser.py click --session ID SELECTOR        # Click element (synthetic events)
-drive-browser.py click --session ID --native SELECTOR  # Click with Playwright native click
-drive-browser.py fill --session ID SELECTOR VALUE   # Fill form field
-drive-browser.py hover --session ID SELECTOR        # Hover over element
-drive-browser.py press --session ID KEY             # Press keyboard key
-drive-browser.py scroll --session ID SELECTOR       # Scroll element into view
-drive-browser.py scroll --session ID --container SEL --top PX  # Scroll container to offset
-drive-browser.py scroll --session ID --container SEL --by PX   # Scroll container by amount
-drive-browser.py resize --session ID --width W --height H      # Resize viewport
-drive-browser.py wait --session ID SELECTOR [--timeout MS]  # Wait for element
-```
-
-### Inspection & Capture
-
-```bash
-drive-browser.py screenshot --session ID [--output PATH] [--full-page]
-drive-browser.py text --session ID SELECTOR         # Get text content
-drive-browser.py html --session ID [SELECTOR]       # Get HTML (element or full page)
-drive-browser.py js --session ID EXPRESSION         # Evaluate JavaScript
-```
-
-### Authentication
-
-```bash
-drive-browser.py auth --session ID \
-  --auth-url "http://localhost:8000/login/" \
-  --username admin --password secret
-```
-
-Auth persists for the session's lifetime (cookies stay in the browser context).
-
-### Accessibility Auditing
-
-```bash
-drive-browser.py a11y --session ID [--level A|AA|AAA] [--severity critical|serious|moderate|minor] [--verbose]
-```
-
-Runs axe-core on the current page and returns accessibility violations as JSON.
-
-- `--level` filters by WCAG conformance level (default: `AA`). `A` = Level A only, `AA` = A + AA, `AAA` = all.
-- `--severity` sets the minimum severity to include (default: `moderate`). `--severity critical` shows only critical; `--severity moderate` shows critical, serious, and moderate. Order: critical > serious > moderate > minor.
-- `--verbose` returns the full unfiltered axe-core response (violations, passes, incomplete, inapplicable).
-
-Violations with no WCAG tags (best-practice rules) are excluded in compact mode.
-
-### Video Recording
-
-```bash
-# Start recording (creates a video-enabled browser context)
-drive-browser.py start-recording --session ID [--output PATH]
-
-# Interact normally — all actions are recorded
-drive-browser.py click --session ID "#play-button"
-drive-browser.py wait --session ID ".loaded"
-
-# Stop recording — returns video path
-drive-browser.py stop-recording --session ID
-```
-
-### Action Recording (Headful Sessions)
-
-In headful mode (`--headful`), a human can interact with the browser while the agent observes. Use `record`/`stop-record` to capture the human's actions as a replayable JSON array:
-
-```bash
-# Start a headful session (opens visible browser window)
-drive-browser.py start --session collab --headful
-
-# Navigate to the page
-drive-browser.py open --session collab "http://localhost:8000/"
-
-# Start recording — injects JS that captures clicks, fills, navigation, scrolls
-drive-browser.py record --session collab --output nav.json
-
-# Human interacts with the browser...
-
-# Stop recording — saves actions to file and returns them
-drive-browser.py stop-record --session collab
-
-# Stop the session
-drive-browser.py stop --session collab
-```
-
-The recorded actions are in the same format as the `execute_actions` format (click, fill, goto, scroll, press, hover) and can be replayed programmatically.
-
-### Batch Execution
-
-Execute multiple commands sequentially from stdin, useful for time-sensitive UI state sequences:
-
-```bash
-drive-browser.py batch --session ID <<EOF
-click .play-button
-wait 500
-scroll --container .wrapper --top 0
-wait 500
-screenshot --output sticky.png
-EOF
-```
-
-Supports `wait <ms>` for delays between steps. Lines starting with `#` are comments. Quoted strings are supported for values with spaces. Also supports file input: `batch --session ID < steps.txt`.
-
-Each command result is printed as a JSON line (JSONL format).
-
-### Other Commands
-
-```bash
-# Detect active dev servers
-drive-browser.py detect-servers [--ports 3000,8080,9090]
-```
+- **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. Use `--native` for Playwright's native click if synthetic events don't trigger framework handlers.
+- **auth** cookies persist for the session's lifetime.
+- **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
+- **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
+- **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
+- **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
+- **screenshot** returns JSON with path, URL, title, and accumulated console messages (drained on each call).
 
 ## Screenshot Output
 
@@ -342,16 +229,7 @@ The `creating-pull-requests` skill should:
 | Navigation timeout on loaded page | Page has persistent connections (WebSocket, long-polling). Use `--no-wait-for-idle`: `open --session ID URL --no-wait-for-idle` |
 | Responsive testing | Use `resize` to change viewport without restarting: `resize --session ID --width 412 --height 915` |
 
-## Framework Component Interaction
-
-The `click` command dispatches a synthetic event sequence (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. This triggers event handlers in Vue (`@click`), React (`onClick`), and Angular (`(click)`) that don't respond to Playwright's native browser click.
-
-If you encounter edge cases where synthetic click doesn't work (e.g., elements behind overlays, `pointer-events: none`), use the `--native` flag:
-```bash
-drive-browser.py click --session ID --native SELECTOR
-```
-
-### Scrolling in SPAs
+## Scrolling in SPAs
 
 Many single-page applications render content inside scrollable containers (`overflow-y: auto` divs) rather than the window. The default `scroll SELECTOR` (scroll-into-view) may not work for navigating within these containers.
 

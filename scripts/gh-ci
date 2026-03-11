@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# CI helper using Actions API (workaround for fine-grained PATs)
+#
+# Usage:
+#   gh-ci status   [branch]              Check current CI status
+#   gh-ci wait     [branch] [attempts]   Poll until CI completes (default 30 attempts)
+#   gh-ci failures [branch]              Get failed job details
+#   gh-ci logs     [branch] [lines]      Get failure logs (default 200 lines)
+
+set -euo pipefail
+
+cmd="${1:-}"
+shift 2>/dev/null || true
+
+branch="${1:-$(git branch --show-current)}"
+repo=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
+
+get_run_id() {
+  local run_id
+  run_id=$(gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
+    --jq '.workflow_runs[0].id')
+  if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+    echo "No CI runs found for branch: $branch" >&2
+    exit 1
+  fi
+  echo "$run_id"
+}
+
+case "$cmd" in
+  status)
+    gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
+      --jq '.workflow_runs[0] | {name, status, conclusion, html_url}'
+    ;;
+
+  wait)
+    max_attempts="${2:-30}"
+    for ((i=1; i<=max_attempts; i++)); do
+      result=$(gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
+        --jq '.workflow_runs[0] | {status, conclusion}')
+
+      echo "$(date +%H:%M:%S) - $result"
+
+      if echo "$result" | grep -q '"status":"completed"'; then
+        conclusion=$(echo "$result" | grep -o '"conclusion":"[^"]*"' | cut -d'"' -f4)
+        if [ "$conclusion" = "success" ]; then
+          echo "CI passed!"
+          exit 0
+        else
+          echo "CI failed with conclusion: $conclusion"
+          exit 1
+        fi
+      fi
+
+      sleep 10
+    done
+
+    echo "Timeout waiting for CI after $max_attempts attempts"
+    exit 2
+    ;;
+
+  failures)
+    run_id=$(get_run_id)
+    gh api "/repos/${repo}/actions/runs/${run_id}/jobs" \
+      --jq '.jobs[] | select(.conclusion=="failure") | {name, conclusion, failed_steps: [.steps[] | select(.conclusion=="failure") | .name]}'
+    ;;
+
+  logs)
+    run_id=$(get_run_id)
+    lines="${2:-200}"
+    gh run view "$run_id" --log-failed | head -"$lines"
+    ;;
+
+  *)
+    echo "Usage: gh-ci {status|wait|failures|logs} [branch] [extra]" >&2
+    echo "" >&2
+    echo "  status   [branch]              Check current CI status" >&2
+    echo "  wait     [branch] [attempts]   Poll until CI completes" >&2
+    echo "  failures [branch]              Get failed job details" >&2
+    echo "  logs     [branch] [lines]      Get failure logs" >&2
+    exit 1
+    ;;
+esac

@@ -15,8 +15,8 @@ Create PRs using repository templates and monitor CI to completion.
 2. **Determine base branch** - `gh-get-target-branch <issue>`
 3. **Build iteratively** - Section by section following template
 4. **Create PR** - `gh pr create --base <branch> --body "$(cat <<'EOF' ... EOF)"`
-5. **Monitor CI** - `gh-ci-wait`
-6. **Fix failures** - `gh-ci-failures`, `gh-ci-logs`, fix, push, re-monitor
+5. **Monitor CI** - `gh-ci wait`
+6. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
 ## PR Template
 
@@ -183,22 +183,22 @@ EOF
 
 **`gh pr checks` is broken with fine-grained PATs.** Use helper scripts instead.
 
-| Script | Purpose |
-|--------|---------|
-| `gh-ci-status [branch]` | Check current CI status |
-| `gh-ci-wait [branch]` | Poll until CI completes |
-| `gh-ci-failures [branch]` | Get failed job details |
-| `gh-ci-logs [branch] [lines]` | Get failure logs |
+| Command | Purpose |
+|---------|---------|
+| `gh-ci status [branch]` | Check current CI status |
+| `gh-ci wait [branch]` | Poll until CI completes |
+| `gh-ci failures [branch]` | Get failed job details |
+| `gh-ci logs [branch] [lines]` | Get failure logs |
 
 All default to current branch.
 
 ```bash
 # After push, wait for CI
-gh-ci-wait
+gh-ci wait
 
 # If failed
-gh-ci-failures
-gh-ci-logs
+gh-ci failures
+gh-ci logs
 ```
 
 ## Fixing Failures
@@ -213,7 +213,7 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash {base}
 
 # Push and re-monitor
 git push --force-with-lease
-gh-ci-wait
+gh-ci wait
 ```
 
 ## Common Failures
