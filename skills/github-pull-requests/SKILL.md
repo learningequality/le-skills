@@ -67,9 +67,16 @@ Detect UI changes by scanning diff for:
 7. Run `a11y` audit via `driving-a-browser` skill on each captured page — this is not optional
 8. Include both screenshots and a11y summary in PR description using table format (see below)
 
-**Only skip if you hit a concrete, specific blocker.** If you genuinely cannot capture, state the exact reason in the PR body — e.g., "Dev server requires kolibri Python package which is not installed and has no requirements.txt in this environment", "Login requires OAuth credentials not available in environment." A vague "manual verification recommended" is never acceptable.
+**Only skip if you hit a concrete, specific blocker AND you attempted to resolve it.** If you genuinely cannot capture, state in the PR body: (1) the exact error, (2) what resolution you attempted and its output, and (3) why the blocker is unresolvable. A vague "manual verification recommended" is never acceptable.
 
-**A text description is not a screenshot.** Prose describing what the UI looks like does not substitute for an actual `![image](url)` in the PR body.
+**Resolution attempts for environment blockers:** Before declaring a blocker unresolvable, try: alternative Python/Node versions (`python3.12`, `pyenv`, `nvm`), Docker/container-based dev servers, frontend-only dev servers (`npm run dev`), virtual environments. Document each attempt and its result.
+
+**Screenshots must be captured by you from a running application.** The following do NOT count as screenshots and MUST NOT appear in the Screenshots section:
+- Design specs, mockups, or wireframes from the issue or linked documents
+- Images from any source other than your own browser capture of the running app
+- Prose describing what the UI looks like
+
+If you cannot capture actual screenshots, say so plainly with the blocker details. Do not substitute other images — not even "as reference" or "for context." Link to the issue for design context instead; do not embed non-captured images in the Screenshots section.
 
 #### Screenshot Rationalization Red Flags
 
@@ -84,6 +91,9 @@ If you catch yourself thinking any of these, STOP — you are rationalizing:
 | "The user isn't available to start the dev server" | You can start it yourself. Check package.json/Makefile for the command. |
 | "The page is empty because there's no seed data" | Capture the empty state anyway — it proves the page loads without errors. Then search for seed/fixture commands. |
 | "The component conditionally renders so there's nothing to capture" | The page still renders. Capture it. An empty state screenshot is better than no screenshot. |
+| "I'll include the design specs from the issue as reference" | Design specs are not screenshots. They show intended design, not what you built. Don't embed them in the Screenshots section. |
+| "The Python/Node version is incompatible, so the server can't start" | Did you try other versions? `python3.12`? `pyenv`? Docker? Document what you tried. |
+| "I'll label them clearly as design references, not screenshots" | Labeling doesn't help — they still look like screenshots to a reviewer scanning the PR. Link to the issue instead. |
 
 ### Screenshot Formatting
 
@@ -236,3 +246,5 @@ gh-ci wait
 - Skipping screenshot capture because "headless session can't render a browser" (Playwright runs headless)
 - Not flagging risky areas (auth, migrations, API changes)
 - Describing what's obvious from the diff instead of why
+- Embedding design specs, mockups, or issue images in the Screenshots section (even labeled "as reference")
+- Claiming an environment blocker without documenting resolution attempts and their output
