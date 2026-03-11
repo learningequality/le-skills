@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """
 Drive a browser using Playwright via persistent sessions.
 
@@ -59,6 +59,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -597,8 +598,6 @@ class SessionServer(http.server.HTTPServer):
     def cmd_stop(self) -> dict:
         """Stop the daemon."""
         # Schedule shutdown after response is sent
-        import threading
-
         threading.Thread(target=self.shutdown, daemon=True).start()
         return {"stopped": True}
 
@@ -716,8 +715,6 @@ class SessionServer(http.server.HTTPServer):
 
         # Download and cache axe-core locally, then inject via evaluate()
         if not AXE_CACHE_PATH.exists():
-            import urllib.request
-
             AXE_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
             urllib.request.urlretrieve(AXE_CDN_URL, AXE_CACHE_PATH)
 
@@ -940,10 +937,25 @@ class SessionServer(http.server.HTTPServer):
         return {"actions": actions, "count": len(actions)}
 
 
+def _ensure_chromium():
+    """Install Chromium browser binary if not already present."""
+    subprocess.run(
+        [sys.executable, "-m", "playwright", "install", "chromium"],
+        check=True,
+        capture_output=True,
+    )
+
+
 def _serve(session_id: str, port: int, width: int, height: int, headful: bool = False):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
     pw = sync_playwright().start()
-    browser = pw.chromium.launch(headless=not headful)
+    try:
+        browser = pw.chromium.launch(headless=not headful)
+    except Exception:
+        pw.stop()
+        _ensure_chromium()
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(headless=not headful)
     context = browser.new_context(viewport={"width": width, "height": height})
     page = context.new_page()
 
