@@ -330,24 +330,11 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 
 ### Phase 3b: Manual QA
 
-This phase only runs when:
-1. Phase 2 file classification includes UI-related files (Phase 3 detection) **or** native app UI files (`.xml` in `res/layout/`, `.storyboard`, `.xib`, `.qml`, Compose/SwiftUI files)
-2. Phase 2 produced NO **blocking** findings
+**This phase is REQUIRED when the PR contains UI-related files.** Do not skip it.
 
-If blocking code issues were found, skip manual QA — the author needs to fix code problems before interactive testing is valuable. Manual QA can run during a delta review after fixes are pushed.
+Use the `driving-a-browser` skill to interactively test UI changes in a browser. Follow [manual-qa.md](manual-qa.md) for the QA-specific workflow: plan test scenarios from the PR context and acceptance criteria, execute them with screenshots and a11y audits, attribute findings to the PR vs pre-existing issues, and report as inline review comments.
 
-Follow [manual-qa.md](manual-qa.md) for the complete manual QA procedure. It covers:
-- Determining app type (web vs non-web) and starting a dev server
-- Building test scenarios from PR context and acceptance criteria
-- Executing scenarios with `drive-browser.py` (navigation, interaction, screenshots)
-- Running accessibility audits on affected pages
-- Attributing console errors and a11y issues to the PR's changes
-- Reporting findings as inline review comments with evidence
-
-Manual QA findings use the same severity labels as Phase 2:
-- **blocking**: Console errors attributable to PR, critical/serious a11y violations, behavioral failures
-- **suggestion**: Moderate a11y issues, inability to test (no dev server, no credentials)
-- Screenshots and videos of issues are uploaded and posted as a PR comment
+Manual QA findings use the same severity labels as Phase 2.
 
 ## Phase 4: Completeness
 
