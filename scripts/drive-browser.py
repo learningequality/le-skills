@@ -16,7 +16,7 @@ Navigation & interaction:
     ./drive-browser.py scroll --session ID SELECTOR
     ./drive-browser.py scroll --session ID --container SEL --top PX
     ./drive-browser.py resize --session ID --width W --height H
-    ./drive-browser.py wait --session ID SELECTOR [--timeout MS]
+    ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS]
     ./drive-browser.py auth --session ID --auth-url URL --username U --password P
 
 Inspection & capture:
@@ -667,10 +667,11 @@ class SessionServer(http.server.HTTPServer):
         self.viewport = (width, height)
         return {"viewport": {"width": width, "height": height}}
 
-    def cmd_wait(self, selector: str, timeout: int = 30000) -> dict:
-        """Wait for an element to be visible."""
-        self.page.locator(selector).wait_for(state="visible", timeout=timeout)
-        return {"visible": selector}
+    def cmd_wait(self, selector: str, timeout: int = 30000, hidden: bool = False) -> dict:
+        """Wait for an element to be visible (or hidden with --hidden)."""
+        state = "hidden" if hidden else "visible"
+        self.page.locator(selector).wait_for(state=state, timeout=timeout)
+        return {state: selector}
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False) -> dict:
         """Take a screenshot."""
@@ -1119,7 +1120,10 @@ def session_status(session_id: str = None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Capture UI screenshots and recordings")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # Action recording subcommands
@@ -1196,9 +1200,10 @@ def main():
     resize_parser.add_argument("--width", type=int, required=True, help="New viewport width")
     resize_parser.add_argument("--height", type=int, required=True, help="New viewport height")
 
-    wait_parser = subparsers.add_parser("wait", help="Wait for an element to be visible")
+    wait_parser = subparsers.add_parser("wait", help="Wait for an element to appear or disappear")
     _add_session_arg(wait_parser)
     wait_parser.add_argument("selector", help="CSS/text selector")
+    wait_parser.add_argument("--hidden", action="store_true", help="Wait for element to disappear instead")
     wait_parser.add_argument("--timeout", type=int, default=30000, help="Timeout in ms")
 
     # Inspection & capture subcommands
@@ -1247,8 +1252,8 @@ def main():
     stop_rec_parser = subparsers.add_parser("stop-recording", help="Stop video recording")
     _add_session_arg(stop_rec_parser)
 
-    # Internal daemon subcommand (not user-facing)
-    serve_parser = subparsers.add_parser("_serve")
+    # Internal daemon subcommand (hidden from help)
+    serve_parser = subparsers.add_parser("_serve", help=argparse.SUPPRESS)
     serve_parser.add_argument("--session", required=True)
     serve_parser.add_argument("--port", type=int, required=True)
     serve_parser.add_argument("--width", type=int, default=1280)
@@ -1410,8 +1415,9 @@ def main():
 
         elif args.command == "wait":
             sid = _get_session_id(args)
-            result = _send_command(sid, "wait", selector=args.selector, timeout=args.timeout)
-            print(result["visible"])
+            result = _send_command(sid, "wait", selector=args.selector, timeout=args.timeout, hidden=args.hidden)
+            state = "hidden" if args.hidden else "visible"
+            print(result[state])
 
         elif args.command == "screenshot":
             sid = _get_session_id(args)

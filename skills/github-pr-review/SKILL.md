@@ -49,9 +49,9 @@ If PR description is empty and no issues are linked, note this as a finding.
 ### CI Status (check early)
 
 ```bash
-gh-ci-status <branch>
+gh-ci status <branch>
 # If any failures:
-gh-ci-failures <branch>
+gh-ci failures <branch>
 ```
 
 Check CI early so failures inform your code review. Failing tests point to specific code paths worth scrutinizing in Phase 2. Note the CI status in your summary.
@@ -343,13 +343,13 @@ Manual QA findings use the same severity labels as Phase 2.
 Re-check CI for any checks that were still running during Phase 1.
 
 ```bash
-gh-ci-status <branch>
+gh-ci status <branch>
 
 # If failures found:
-gh-ci-failures <branch>
+gh-ci failures <branch>
 
 # If logs needed:
-gh-ci-logs <branch>
+gh-ci logs <branch>
 ```
 
 For any failing check, investigate and add a **blocking** comment with suggested resolution.

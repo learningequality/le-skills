@@ -408,10 +408,10 @@ git push
 ### CI Monitoring
 
 ```bash
-gh-ci-wait
+gh-ci wait
 # If failures:
-gh-ci-failures
-gh-ci-logs
+gh-ci failures
+gh-ci logs
 ```
 
 ## Iteration Guardrail
