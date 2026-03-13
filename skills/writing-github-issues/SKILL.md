@@ -1,6 +1,7 @@
 ---
 name: writing-github-issues
 description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
+allowed-tools: Bash(gh repo view:*), Bash(gh label list:*)
 ---
 
 # Writing GitHub Issues
