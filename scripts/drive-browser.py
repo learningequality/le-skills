@@ -380,6 +380,116 @@ SYNTHETIC_CLICK_JS = """
 }
 """
 
+PAGE_SNAPSHOT_JS = """
+() => {
+    const INTERACTIVE = new Set([
+        'link', 'button', 'textbox', 'checkbox', 'radio', 'combobox',
+        'listbox', 'menuitem', 'tab', 'switch', 'slider', 'spinbutton',
+        'searchbox', 'option', 'menuitemcheckbox', 'menuitemradio',
+    ]);
+    const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'PATH']);
+    const TAG_ROLE = {
+        'A': 'link', 'BUTTON': 'button', 'INPUT': null, 'SELECT': 'combobox',
+        'TEXTAREA': 'textbox', 'NAV': 'navigation', 'MAIN': 'main',
+        'HEADER': 'banner', 'FOOTER': 'contentinfo', 'ASIDE': 'complementary',
+        'FORM': 'form', 'TABLE': 'table', 'THEAD': 'rowgroup', 'TBODY': 'rowgroup',
+        'TR': 'row', 'TH': 'columnheader', 'TD': 'cell', 'UL': 'list',
+        'OL': 'list', 'LI': 'listitem', 'DIALOG': 'dialog', 'IMG': 'img',
+    };
+    const INPUT_ROLE = {
+        'text': 'textbox', 'email': 'textbox', 'password': 'textbox',
+        'search': 'searchbox', 'tel': 'textbox', 'url': 'textbox',
+        'number': 'spinbutton', 'range': 'slider', 'checkbox': 'checkbox',
+        'radio': 'radio', 'submit': 'button', 'reset': 'button',
+        'button': 'button',
+    };
+
+    const vw = window.innerWidth, vh = window.innerHeight;
+
+    function getRole(el) {
+        const r = el.getAttribute('role');
+        if (r) return r;
+        if (el.tagName === 'INPUT') return INPUT_ROLE[el.type] || 'textbox';
+        if (/^H[1-6]$/.test(el.tagName)) return 'heading';
+        return TAG_ROLE[el.tagName] || null;
+    }
+
+    function onScreen(el) {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw && r.width > 0 && r.height > 0;
+    }
+
+    function isVisible(el) {
+        const s = getComputedStyle(el);
+        return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+    }
+
+    function bestSelector(el) {
+        const t = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
+        if (t) return '[data-testid="' + t + '"]';
+        if (el.id) return '#' + CSS.escape(el.id);
+        const a = el.getAttribute('aria-label');
+        if (a) return '[aria-label="' + a.replace(/"/g, '\\\\"') + '"]';
+        const txt = getName(el);
+        if (txt && txt.length <= 50) return 'text=' + txt;
+        return null;
+    }
+
+    function getName(el) {
+        const aria = el.getAttribute('aria-label');
+        if (aria) return aria.trim();
+        const placeholder = el.getAttribute('placeholder');
+        if (placeholder) return placeholder.trim();
+        // Direct text nodes first, fall back to full textContent
+        let direct = '';
+        for (const n of el.childNodes) if (n.nodeType === 3) direct += n.textContent;
+        direct = direct.trim();
+        if (direct) return direct;
+        const full = el.textContent.trim().replace(/\\s+/g, ' ');
+        return full;
+    }
+
+    function walk(el, depth) {
+        if (SKIP.has(el.tagName)) return [];
+        if (!isVisible(el)) return [];
+
+        const role = getRole(el);
+        const lines = [];
+        let emitted = false;
+
+        if (role && onScreen(el)) {
+            const p = ['  '.repeat(depth) + '[' + role + ']'];
+            if (role === 'heading') p.push('level=' + el.tagName[1]);
+
+            const name = getName(el);
+            if (name && name.length <= 80) p.push('"' + name.replace(/\\s+/g, ' ').trim() + '"');
+
+            if (el.value !== undefined && el.value !== '') p.push('value="' + String(el.value).substring(0, 40) + '"');
+            if (el.disabled) p.push('disabled');
+            if (el.checked) p.push('checked');
+            if (el.getAttribute('aria-expanded') === 'true') p.push('expanded');
+            if (el.getAttribute('aria-selected') === 'true') p.push('selected');
+
+            if (INTERACTIVE.has(role)) {
+                const s = bestSelector(el);
+                if (s) p.push('-> ' + s);
+            }
+
+            lines.push(p.join(' '));
+            emitted = true;
+        }
+
+        for (const child of el.children) {
+            lines.push(...walk(child, emitted ? depth + 1 : depth));
+        }
+        return lines;
+    }
+
+    const lines = walk(document.body, 0);
+    return lines.join('\\n');
+}
+"""
+
 DEFAULT_PORTS = [3000, 4200, 5000, 5173, 8000, 8080, 8888, 9000]
 
 
@@ -586,6 +696,10 @@ class SessionServer(http.server.HTTPServer):
             lambda msg: self.console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
         )
 
+    def _page_snapshot(self) -> str:
+        """Return a compact text representation of visible on-screen elements."""
+        return self.page.evaluate(PAGE_SNAPSHOT_JS)
+
     def dispatch(self, command: str, args: dict) -> dict:
         handler = getattr(self, f"cmd_{command}", None)
         if not handler:
@@ -620,7 +734,7 @@ class SessionServer(http.server.HTTPServer):
         self.page.goto(url, **goto_kwargs)
         wait_state = "domcontentloaded" if no_wait_for_idle else "networkidle"
         self.page.wait_for_load_state(wait_state)
-        return {"url": self.page.url}
+        return {"url": self.page.url, "snapshot": self._page_snapshot()}
 
     def cmd_click(self, selector: str, native: bool = False) -> dict:
         """Click an element using synthetic events for framework compatibility."""
@@ -628,50 +742,52 @@ class SessionServer(http.server.HTTPServer):
             self.page.click(selector)
         else:
             self.page.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
-        return {"clicked": selector}
+        return {"clicked": selector, "snapshot": self._page_snapshot()}
 
     def cmd_fill(self, selector: str, value: str) -> dict:
         """Fill a form field."""
         self.page.fill(selector, value)
-        return {"filled": selector}
+        return {"filled": selector, "snapshot": self._page_snapshot()}
 
     def cmd_hover(self, selector: str) -> dict:
         """Hover over an element."""
         self.page.hover(selector)
-        return {"hovered": selector}
+        return {"hovered": selector, "snapshot": self._page_snapshot()}
 
     def cmd_press(self, key: str) -> dict:
         """Press a keyboard key."""
         self.page.keyboard.press(key)
-        return {"pressed": key}
+        return {"pressed": key, "snapshot": self._page_snapshot()}
 
     def cmd_scroll(self, selector: str = None, container: str = None, top: int = None, by: int = None) -> dict:
         """Scroll an element into view, or scroll within a container."""
         if container:
             if by is not None:
                 self.page.locator(container).evaluate(f"el => el.scrollTop += {by}")
-                return {"scrolled": container, "by": by}
+                result = {"scrolled": container, "by": by}
             else:
                 offset = top if top is not None else 0
                 self.page.locator(container).evaluate(f"el => el.scrollTop = {offset}")
-                return {"scrolled": container, "top": offset}
+                result = {"scrolled": container, "top": offset}
         else:
             if selector is None:
                 return {"error": "Either selector or --container is required"}
             self.page.locator(selector).scroll_into_view_if_needed()
-            return {"scrolled": selector}
+            result = {"scrolled": selector}
+        result["snapshot"] = self._page_snapshot()
+        return result
 
     def cmd_resize(self, width: int, height: int) -> dict:
         """Resize the viewport without restarting the session."""
         self.page.set_viewport_size({"width": width, "height": height})
         self.viewport = (width, height)
-        return {"viewport": {"width": width, "height": height}}
+        return {"viewport": {"width": width, "height": height}, "snapshot": self._page_snapshot()}
 
     def cmd_wait(self, selector: str, timeout: int = 30000, hidden: bool = False) -> dict:
         """Wait for an element to be visible (or hidden with --hidden)."""
         state = "hidden" if hidden else "visible"
         self.page.locator(selector).wait_for(state=state, timeout=timeout)
-        return {state: selector}
+        return {state: selector, "snapshot": self._page_snapshot()}
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False) -> dict:
         """Take a screenshot."""
@@ -788,7 +904,7 @@ class SessionServer(http.server.HTTPServer):
     def cmd_auth(self, auth_url: str, username: str, password: str) -> dict:
         """Authenticate using the standard login flow."""
         authenticate(self.page, auth_url, username, password)
-        return {"authenticated": auth_url}
+        return {"authenticated": auth_url, "snapshot": self._page_snapshot()}
 
     def cmd_start_recording(self, output: str = None) -> dict:
         """Start video recording by creating a new context with video enabled."""
@@ -1374,27 +1490,32 @@ def main():
             result = _send_command(
                 sid, "open", url=args.url, timeout=args.timeout, no_wait_for_idle=args.no_wait_for_idle
             )
-            print(json.dumps(result))
+            print(result["url"])
+            print(result.get("snapshot", ""))
 
         elif args.command == "click":
             sid = _get_session_id(args)
             result = _send_command(sid, "click", selector=args.selector, native=args.native)
             print(result["clicked"])
+            print(result.get("snapshot", ""))
 
         elif args.command == "fill":
             sid = _get_session_id(args)
             result = _send_command(sid, "fill", selector=args.selector, value=args.value)
             print(result["filled"])
+            print(result.get("snapshot", ""))
 
         elif args.command == "hover":
             sid = _get_session_id(args)
             result = _send_command(sid, "hover", selector=args.selector)
             print(result["hovered"])
+            print(result.get("snapshot", ""))
 
         elif args.command == "press":
             sid = _get_session_id(args)
             result = _send_command(sid, "press", key=args.key)
             print(result["pressed"])
+            print(result.get("snapshot", ""))
 
         elif args.command == "scroll":
             sid = _get_session_id(args)
@@ -1406,18 +1527,21 @@ def main():
                 by=args.by,
                 selector=args.selector,
             )
-            print(json.dumps(result))
+            print(json.dumps({k: v for k, v in result.items() if k != "snapshot"}))
+            print(result.get("snapshot", ""))
 
         elif args.command == "resize":
             sid = _get_session_id(args)
             result = _send_command(sid, "resize", width=args.width, height=args.height)
-            print(json.dumps(result))
+            print(json.dumps(result.get("viewport")))
+            print(result.get("snapshot", ""))
 
         elif args.command == "wait":
             sid = _get_session_id(args)
             result = _send_command(sid, "wait", selector=args.selector, timeout=args.timeout, hidden=args.hidden)
             state = "hidden" if args.hidden else "visible"
             print(result[state])
+            print(result.get("snapshot", ""))
 
         elif args.command == "screenshot":
             sid = _get_session_id(args)
@@ -1443,6 +1567,7 @@ def main():
             sid = _get_session_id(args)
             result = _send_command(sid, "auth", auth_url=args.auth_url, username=args.username, password=args.password)
             print(f"Authenticated at {result['authenticated']}")
+            print(result.get("snapshot", ""))
 
         elif args.command == "a11y":
             sid = _get_session_id(args)
