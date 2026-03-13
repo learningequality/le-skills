@@ -1,6 +1,7 @@
 ---
 name: driving-a-browser
 description: Use when driving a browser, taking screenshots of web pages, capturing UI, recording video or screencasts of interactions, making GIFs of UI behavior, visually verifying frontend changes, autonomously debugging CSS or layout issues with a capture-inspect-fix loop, running accessibility audits, checking WCAG compliance, detecting a11y violations, auditing accessibility issues on a page, recording navigation paths for complex UIs, detecting active dev servers, or attaching screenshots and videos to a pull request.
+allowed-tools: Bash(drive-browser.py:*)
 ---
 
 # Driving a Browser

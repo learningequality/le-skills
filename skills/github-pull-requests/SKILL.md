@@ -1,6 +1,7 @@
 ---
 name: github-pull-requests
 description: Use when creating a pull request, opening a PR, submitting changes for review, or pushing and making a PR. Discovers and applies repo PR templates, builds the description section by section, monitors CI to completion, and diagnoses/fixes CI failures automatically.
+allowed-tools: Bash(gh repo view:*)
 ---
 
 # Creating Pull Requests
