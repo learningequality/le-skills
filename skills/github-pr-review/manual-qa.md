@@ -24,10 +24,11 @@ Write a numbered list of scenarios, each with: navigation path, expected behavio
 
 ## Step 2: Execute Test Scenarios
 
-Use the `driving-a-browser` skill's session workflow: start session → auth (if needed) → navigate → interact → screenshot → a11y audit → stop.
+Use the `driving-a-browser` skill's session workflow: start session → auth (if needed) → navigate using snapshots → screenshot key states → a11y audit → stop.
 
 For each scenario:
-- **Screenshot before and after** interactions — read each screenshot to visually inspect
+- **Use the snapshot** from each interaction command to navigate and verify page structure
+- **Screenshot before and after** key interactions — read each screenshot to visually verify appearance
 - **Check console output** in screenshot JSON for errors/warnings
 - **Run `a11y` audit** after reaching each significant UI state
 

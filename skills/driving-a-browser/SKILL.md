@@ -12,12 +12,15 @@ All commands use `drive-browser.py`, which is on the PATH and self-bootstrapping
 
 Drive a browser using Playwright via persistent sessions. A session is a long-lived background browser process that you interact with step-by-step. Each command is fast (~200ms) because the browser stays running.
 
+Every interaction command (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
+
 The `screenshot` command returns both a screenshot AND console output as JSON, giving you two complementary feedback channels:
 
 1. **Visual inspection** - Read the screenshot file to see exactly what the user would see. You are a multimodal model and can analyze screenshots directly.
 2. **Console diagnostics** - Parse console errors, warnings, and logs from the JSON output to identify runtime issues invisible to the eye.
 
 This makes the skill useful for:
+- **Rapid page navigation** - Use the snapshot to identify elements and selectors, only taking screenshots when you need visual verification
 - **Iterative UI debugging** - Screenshot, view, diagnose, fix, and verify in a loop without human visual feedback
 - **PR documentation** - Provide reviewers with visual evidence of UI changes
 
@@ -38,10 +41,11 @@ Every session follows: **start** → commands → **stop**
 # 1. Start a session (launches background browser)
 drive-browser.py start --session myapp
 
-# 2. Navigate, interact, capture
+# 2. Navigate using snapshots, capture when needed
 drive-browser.py open --session myapp "http://localhost:8000/"
-drive-browser.py screenshot --session myapp --output home.png
+# snapshot shows: [link] "Settings" -> text=Settings
 drive-browser.py click --session myapp "text=Settings"
+# snapshot shows the settings page structure
 drive-browser.py screenshot --session myapp --output settings.png
 
 # 3. Stop when done
@@ -80,6 +84,32 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 
 Console messages accumulate between screenshots and are drained on each `screenshot` call.
 
+## Page Snapshot
+
+Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print a page snapshot — a compact text tree of elements currently visible in the viewport:
+
+```
+[navigation] "Main"
+  [link] "Home" -> text=Home
+  [link] "Settings" -> text=Settings
+[main]
+  [heading] level=1 "Dashboard"
+  [table] "Recent Activity"
+    [row]
+      [cell] "Task 1"
+      [cell] "Complete"
+  [textbox] "Search" value="" -> #search
+  [button] "Create New" -> text=Create New
+```
+
+- Only elements **on screen** (within the current viewport) are included
+- Interactive elements include a `->` selector hint you can use directly with `click`, `fill`, etc.
+- States like `disabled`, `checked`, `expanded`, `selected` are shown when present
+- Form fields show their current `value`
+- Use `scroll` to reveal more content and get an updated snapshot
+
+Use the snapshot to navigate pages without screenshots. Reserve `screenshot` for visual verification (layout, styling, colors).
+
 ## Authentication Flow
 
 If a page redirects to login after `open`:
@@ -108,22 +138,19 @@ gh pr comment 19 --body "![Screenshot]($url)"
 
 ## Navigation Planning
 
-Before capturing, plan your navigation. Determine URLs and selectors from source code first rather than taking repeated exploratory screenshots.
-
-### Identify pages from the diff
+### Identify pages to screenshot from the diff
 
 Inspect changed files to determine which pages need screenshots:
 - Changed component/template files → trace to their route definitions (grep for the template filename in views/controllers, then find the URL pattern mapping to that view)
 - Changed route/URL configs → identify the URLs directly
 - Changed API endpoints → find the pages that consume them
 
-### Discovering selectors from source code
+### Navigating to them
 
-When you need to click elements but don't know the selectors:
+Use the snapshot to navigate to the target pages — each interaction command prints the current on-screen elements with selector hints, so you can click through the UI without taking screenshots along the way. Reserve `screenshot` for when you've arrived at the page you need to capture.
 
-1. **Read template/component source** for the target page — look for link text, button labels, `data-testid` attributes, and `id` values
-2. **Prefer text-based selectors** like `text=Edit` or `text=Channels` — these are readable and resilient
-3. **One orientation screenshot is OK** — if source code inspection is insufficient, take a single screenshot to see the page structure, then construct your actions from what you see
+- **Prefer text-based selectors** from the snapshot like `text=Edit` or `text=Channels` — these are readable and resilient
+- **Fall back to source code** if the snapshot is insufficient (e.g., elements without labels)
 
 ### Record-then-replay (agent-human collaboration)
 
@@ -147,19 +174,21 @@ drive-browser.py stop --session demo
 
 ## Agentic UI Development Workflow
 
-You are a multimodal model. When you capture a screenshot, **read the image file** to see what the page looks like. Combined with console output, this gives you full feedback on the state of the UI without needing a human to describe what they see.
+You are a multimodal model. Use the snapshot to understand page structure and navigate, and take screenshots when you need visual verification (layout, colors, spacing). When you capture a screenshot, **read the image file** to see what the page looks like. Combined with console output and the snapshot, this gives you full feedback on the state of the UI without needing a human to describe what they see.
 
 ### The Core Loop
 
 ```
 1. Start session
-2. Open page → screenshot → read image + check console
-3. Run a11y audit to check accessibility
-4. Diagnose issues from visual + console + a11y evidence
-5. Make code fixes
-6. Reload (open same URL) → screenshot + a11y → verify fix
-7. Repeat until correct
-8. Stop session
+2. Open page → read snapshot to understand page structure
+3. Navigate using selectors from snapshot (click, fill, etc.)
+4. Take screenshot when you need visual verification
+5. Run a11y audit to check accessibility
+6. Diagnose issues from snapshot + visual + console + a11y evidence
+7. Make code fixes
+8. Reload (open same URL) → verify fix via snapshot + screenshot
+9. Repeat until correct
+10. Stop session
 ```
 
 This loop lets you autonomously debug and refine frontend interfaces. Use it whenever you make UI changes. The session stays alive so each iteration is fast.
@@ -169,11 +198,13 @@ This loop lets you autonomously debug and refine frontend interfaces. Use it whe
 ```bash
 drive-browser.py start --session debug
 drive-browser.py open --session debug "http://localhost:8000/page"
+# snapshot shows page structure — identify the issue from snapshot + screenshot
 drive-browser.py screenshot --session debug --output before.png
-# ... read before.png, identify issues, make code fixes ...
+# ... read before.png, make code fixes ...
 drive-browser.py open --session debug "http://localhost:8000/page"
+# snapshot shows updated structure — check if elements changed as expected
 drive-browser.py screenshot --session debug --output after.png
-# ... read after.png, verify fix worked ...
+# ... read after.png to visually verify the fix ...
 drive-browser.py stop --session debug
 ```
 
