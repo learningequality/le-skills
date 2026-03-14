@@ -38,10 +38,48 @@ Use the result as `--base` when creating the PR. If no target branch is found, f
 
 Build the PR body one section at a time. Never compose the entire body in a single pass.
 
+**The user MUST confirm each section before you move to the next.** This is not optional regardless of how much context you have from the session.
+
 For each template section:
 1. Gather context: `git log --oneline main..HEAD`
-2. Draft section following template guidance
-3. Ask for input if needed, confirm, move to next
+2. Draft the section following template guidance
+3. Present the draft to the user and wait for confirmation or changes
+4. Only after the user confirms, move to the next section
+
+**After all sections are confirmed, present the complete composed body for final approval before running `gh pr create`.** Do not create the PR until the user explicitly approves.
+
+**Violating the letter of these rules is violating the spirit of these rules.** Section-by-section building exists because PR authorship is a communication decision — having technical context does NOT mean you know how the user wants to present the work. This applies even when:
+- You wrote most of the code and know every detail
+- The user has been approving everything all session
+- The user is in a hurry or says "just handle it"
+- The PR seems straightforward
+
+If the user explicitly says they want you to compose the entire body without confirmation, they can override — but you must never assume that for them.
+
+#### Autonomous Execution
+
+When running autonomously (no interactive user), the section-by-section discipline still applies — you are both drafter and reviewer. For each section: draft it, then critically review it from a reviewer's perspective before moving to the next. After all sections are complete, review the full composed body as a whole before creating the PR. The process prevents you from writing on autopilot and anchoring to your first draft.
+
+**Autonomous execution does not reduce the bar for screenshots, video recordings, or a11y audits.** If the diff touches UI, you capture visual evidence — same steps, same requirements, same standard. No shortcuts because "no one is watching." Walking through the UI is how you verify your own work actually functions — it is QA, not just documentation. Submitting a PR for UI changes you haven't visually verified is submitting work you haven't tested.
+
+#### PR Composition Rationalization Red Flags
+
+If you catch yourself thinking any of these, STOP — you are rationalizing skipping user confirmation:
+
+| Thought | Reality |
+|---------|---------|
+| "I have all the context from this session" | Technical context ≠ knowing how the user wants to present the work. PR authorship is a communication decision. |
+| "The user will just confirm what I already know" | You don't know that. The user may want different emphasis, framing, or to omit things entirely. |
+| "Asking is unnecessary friction / I can save them time" | The skill exists precisely because skipping confirmation wastes MORE time when you get it wrong. |
+| "The user has been saying yes to everything" | Momentum from implementation does not transfer to PR composition. These are different tasks. |
+| "I can write the whole thing and they can edit after" | No. A completed PR body anchors the user to your framing. Present one section at a time. |
+| "This is a straightforward/simple PR" | Simple PRs still deserve the user's voice. The process is fast when there's little to discuss. |
+| "Section-by-section is for managing uncertainty" | No, it's for respecting user agency over how their work is presented. It's a hard rule, not a default. |
+| "Following section-by-section is the letter not the spirit" | Violating the letter IS violating the spirit. The discipline is the point. |
+| "The user said 'handle it' / 'just create the PR'" | "Handle it" means handle the mechanics. It does not mean compose the PR description without their input. Ask what they want in each section. |
+| "The user is in a hurry so I should skip confirmation" | If they're truly in a hurry, suggest deferring the PR rather than creating one they haven't reviewed. |
+| "I'll draft all sections at once to save time" | Composing all sections in one pass IS skipping the process. Each section gets its own draft-present-confirm cycle. No batching. |
+| "Section-by-section is bureaucratic gate-keeping" | It's quality control. The discipline prevents you from anchoring the user to your framing of their work. |
 
 ## Reviewer-Aware Content
 
@@ -55,6 +93,8 @@ Detect UI changes by scanning diff for:
 - Frontend component modifications
 
 **If UI changes detected, you MUST attempt screenshots and a11y audit. Both are mandatory.**
+
+**Why this matters:** Screenshots and screen recordings are not just evidence for reviewers — they are a **mandatory QA step**. Walking through the UI you implemented forces you to exercise the actual workflows end-to-end. This almost always surfaces bugs, broken states, and incomplete implementations that you would otherwise miss. Skipping this step doesn't just deprive reviewers of visual evidence — it means submitting work you haven't actually verified, wasting reviewer time on incomplete implementations, and creating embarrassing "it doesn't actually work" review cycles.
 
 **"Headless" ≠ "no browser."** Playwright runs headless browsers. `driving-a-browser` works in CLI sessions. You have the tools. Use them.
 
@@ -95,6 +135,8 @@ If you catch yourself thinking any of these, STOP — you are rationalizing:
 | "I'll include the design specs from the issue as reference" | Design specs are not screenshots. They show intended design, not what you built. Don't embed them in the Screenshots section. |
 | "The Python/Node version is incompatible, so the server can't start" | Did you try other versions? `python3.12`? `pyenv`? Docker? Document what you tried. |
 | "I'll label them clearly as design references, not screenshots" | Labeling doesn't help — they still look like screenshots to a reviewer scanning the PR. Link to the issue instead. |
+| "The dev server served stale assets" | Stale screenshots are worse than no screenshots — they actively mislead reviewers. Hard-refresh, clear caches, restart the server, rebuild. If assets are still stale, that's a bug to report, not a screenshot to upload. |
+| "I'm running autonomously so I'll skip screenshots to save time" | Autonomous execution does not exempt you from screenshots. The screenshot requirement is about reviewer experience, not user confirmation. Reviewers still need visual evidence regardless of who created the PR. |
 
 ### Screenshot Formatting
 
@@ -137,7 +179,7 @@ Or with multiple states:
 
 ### Screen Recordings for Interactive Elements
 
-Prefer a video recording over static screenshots when the change involves animations, transitions, drag-and-drop, or multi-step interactions that are hard to convey in a single image.
+**You MUST record video** when the change involves animations, transitions, drag-and-drop, or multi-step interactions. Static screenshots cannot convey motion or interaction flow — a video is required, not optional. Capture a representative screenshot AND a video recording.
 
 Use the `driving-a-browser` skill's `video` command to record, then upload via `upload-to-imgur`.
 
@@ -148,6 +190,16 @@ Include recordings as an embedded video alongside a representative screenshot:
 |------------|-----------|
 | ![Feature](screenshot_url) | <video src="video_url" controls width="400"></video> |
 ```
+
+#### Screen Recording Rationalization Red Flags
+
+| Thought | Reality |
+|---------|---------|
+| "A screenshot is sufficient for this interaction" | If it involves animation, transitions, or drag-and-drop, a screenshot literally cannot show it. Record video. |
+| "I don't know how to record video" | Use the `driving-a-browser` skill's `video` command. The tool exists. Use it. |
+| "Video recording is too complex / takes too long" | It's one command. It takes seconds. The reviewer experience is worth it. |
+| "I'll describe the interaction in text instead" | Text is not video. Record the interaction. |
+| "The screenshot shows the before and after states" | It doesn't show the transition between them. That's what the video is for. |
 
 ### Identifying Risky Areas
 
@@ -237,6 +289,9 @@ gh-ci wait
 
 ## Red Flags
 
+- Composing the entire PR body in a single pass without per-section user confirmation
+- Running `gh pr create` before the user has explicitly approved the complete body
+- Treating "handle it" or "just create the PR" as permission to skip section-by-section building
 - Writing PR body without using the injected template
 - Using `gh pr checks` (broken with fine-grained PATs)
 - Not linking to related issue
