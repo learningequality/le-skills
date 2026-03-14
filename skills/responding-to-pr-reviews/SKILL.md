@@ -212,6 +212,22 @@ Discover the project's check commands from:
 
 **Run these checks after each logical change, not just once at the end.**
 
+### Re-Verify UI Changes Visually
+
+If any of the review comments led to changes in UI-related files (`.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.css`, `.scss`, `.less`), you must visually re-verify the affected pages before pushing. Your code changes may fix the reviewer's concern in the code, but they may also break something visually — the only way to know is to look.
+
+**Required steps:**
+1. Start or detect the dev server (`drive-browser.py detect-servers`)
+2. Navigate to each page affected by the UI changes you made
+3. Capture screenshots and compare against design mockups from linked issues (if available)
+4. Run an `a11y` audit on each affected page
+5. If the change involves animations or interactions, record video using the `driving-a-browser` skill
+6. Post screenshots as a PR comment — this is evidence that your fixes work visually, not just in code
+
+**This is QA, not documentation.** Walking through the UI you changed forces you to discover visual regressions your code changes may have introduced. Tests passing does not mean the UI renders correctly.
+
+If the original PR already had screenshots in its description, capture updated screenshots showing the state after your fixes — reviewers need to see that the visual state is still correct.
+
 ### Evidence for Behavioral Changes
 
 When the PR modifies **skills, prompts, templates, or configuration** that affect agent behavior, the reviewer cannot verify correctness just by reading the diff. These changes require demonstrated outcomes.
@@ -395,7 +411,18 @@ git diff HEAD~<number-of-new-commits>..HEAD --stat
 
 If any box is checked: **revert and find a simpler approach.** The reviewer flagged a specific concern — address that concern, not a redesign.
 
-### 7. Push
+### 7. UI Re-Verification (if applicable)
+
+If your changes touched UI-related files, verify you completed the re-verification from Phase 3 ("Re-Verify UI Changes Visually"). Confirm that:
+- [ ] Screenshots were captured of affected pages after your changes
+- [ ] Screenshots were compared against design mockups (if available)
+- [ ] a11y audit was run
+- [ ] Evidence was posted as a PR comment
+- [ ] Video was recorded if changes involved animations or interactions
+
+If you skipped this because "the changes were minor" or "only CSS", go back and do it now. Minor CSS changes are precisely where visual regressions hide.
+
+### 8. Push
 
 ```bash
 # If you rebased/amended: force-push safely
@@ -435,6 +462,9 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - Soft-resetting to restructure the entire branch history
 - Reading "all affected files" before scoping to specific comments
 - Responding to the same reviewer's `CHANGES_REQUESTED` for the 3rd+ time without escalating
+- Changing UI files without visually re-verifying the affected pages
+- "The CSS change was minor, no need to check visually" — minor CSS changes are where visual regressions hide
+- Pushing UI fixes without posting updated screenshots as evidence
 - Pushing without verifying all review-item checklist entries are addressed
 - Modifying skills/prompts/templates without providing before/after evidence
 - Introducing new files, dependencies, or architecture to address a single review comment

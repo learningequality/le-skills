@@ -99,7 +99,7 @@ Detect UI changes by scanning diff for:
 **"Headless" ≠ "no browser."** Playwright runs headless browsers. `driving-a-browser` works in CLI sessions. You have the tools. Use them.
 
 **Required steps — execute all of them, do not skip:**
-1. Run `uv run drive-browser.py detect-servers` to find running dev servers
+1. Run `drive-browser.py detect-servers` to find running dev servers
 2. If no server detected, inspect `package.json`, `Makefile`, `manage.py`, `docker-compose.yml` for a dev server command and start it
 3. If server needs data, search for seed/fixture commands before giving up: management commands (e.g., `manage.py generateuserdata`, `manage.py loaddata`), `fixtures/` directories, test factories, README/docs dev setup instructions, Makefile targets
 4. Use `driving-a-browser` skill to navigate to affected pages and capture screenshots
