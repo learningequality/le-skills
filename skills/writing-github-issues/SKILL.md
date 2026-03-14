@@ -120,6 +120,40 @@ Include this section, or skip it?
 - Don't compose everything then show it
 - ONE section at a time, always
 
+#### Autonomous Execution
+
+When running autonomously (no interactive user — subagent dispatch, `--print` mode), the section-by-section discipline still applies but confirmation comes from self-review, not a user.
+
+For each section:
+1. **Document your assumptions explicitly** — what you know, what you're inferring, what you'd normally ask about
+2. **Draft the section** using context from the dispatch task, code review, or prior conversation
+3. **Self-review from the issue reader's perspective** — would someone picking this up know what to do? Are acceptance criteria specific enough to implement?
+4. Move to the next section
+
+**Template selection:** If the dispatching context specifies a template, use it. If not, check available templates and choose the best match — document why.
+
+**Autonomous execution does not lower the bar for acceptance criteria.** Vague AC like "the bug is fixed" is rejected regardless of whether a user is present. You have the context — use it to write specific, testable criteria.
+
+**Breaking down tracking issues autonomously:** When decomposing a large issue into sub-issues without a user to guide the decomposition strategy, use `brainstorming` and `planning` skills before creating any issues. Specifically:
+1. **Brainstorm decomposition strategies** — by feature? by layer? by user story? by risk? Consider at least 3 approaches with tradeoffs.
+2. **Plan the breakdown** — choose a strategy, define the sub-issues, map dependencies and ordering.
+3. **Then create issues** following the normal section-by-section flow for each.
+
+Going straight to issue creation without structured decomposition produces "plausible but not necessarily right" breakdowns. The brainstorming step is what replaces the interactive back-and-forth that would normally shape the decomposition.
+
+**What autonomous execution changes:**
+- User confirmation → self-review (you are both drafter and reviewer)
+- Clarifying questions → documented assumptions
+- Template presentation → best-match selection with documented reasoning
+- Decomposition strategy → brainstorming + planning before issue creation
+
+**What it does NOT change:**
+- Section-by-section building (still required — prevents autopilot)
+- Acceptance criteria (still mandatory and must be specific)
+- Labels from repo only (still required)
+- Relationships via scripts (still required)
+- No prescriptive implementation steps (still forbidden)
+
 For a complete dialogue example showing this workflow end-to-end, see `examples/iterative-building-example.md`.
 
 ## Acceptance Criteria - ALWAYS Required

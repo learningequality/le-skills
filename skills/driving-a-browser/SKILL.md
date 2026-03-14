@@ -84,6 +84,8 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 
 Console messages accumulate between screenshots and are drained on each `screenshot` call.
 
+**After every screenshot, check the `console` array.** Console errors in your own code are bugs — investigate them before moving to the next page. Don't rationalize errors as "pre-existing" or "dev environment" without evidence; check whether the error references code you changed. A screenshot with unexamined console errors is unverified work.
+
 ## Page Snapshot
 
 Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print a page snapshot — a compact text tree of elements currently visible in the viewport:
@@ -176,6 +178,8 @@ drive-browser.py stop --session demo
 
 You are a multimodal model. Use the snapshot to understand page structure and navigate, and take screenshots when you need visual verification (layout, colors, spacing). When you capture a screenshot, **read the image file** to see what the page looks like. Combined with console output and the snapshot, this gives you full feedback on the state of the UI without needing a human to describe what they see.
 
+**Taking a screenshot without reading it is not verification.** The snapshot confirms DOM structure; the screenshot confirms visual appearance — these are different things. A page can have correct DOM structure but broken CSS (overlapping columns, invisible text, zero-height elements, white-on-white). Always read every screenshot you take.
+
 ### The Core Loop
 
 ```
@@ -230,6 +234,35 @@ drive-browser.py hover --session test ".info-icon"
 drive-browser.py screenshot --session test --output tooltip.png
 
 drive-browser.py stop --session test
+```
+
+### Choosing Screenshot vs Video
+
+**Use video when the change involves any state transition or interaction.** A static screenshot shows a single moment — it cannot demonstrate that something actually *works*. Video shows the transition happening.
+
+| Change type | Capture method | Why |
+|-------------|---------------|-----|
+| Static layout, styling, new page | Screenshot | No interaction to demonstrate |
+| Form submission, save, edit flow | Video | Shows the action completing and the result appearing |
+| Toggle, expand/collapse, tab switch | Video | Shows the state change happening |
+| Animation, transition, drag-and-drop | Video | Screenshot literally cannot capture motion |
+| Error handling, validation messages | Video | Shows the trigger and the response |
+| Multi-step workflow | Video | Shows the steps connected, not isolated snapshots |
+
+**Always capture a representative screenshot alongside the video** — screenshots are scannable in PRs, videos require clicking play. The screenshot is the overview; the video is the proof.
+
+```bash
+# Capture screenshot of the starting state
+drive-browser.py screenshot --session ID --output feature-before.png
+
+# Record the interaction
+drive-browser.py start-recording --session ID --output feature-demo.webm
+drive-browser.py click --session ID "text=Save"
+drive-browser.py wait --session ID ".success-toast"
+drive-browser.py screenshot --session ID --output feature-after.png
+drive-browser.py stop-recording --session ID
+
+# Read both screenshots to visually verify
 ```
 
 ### When to Use This Workflow
