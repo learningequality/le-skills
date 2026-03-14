@@ -46,6 +46,16 @@ Summarize your understanding:
 
 If PR description is empty and no issues are linked, note this as a finding.
 
+### Design Mockups
+
+If linked issues contain images (design mockups, wireframes, UI specs), extract and download them:
+
+```bash
+gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/issue-media
+```
+
+Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3b.
+
 ### CI Status (check early)
 
 ```bash
