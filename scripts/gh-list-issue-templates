@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# List all GitHub issue templates for the current repo
+# Output: formatted list of template names and descriptions
+
+set -uo pipefail
+
+gh repo view --json issueTemplates --jq '.issueTemplates[] | "   - **" + .name + "** — " + .about' 2>/dev/null || echo "   No issue templates found."

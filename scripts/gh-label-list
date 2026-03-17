@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# List all labels for the current repo, sorted by name
+
+set -uo pipefail
+
+gh label list --sort name 2>/dev/null || echo "Could not fetch labels."
