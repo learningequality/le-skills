@@ -34,6 +34,32 @@ gh-get-target-branch <issue-ref>
 
 Use the result as `--base` when creating the PR. If no target branch is found, fall back to the repo's default branch.
 
+## Brevity
+
+PR descriptions exist to give reviewers context they cannot get from the diff. Nothing more.
+
+**The diff shows HOW. The description shows WHY.**
+
+- Keep detail proportional to the scope of the PR — a small fix needs a short summary, a large refactor needs more context
+- For routine changes (bug fixes, refactors, changes following existing codebase patterns): do NOT explain implementation details — the diff shows these
+- For novel approaches (new patterns not established in the codebase, unusual architectural decisions): briefly explain WHY this approach was chosen and what alternatives were considered — reviewers need this context to evaluate the direction, not just the code
+- Verification steps belong in Reviewer guidance, not in the Summary
+- Do NOT pad sections to look thorough — empty sections are better than filler
+- Link to the issue for background instead of restating it
+
+**If a sentence restates something visible in the diff, delete it.**
+
+#### Verbosity Rationalization Red Flags
+
+| Thought | Reality |
+|---------|---------|
+| "Reviewers need to understand the implementation approach" | For routine changes, they'll read the diff. Only explain approach for genuinely novel patterns. |
+| "This is a novel approach" | Is it actually new to the codebase, or just new to you? Check for existing patterns first. |
+| "I should explain what I verified" | Describe test steps in Reviewer guidance, not your tooling/methodology. "Toggle the side panel and check the component doesn't remount" not "I injected a MutationObserver to confirm no remount." |
+| "More detail shows thoroughness" | Verbosity signals inability to prioritize. Conciseness shows mastery. |
+| "I'll describe the root cause in detail" | One sentence on root cause, link to the issue. The fix is in the diff. |
+| "The AI usage section should explain my process in detail" | Keep it to 1-2 sentences: what tool, what you did, how you verified. |
+
 ## Section-by-Section Building
 
 Build the PR body one section at a time. Never compose the entire body in a single pass.
@@ -219,24 +245,27 @@ Scan the diff and flag areas needing extra review attention:
 
 ### What NOT to Include
 
-Keep descriptions focused. Reviewers check code for:
-- DRY violations, premature abstraction (they'll see it)
-- Code style, readability (they'll see it)
-- Test coverage gaps (they'll check)
+**Don't duplicate what's visible in the diff.** Reviewers will read the code — focus on context they can't infer: why decisions were made, what was considered and rejected, what's intentionally deferred.
 
-**Don't duplicate what's visible in the diff.** Focus on context reviewers can't infer: why decisions were made, what was considered and rejected, what's intentionally deferred.
+Specifically, do NOT include:
+- How the implementation works (code structure, algorithms, data flow)
+- Verification details in the Summary (put these in Reviewer guidance as reproducible test steps)
+- Code style observations or quality commentary
+- Restatements of the issue description
 
 ## Creating the PR
 
+**Always create PRs as drafts.** The author marks it ready-for-review when they're satisfied, not the tool.
+
 ```bash
 # With target branch from issue (if found)
-gh pr create --base <target-branch> --title "Short descriptive title" --body "$(cat <<'EOF'
+gh pr create --draft --base <target-branch> --title "Short descriptive title" --body "$(cat <<'EOF'
 [Composed body from template sections]
 EOF
 )"
 
 # Without target branch (uses repo default)
-gh pr create --title "Short descriptive title" --body "$(cat <<'EOF'
+gh pr create --draft --title "Short descriptive title" --body "$(cat <<'EOF'
 [Composed body from template sections]
 EOF
 )"
@@ -302,5 +331,9 @@ gh-ci wait
 - Skipping screenshot capture because "headless session can't render a browser" (Playwright runs headless)
 - Not flagging risky areas (auth, migrations, API changes)
 - Describing what's obvious from the diff instead of why
+- Creating PR without `--draft` flag
+- Summary that explains implementation details (algorithms, data structures, code flow)
+- Verification details in the Summary instead of Reviewer guidance
+- Padding sections with filler to appear thorough
 - Embedding design specs, mockups, or issue images in the Screenshots section (even labeled "as reference")
 - Claiming an environment blocker without documenting resolution attempts and their output
