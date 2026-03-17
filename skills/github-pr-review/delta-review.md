@@ -54,27 +54,75 @@ Only re-raise a non-blocking finding if:
 
 For **blocking** findings: always re-raise if UNADDRESSED or CONTESTED, regardless of how many rounds have passed. Blocking findings represent correctness or security issues that must be resolved before merge.
 
+### Thematic deduplication (all severities)
+
+Before posting any new Phase 2 comment, check whether a prior review already covered the **same concept** — even at a different `file:line`. Line-level tracking misses thematic duplicates.
+
+**Consolidate, don't duplicate.** If new code exhibits the same issue or quality as a prior finding:
+
+- **Same bug/gap in new code** (e.g., a new function has the same validation gap you flagged on an existing one): reply to or reference the existing finding rather than posting a standalone comment. Example: "The new LESSON strategy has the same mutual-exclusion gap noted in finding #2."
+- **Same suggestion restated** (e.g., prior review suggested normalizing a boolean, new code has the same pattern): reference the prior finding, don't re-suggest from scratch.
+- **Same praise restated** (e.g., prior review praised a design pattern, new code continues the same pattern): do not re-praise. Once is sufficient.
+
+**Post normally** only when the concept is genuinely new — not already covered by any prior finding at any location.
+
 ## Structured Preamble
 
-Before presenting new findings, begin the re-review with a structured summary of all prior findings and their current status. This preamble goes in the review `body` before any new findings.
+Before presenting new findings, begin the re-review with a structured summary. This preamble goes in the review `body` before any new findings.
 
-**Template:**
+### Determining review round
+
+Count your prior review bodies on this PR (not inline comments — top-level review submissions). If this is your **second** review overall (first delta review), use the "first delta" template. If **third or later**, use the "subsequent delta" template.
+
+### First delta review (2nd review overall)
+
+Show every prior finding individually, grouped by status. Omit groups with no entries.
 
 ```markdown
-## Prior Finding Status
+### Prior findings
 
-| # | Finding | Severity | Status | Evidence |
-|---|---------|----------|--------|----------|
-| 1 | [Brief description] | blocking | RESOLVED | Code changed at `file:line` |
-| 2 | [Brief description] | suggestion | ACKNOWLEDGED | Author replied: "[brief quote]" |
-| 3 | [Brief description] | blocking | UNADDRESSED | No reply, no code change |
+**Resolved:**
+- [Brief description] (blocking) — code changed at `file:line`
+- [Brief description] (suggestion) — [what changed]
 
-**Summary:** N/M prior findings resolved. K re-raised below.
+**Unaddressed (re-raised below):**
+- [Brief description] (blocking) — no reply, no code change
+
+**Acknowledged (not re-raised):**
+- [Brief description] (suggestion) — author replied: "[brief quote]"
+
+N/M prior findings resolved. K re-raised below.
 ```
 
-Rules:
-- List **every** prior finding, not just unresolved ones
+### Subsequent delta reviews (3rd+ review overall)
+
+Findings whose status has **not changed** since your last delta review are **stable**. Collapse them into a one-line summary. Only list findings that **changed status** since your last review or remain **UNADDRESSED/CONTESTED**.
+
+```markdown
+### Prior findings
+
+N prior findings unchanged (M resolved, K acknowledged).
+
+**Newly resolved:**
+- [Brief description] (blocking) ← was UNADDRESSED — code changed at `file:line`
+
+**Still unaddressed (re-raised below):**
+- [Brief description] (blocking) — no reply, no code change
+
+N/M prior findings resolved. K re-raised below.
+```
+
+If **all** prior findings are stable (no status changes, none unresolved), replace the groups entirely:
+
+```markdown
+### Prior findings
+
+All N prior findings remain resolved or acknowledged — no changes since last review.
+```
+
+### Preamble rules (all delta reviews)
+
+- Group by status; omit empty groups
 - For RESOLVED findings, state what changed
-- For ACKNOWLEDGED non-blocking findings, note "acknowledged by author — not re-raised"
+- For ACKNOWLEDGED non-blocking findings, note "not re-raised"
 - For UNADDRESSED or CONTESTED blocking findings, note "re-raised below" and include them in the Phase 2 review as inline comments
-- The summary line gives the reviewer an at-a-glance count
