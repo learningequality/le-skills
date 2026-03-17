@@ -54,6 +54,18 @@ Only re-raise a non-blocking finding if:
 
 For **blocking** findings: always re-raise if UNADDRESSED or CONTESTED, regardless of how many rounds have passed. Blocking findings represent correctness or security issues that must be resolved before merge.
 
+### Thematic deduplication (all severities)
+
+Before posting any new Phase 2 comment, check whether a prior review already covered the **same concept** — even at a different `file:line`. Line-level tracking misses thematic duplicates.
+
+**Consolidate, don't duplicate.** If new code exhibits the same issue or quality as a prior finding:
+
+- **Same bug/gap in new code** (e.g., a new function has the same validation gap you flagged on an existing one): reply to or reference the existing finding rather than posting a standalone comment. Example: "The new LESSON strategy has the same mutual-exclusion gap noted in finding #2."
+- **Same suggestion restated** (e.g., prior review suggested normalizing a boolean, new code has the same pattern): reference the prior finding, don't re-suggest from scratch.
+- **Same praise restated** (e.g., prior review praised a design pattern, new code continues the same pattern): do not re-praise. Once is sufficient.
+
+**Post normally** only when the concept is genuinely new — not already covered by any prior finding at any location.
+
 ## Structured Preamble
 
 Before presenting new findings, begin the re-review with a structured summary. This preamble goes in the review `body` before any new findings.
