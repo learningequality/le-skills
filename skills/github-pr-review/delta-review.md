@@ -56,12 +56,18 @@ For **blocking** findings: always re-raise if UNADDRESSED or CONTESTED, regardle
 
 ## Structured Preamble
 
-Before presenting new findings, begin the re-review with a structured summary of all prior findings and their current status. This preamble goes in the review `body` before any new findings.
+Before presenting new findings, begin the re-review with a structured summary. This preamble goes in the review `body` before any new findings.
 
-**Template:**
+### Determining review round
+
+Count your prior review bodies on this PR (not inline comments — top-level review submissions). If this is your **second** review overall (first delta review), use the "first delta" template. If **third or later**, use the "subsequent delta" template.
+
+### First delta review (2nd review overall)
+
+Show every prior finding individually — this is the first time the author sees status feedback.
 
 ```markdown
-## Prior Finding Status
+### Prior findings
 
 | # | Finding | Severity | Status | Evidence |
 |---|---------|----------|--------|----------|
@@ -72,8 +78,33 @@ Before presenting new findings, begin the re-review with a structured summary of
 **Summary:** N/M prior findings resolved. K re-raised below.
 ```
 
-Rules:
-- List **every** prior finding, not just unresolved ones
+### Subsequent delta reviews (3rd+ review overall)
+
+Findings whose status has **not changed** since your last delta review are **stable**. Collapse them into a one-line summary. Only give individual rows to findings that **changed status** since your last review or remain **UNADDRESSED/CONTESTED**.
+
+```markdown
+### Prior findings
+
+N prior findings unchanged (M resolved, K acknowledged).
+
+| # | Finding | Severity | Status | Evidence |
+|---|---------|----------|--------|----------|
+| 1 | [Brief description] | blocking | RESOLVED ← was UNADDRESSED | Code changed at `file:line` |
+| 2 | [Brief description] | blocking | UNADDRESSED | Still no reply or code change |
+
+**Summary:** N/M prior findings resolved. K re-raised below.
+```
+
+If **all** prior findings are stable (no status changes, none unresolved), replace the table entirely:
+
+```markdown
+### Prior findings
+
+All N prior findings remain resolved or acknowledged — no changes since last review.
+```
+
+### Preamble rules (all delta reviews)
+
 - For RESOLVED findings, state what changed
 - For ACKNOWLEDGED non-blocking findings, note "acknowledged by author — not re-raised"
 - For UNADDRESSED or CONTESTED blocking findings, note "re-raised below" and include them in the Phase 2 review as inline comments
