@@ -76,38 +76,43 @@ Count your prior review bodies on this PR (not inline comments — top-level rev
 
 ### First delta review (2nd review overall)
 
-Show every prior finding individually — this is the first time the author sees status feedback.
+Show every prior finding individually, grouped by status. Omit groups with no entries.
 
 ```markdown
 ### Prior findings
 
-| # | Finding | Severity | Status | Evidence |
-|---|---------|----------|--------|----------|
-| 1 | [Brief description] | blocking | RESOLVED | Code changed at `file:line` |
-| 2 | [Brief description] | suggestion | ACKNOWLEDGED | Author replied: "[brief quote]" |
-| 3 | [Brief description] | blocking | UNADDRESSED | No reply, no code change |
+**Resolved:**
+- [Brief description] (blocking) — code changed at `file:line`
+- [Brief description] (suggestion) — [what changed]
 
-**Summary:** N/M prior findings resolved. K re-raised below.
+**Unaddressed (re-raised below):**
+- [Brief description] (blocking) — no reply, no code change
+
+**Acknowledged (not re-raised):**
+- [Brief description] (suggestion) — author replied: "[brief quote]"
+
+N/M prior findings resolved. K re-raised below.
 ```
 
 ### Subsequent delta reviews (3rd+ review overall)
 
-Findings whose status has **not changed** since your last delta review are **stable**. Collapse them into a one-line summary. Only give individual rows to findings that **changed status** since your last review or remain **UNADDRESSED/CONTESTED**.
+Findings whose status has **not changed** since your last delta review are **stable**. Collapse them into a one-line summary. Only list findings that **changed status** since your last review or remain **UNADDRESSED/CONTESTED**.
 
 ```markdown
 ### Prior findings
 
 N prior findings unchanged (M resolved, K acknowledged).
 
-| # | Finding | Severity | Status | Evidence |
-|---|---------|----------|--------|----------|
-| 1 | [Brief description] | blocking | RESOLVED ← was UNADDRESSED | Code changed at `file:line` |
-| 2 | [Brief description] | blocking | UNADDRESSED | Still no reply or code change |
+**Newly resolved:**
+- [Brief description] (blocking) ← was UNADDRESSED — code changed at `file:line`
 
-**Summary:** N/M prior findings resolved. K re-raised below.
+**Still unaddressed (re-raised below):**
+- [Brief description] (blocking) — no reply, no code change
+
+N/M prior findings resolved. K re-raised below.
 ```
 
-If **all** prior findings are stable (no status changes, none unresolved), replace the table entirely:
+If **all** prior findings are stable (no status changes, none unresolved), replace the groups entirely:
 
 ```markdown
 ### Prior findings
@@ -117,7 +122,7 @@ All N prior findings remain resolved or acknowledged — no changes since last r
 
 ### Preamble rules (all delta reviews)
 
+- Group by status; omit empty groups
 - For RESOLVED findings, state what changed
-- For ACKNOWLEDGED non-blocking findings, note "acknowledged by author — not re-raised"
+- For ACKNOWLEDGED non-blocking findings, note "not re-raised"
 - For UNADDRESSED or CONTESTED blocking findings, note "re-raised below" and include them in the Phase 2 review as inline comments
-- The summary line gives the reviewer an at-a-glance count
