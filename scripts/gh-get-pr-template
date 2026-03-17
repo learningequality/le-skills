@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fetch the first PR template for the current repo
+# Output: template body or fallback message
+
+set -uo pipefail
+
+gh repo view --json pullRequestTemplates --jq '.pullRequestTemplates[0].body // empty' 2>/dev/null || echo "No PR template found — use minimal Summary + Test plan structure."

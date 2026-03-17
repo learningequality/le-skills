@@ -1,7 +1,7 @@
 ---
 name: writing-github-issues
 description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
-allowed-tools: Bash(gh repo view:*), Bash(gh label list:*)
+allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bash(gh-label-list)
 ---
 
 # Writing GitHub Issues
@@ -20,7 +20,7 @@ allowed-tools: Bash(gh repo view:*), Bash(gh label list:*)
 
 0. **Multi-issue? Activate tracking** - If creating multiple related issues (sub-issues or a sequence), use `prerequisite-tracking` for inline cross-checks throughout all issue creation
 1. **Ask which template** - Present ALL templates below to the user; let them choose:
-!`gh repo view --json issueTemplates --jq '.issueTemplates[] | "   - **" + .name + "** — " + .about' 2>/dev/null || echo "   No issue templates found."`
+!`gh-list-issue-templates`
    Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
    If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
 2. **Fetch template content** - `gh-get-issue-template "Template Name"` to get the body; parse headers
@@ -272,7 +272,7 @@ Using passport.js for OAuth.
 
 **Available labels for this repository:**
 
-!`gh label list --sort name 2>/dev/null || echo "Could not fetch labels."`
+!`gh-label-list`
 
 **Use labels for metadata, not title prefixes:**
 
