@@ -78,7 +78,7 @@ Check off each criterion during Phase 2. Any unchecked criterion at Phase 4 beco
 
 If no issues are linked or no acceptance criteria are stated, note this and proceed.
 
-**Re-reviews (delta reviews):** When re-reviewing a PR after the author has pushed new commits in response to a prior review, follow [delta-review.md](delta-review.md) between Phase 1 and Phase 2. It provides finding-resolution classification (RESOLVED, CONTESTED, ACKNOWLEDGED, UNADDRESSED), severity-based persistence policy, and a structured preamble template. Skip for first-time reviews.
+**Re-reviews (delta reviews):** When re-reviewing a PR after the author has pushed new commits in response to a prior review, you MUST read and follow [delta-review.md](delta-review.md) between Phase 1 and Phase 2. It provides finding-resolution classification (RESOLVED, CONTESTED, ACKNOWLEDGED, UNADDRESSED), severity-based persistence policy, and the required preamble format (grouped bullet lists by status — not tables). Skip for first-time reviews.
 
 ## Phase 2: Code Review
 
