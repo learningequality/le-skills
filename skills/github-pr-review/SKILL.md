@@ -38,11 +38,21 @@ gh issue view <issue-number> --json title,body,labels
 gh api repos/{owner}/{repo} --jq '.default_branch'
 ```
 
+### Implementation Constraints
+
+Issue bodies frequently reference other issues, PRs, or codebase locations that constrain **how** the work should be done — not just what. These are implementation constraints:
+
+- **Cross-references** (`#1234`, `PR #567`): Fetch and read. They describe algorithms, interfaces, or prior decisions the PR must be consistent with.
+- **Codebase pointers** ("follow the pattern in X", "reuse the logic from Y"): Note the file paths for Phase 2.
+
+Save these alongside acceptance criteria. In Phase 2, verify the PR's approach is consistent with each constraint — a reimplementation that produces the same output is not the same as reusing the specified code.
+
 Summarize your understanding:
 - What is this PR trying to accomplish?
 - What issues/bugs does it address?
 - What branch is it targeting? What is the repo's default branch?
 - Are there acceptance criteria?
+- What implementation constraints exist? (cross-referenced issues, specified patterns, code to reuse)
 
 If PR description is empty and no issues are linked, note this as a finding.
 
@@ -76,6 +86,8 @@ After gathering context, list each acceptance criterion from linked issues as a 
 
 Check off each criterion during Phase 2. Any unchecked criterion at Phase 4 becomes a **blocking** finding (failure to meet stated acceptance criteria).
 
+**Approach, not just presence:** When a criterion specifies *how* something should work (an algorithm, a data source, a code path to reuse), verifying it means reading the referenced code and confirming the PR's implementation is consistent with it. "Does this feature exist?" is not sufficient — "Does it work the way the spec says it should?" is the bar.
+
 If no issues are linked or no acceptance criteria are stated, note this and proceed.
 
 **Re-reviews (delta reviews):** When re-reviewing a PR after the author has pushed new commits in response to a prior review, you MUST read and follow [delta-review.md](delta-review.md) between Phase 1 and Phase 2. It provides finding-resolution classification (RESOLVED, CONTESTED, ACKNOWLEDGED, UNADDRESSED), severity-based persistence policy, and the required preamble format (grouped bullet lists by status — not tables). Skip for first-time reviews.
@@ -105,9 +117,11 @@ Never infer line numbers from diff output. Always use `nl -ba`.
 
 ### Scope Verification
 
-If the PR has linked issues (from Phase 1), compare the changed file list against the scope described in those issues — title, body, acceptance criteria, and any explicit file lists.
+If the PR has linked issues (from Phase 1), verify scope in two dimensions:
 
-Files that fall outside the stated scope are a **blocking** finding: out-of-scope changes must be removed from the PR and submitted separately. Out-of-scope changes bypass issue tracking, make the PR harder to review, and can introduce unreviewed risk in areas the reviewer isn't expecting to scrutinize.
+**File scope:** Compare the changed file list against the scope described in those issues — title, body, acceptance criteria, and any explicit file lists. Files that fall outside the stated scope are a **blocking** finding: out-of-scope changes must be removed from the PR and submitted separately.
+
+**Feature scope:** Check whether the PR introduces functionality not described in any acceptance criterion or the issue body. New abstractions, optimizations, helper utilities, or behavioral additions that aren't called for add review burden and maintenance surface. Flag as **suggestion** — the author may have good reasons, but the reviewer and issue tracker should be aware of unspecified additions.
 
 If no issues are linked, skip scope verification — there is nothing to compare against.
 
@@ -149,6 +163,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
 - Are there worthwhile optimizations?
 - Does the code fit within the project's established patterns, conventions, and domain vocabulary? Are names specific and intention-revealing?
+- If the issue identified specific files or patterns to follow (from Phase 1 implementation constraints), read those files now and compare. Does the PR reuse existing code where directed, or does it reimplement? Reimplementation where reuse was specified is a **blocking** finding — it creates divergence between codepaths that should stay in sync.
 - Could it be more readable?
 - Does it have sufficient comments where needed?
 - Were existing comments preserved and updated to reflect changes, not stripped to "clean up"?
