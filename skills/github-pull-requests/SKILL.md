@@ -12,12 +12,18 @@ Create PRs using repository templates and monitor CI to completion.
 
 ## Core Workflow
 
-1. **Check PR template below** - Use the injected template to guide the PR body
-2. **Determine base branch** - `gh-get-target-branch <issue>`
-3. **Build iteratively** - Section by section following template
-4. **Create PR** - `gh pr create --base <branch> --body "$(cat <<'EOF' ... EOF)"`
-5. **Monitor CI** - `gh-ci wait`
-6. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
+**Steps 1-5 prepare the branch. Skip any step whose condition is already met — just move on silently.**
+
+1. **Determine base branch** - `gh-get-target-branch <issue>` or `gh-get-target-branch` (no issue). Always returns a branch name — falls back to repo default if no target branch in the issue.
+2. **Feature branch** - `git branch --show-current`. If on the base branch, `git checkout -b <name>`. Already on a feature branch → skip.
+3. **Up to date with base** - `git fetch origin <base> && git log HEAD..origin/<base> --oneline`. Behind → `git rebase origin/<base>`. Up to date → skip.
+4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
+5. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
+6. **Check PR template below** - Use the injected template to guide the PR body
+7. **Build iteratively** - Section by section following template
+8. **Create PR** - `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+9. **Monitor CI** - `gh-ci wait`
+10. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
 ## PR Template
 
@@ -25,14 +31,15 @@ Create PRs using repository templates and monitor CI to completion.
 
 ## Determine Base Branch
 
-If the PR fixes a specific issue, check whether the issue specifies a target branch:
-
 ```bash
-# Returns branch name (exit 0) or exits 1 if not specified
+# With a linked issue — checks issue body for target branch, falls back to repo default
 gh-get-target-branch <issue-ref>
+
+# Without a linked issue — returns the repo's default branch
+gh-get-target-branch
 ```
 
-Use the result as `--base` when creating the PR. If no target branch is found, fall back to the repo's default branch.
+Always returns a branch name. Use the result as `--base` when creating the PR.
 
 ## Brevity
 
@@ -258,14 +265,7 @@ Specifically, do NOT include:
 **Always create PRs as drafts.** The author marks it ready-for-review when they're satisfied, not the tool.
 
 ```bash
-# With target branch from issue (if found)
-gh pr create --draft --base <target-branch> --title "Short descriptive title" --body "$(cat <<'EOF'
-[Composed body from template sections]
-EOF
-)"
-
-# Without target branch (uses repo default)
-gh pr create --draft --title "Short descriptive title" --body "$(cat <<'EOF'
+gh pr create --draft --base <base-branch> --title "Short descriptive title" --body "$(cat <<'EOF'
 [Composed body from template sections]
 EOF
 )"
@@ -318,6 +318,9 @@ gh-ci wait
 
 ## Red Flags
 
+- Skipping straight to PR composition without running the pre-readiness steps (feature branch, rebase, commit, push)
+- Creating a PR from the base branch (e.g. `main`) instead of a feature branch
+- Leaving uncommitted changes when creating the PR
 - Composing the entire PR body in a single pass without per-section user confirmation
 - Running `gh pr create` before the user has explicitly approved the complete body
 - Treating "handle it" or "just create the PR" as permission to skip section-by-section building
