@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Extracts "Target Branch" from a GitHub issue body.
+# Determines the target branch for a PR.
 #
-# Usage: gh-get-target-branch <issue-ref>
+# Usage:
+#   gh-get-target-branch <issue-ref>   - Extract "Target Branch" from issue body
+#   gh-get-target-branch               - Return the repo's default branch
 #
 # Issue reference formats:
 #   123 or #123           - current repo
 #   repo#123              - same org, different repo
 #   owner/repo#123        - fully qualified
 #
+# When an issue is provided:
+#   - If the issue body contains a target branch, prints it
+#   - Otherwise falls back to the repo's default branch
+#
 # Prints the target branch name to stdout.
 # Exit codes:
 #   0 - target branch found and printed
-#   1 - no target branch in issue body (not an error, just means use default)
 #   2 - usage/fetch error
 
 set -euo pipefail
@@ -19,12 +24,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
 
-if [[ $# -ne 1 ]]; then
-  echo "Usage: gh-get-target-branch <issue-ref>" >&2
-  echo "Examples:" >&2
-  echo "  gh-get-target-branch 123" >&2
-  echo "  gh-get-target-branch kolibri#14099" >&2
-  exit 2
+get_default_branch() {
+  gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>/dev/null || {
+    echo "Error: could not determine default branch" >&2
+    exit 2
+  }
+}
+
+if [[ $# -eq 0 ]]; then
+  get_default_branch
+  exit 0
 fi
 
 ISSUE_REF="$1"
@@ -34,7 +43,8 @@ ISSUE_JSON=$(get_issue_json "$ISSUE_REF" "body") || exit 2
 BODY=$(echo "$ISSUE_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('body','') or '')")
 
 if [[ -z "$BODY" ]]; then
-  exit 1
+  get_default_branch
+  exit 0
 fi
 
 # Extract target branch — matches common formats:
@@ -47,5 +57,5 @@ BRANCH=$(echo "$BODY" | grep -oP -i 'target[\s_-]*branch[^a-zA-Z0-9_./-]*[:|][^a
 if [[ -n "$BRANCH" ]]; then
   echo "$BRANCH"
 else
-  exit 1
+  get_default_branch
 fi

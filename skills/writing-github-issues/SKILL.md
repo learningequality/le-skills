@@ -19,7 +19,7 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 **MANDATORY: Follow this sequence for EVERY issue:**
 
 0. **Multi-issue? Activate tracking** - If creating multiple related issues (sub-issues or a sequence), use `prerequisite-tracking` for inline cross-checks throughout all issue creation
-1. **Ask which template** - Present ALL templates below to the user; let them choose:
+1. **Ask which template** - The complete list of repo issue templates has already been fetched from GitHub and injected directly below. This IS the definitive result of template discovery for the target repository. Do NOT second-guess it by checking the filesystem, running `ls`, `gh api`, or any other command. Do NOT describe it as "built-in", "default", or "fallback" — it is the repo's actual template list. Just read it and present it to the user:
 !`gh-list-issue-templates`
    Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
    If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
@@ -270,7 +270,7 @@ Using passport.js for OAuth.
 
 ## Labels: Use, Don't Invent
 
-**Available labels for this repository:**
+**Available labels for this repository (already fetched and injected below — do NOT run `gh label list` or any API call to re-fetch):**
 
 !`gh-label-list`
 
@@ -361,6 +361,8 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - **Ignoring context from earlier in the session**
 - Writing full issue with all sections at once
 - Missing Acceptance Criteria section (ALWAYS required)
+- **Running commands to discover/list templates** (`ls .github/ISSUE_TEMPLATE/`, `gh api`, filesystem checks) — the template list is already injected into this skill; treat it as the definitive result, not a fallback
+- **Describing injected templates as "built-in", "default", or "fallback"** — they are the repo's actual templates, fetched from GitHub at skill load time
 - Showing only a subset of available templates instead of ALL templates
 - No "None (custom headers)" option in template choices
 - Skipping optional sections without asking the user
