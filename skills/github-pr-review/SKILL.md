@@ -15,8 +15,8 @@ Review PRs using a multi-phase process that mirrors human engineering review pra
 
 1. **Context Phase** - Understand what the PR is trying to accomplish
 2. **Code Review Phase** - Technical review with question-driven analysis
-3. **UI Verification Phase** *(conditional)* - Visual inspection of UI changes
-   - **Manual QA** *(conditional)* - Interactive testing of UI changes (web and native) when no blocking code issues found
+3. **UI Verification Phase** - Visual inspection and design conformance of UI changes. **REQUIRED when UI files are changed — do not skip, even if code review found blocking issues.**
+   - **Manual QA** - Interactive testing of UI changes (web and native)
 4. **Completeness Phase** - Verify the PR is whole and CI passes
 
 **Dependabot PRs:** If the PR author is `app/dependabot`, follow [reviewing-dependabot-prs.md](reviewing-dependabot-prs.md) instead of Phases 2-3. It replaces code review with dependency-specific risk analysis (semver classification, changelog extraction, compatibility checks).
@@ -64,7 +64,11 @@ If linked issues contain images (design mockups, wireframes, UI specs), extract 
 gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/issue-media
 ```
 
-Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3b.
+Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
+
+**Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria produced by `extracting-design-checklists`), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
+
+If design mockups exist but no Design Checklist was written, consider running `le-skills:extracting-design-checklists` on the mockup images to produce one before Phase 3.
 
 ### CI Status (check early)
 
@@ -233,7 +237,11 @@ When a blocking finding requires changes at many call sites (>5 locations):
 
 ## Phase 3: UI Verification
 
-This phase only runs when the file classification from Phase 2 includes UI-related files. Skip it entirely otherwise.
+**REQUIRED when UI files are changed. Do not skip.**
+
+If the file classification from Phase 2 includes UI-related files, this phase is mandatory — even if Phase 2 found blocking code issues. Code issues and UI issues are independent concerns; blocking code findings do not excuse skipping visual verification. Skip this phase ONLY when no UI files were changed.
+
+**Why this gets skipped (and why you must not):** By Phase 3, you've already formed opinions from code review and are eager to submit. UI verification feels like extra work that won't change your recommendation. But design conformance issues are invisible to code review — a PR can have perfect code and completely wrong UI. The Kolibri attendance PR (#14382) had clean code but the save modal was missing its title pattern, body text, summary box, and had wrong button labels. Code review alone would have approved it.
 
 ### Detection
 
@@ -268,16 +276,19 @@ If the manifest contains any `images`, `videos`, or `external_videos`, follow Pa
 
 Read each image path from the manifest's `images` array with the Read tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
 
-**Visual inspection checklist:**
-- Layout and alignment — are elements properly positioned?
+**Design spec verification (when design mockups or Design Checklist exist in linked issues):**
+
+If a Design Checklist exists, use `le-skills:ui-design-verification` in **checklist mode** — verify each item against the PR screenshots or the running app. If only design mockup images exist (no checklist), use **comparison mode** with the multi-pass methodology (content → layout → typography → colors → spacing → states).
+
+Design verification findings are inline review comments with severity labels. Content and layout mismatches (wrong labels, missing elements, different structure) are typically **blocking**. Imprecise matches that need DOM verification are **suggestion** until confirmed.
+
+**General visual inspection (always, regardless of design specs):**
 - Visual completeness — does the UI look finished, or are there missing elements?
 - Consistency — does it match the visual patterns established in the codebase?
 - Accessibility indicators — sufficient contrast, focus states visible, text readable? If a browser session is available, run `a11y` audit via `driving-a-browser` skill for axe-core verification.
 - Responsive concerns — does the layout suggest it might break at other viewport sizes?
 
 Cross-reference the visual state with the code changes from Phase 2.
-
-Include visual findings as inline review comments with severity labels, attached to the relevant UI files.
 
 ### Path B: No Screenshots Present
 
@@ -348,14 +359,25 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 | Auth required for pages | Check for test credentials in codebase; if not found, **blocking** finding |
 | Many UI files changed (10+) | Prioritize user-facing pages over internal components, note partial coverage |
 
+### Red Flags — Rationalizations for Skipping Phase 3
+
+| Excuse | Reality |
+|--------|---------|
+| "I already found blocking code issues" | Code issues and UI issues are independent. A PR can have clean code and wrong UI. |
+| "The screenshots look fine" | Glancing at screenshots is not verification. Run the multi-pass methodology. |
+| "No design spec exists" | Still do general visual inspection. Flag the lack of spec as a **suggestion**. |
+| "The UI changes are minor (just CSS)" | Minor CSS changes cause major visual regressions. Verify. |
+| "I'll mention it in the summary" | Mentioning is not verifying. Do the work. |
+| "Phase 2 took a long time, I should wrap up" | Thoroughness is the point. Don't shortchange UI review because code review was long. |
+
 ### Integration with Review Output
 
 - Visual findings become inline comments on the relevant UI source files, using the same severity labels as Phase 2
-- The review summary (in the `body` of the review submission) includes a brief "Visual Inspection" note when this phase ran, stating what was verified and any concerns
+- The review summary (in the `body` of the review submission) includes a brief "Visual Inspection" note when this phase ran, stating what was verified and any concerns. **If Phase 3 was skipped (no UI files), state that explicitly.** If Phase 3 ran, summarize what was compared and the outcome.
 
 ### Phase 3b: Manual QA
 
-**This phase is REQUIRED when the PR contains UI-related files.** Do not skip it.
+**REQUIRED when the PR contains UI-related files.** Do not skip it — not even when Phase 2 found blocking code issues.
 
 Use the `driving-a-browser` skill to interactively test UI changes in a browser. Follow [manual-qa.md](manual-qa.md) for the QA-specific workflow: plan test scenarios from the PR context and acceptance criteria, execute them with screenshots and a11y audits, attribute findings to the PR vs pre-existing issues, and report as inline review comments.
 

@@ -83,7 +83,7 @@ Does this capture it?"
 - When creating sub-tasks, include relevant image URLs in a "Design Spec" section
 - Use GitHub image URLs directly (e.g., `https://github.com/user-attachments/assets/...`)
 
-**Use Figma designs when a Figma URL is provided.** See `references/figma-integration.md` for the `figma-explore.py` workflow.
+**Extract a Design Checklist when design specs are present.** If the issue includes design mockups (images, Figma exports, screenshots), use `le-skills:extracting-design-checklists` to produce a structured, verifiable visual checklist. Add it as a **Design Checklist** section after Acceptance Criteria. This gives implementers specific visual targets and reviewers a verification list.
 
 **Counter-rationalizations:**
 - "I can draft something reasonable" → Your guess ≠ their intent. Ask.
@@ -172,6 +172,22 @@ After going through all template sections, always add:
 **Use GitHub checkbox syntax (`- [ ]`)** for interactive tracking.
 
 **Why mandatory:** Acceptance criteria define "done" and prevent scope creep. Without them, issues are incomplete.
+
+## Design Checklist - When Design Specs Exist
+
+**If the issue has design mockups attached (images, Figma exports, screenshots), add a Design Checklist section after Acceptance Criteria.**
+
+Use `le-skills:extracting-design-checklists` to produce it. The checklist covers visual properties only (colors, typography, spacing, layout, states) — behavioral criteria stay in Acceptance Criteria.
+
+```markdown
+## Acceptance Criteria
+- [ ] [Behavioral criteria here]
+
+## Design Checklist
+[Output of extracting-design-checklists skill]
+```
+
+**Why separate from AC:** Visual properties are mechanically verifiable via DOM inspection and screenshots. Mixing them with behavioral AC dilutes both. Keeping them separate lets reviewers use `le-skills:ui-design-verification` to systematically verify the design checklist during PR review.
 
 ## Specific Enough to Implement
 
@@ -389,6 +405,11 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - [ ] Confirmed each section before moving on
 - [ ] Included design spec images from parent issue where relevant
 
+**Design:**
+- [ ] If design specs are present, extracted Design Checklist via `extracting-design-checklists`
+- [ ] Design Checklist is in a separate section from Acceptance Criteria
+- [ ] Visual properties only in Design Checklist (no behavioral criteria)
+
 **Criteria:**
 - [ ] Outcomes, not steps
 - [ ] Context is fine
@@ -405,5 +426,4 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship
 - `gh-add-blocked-by <blocked-issue> <blocker-issue>` - Add blocking relationship
-- `figma-explore.py list <url>` - List frames in a Figma file
-- `figma-explore.py export <url> <node-id>` - Export a frame as PNG
+- `le-skills:extracting-design-checklists` - Convert design spec images into verifiable visual checklists
