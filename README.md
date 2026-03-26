@@ -32,7 +32,6 @@ Add to your `~/.claude/settings.json`:
   "env": {
     "GITHUB_TOKEN": "fine_grained_permissions_token",
     "IMGUR_CLIENT_ID": "your_imgur_client_id",
-    "FIGMA_TOKEN": "your_read_scoped_figma_token"
   }
 }
 ```
@@ -60,7 +59,6 @@ This plugin includes helper scripts. Each skill looks for these scripts in the p
 
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `upload-to-imgur` - Image hosting for PR screenshots
-- `figma-explore.py` - Figma file exploration and frame export
 - `gh-get-issue-template` - Fetch issue template body by name
 - `gh-ci {status,wait,failures,logs}` - CI monitoring
 - `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-complexity` - Issue management
