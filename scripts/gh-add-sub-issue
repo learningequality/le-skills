@@ -7,8 +7,10 @@
 #   repo#123              - same org, different repo
 #   owner/repo#123        - fully qualified
 #
-# Example: gh-add-sub-issue kolibri#100 kolibri#123
-#   This makes issue #123 a sub-issue of #100
+# Examples:
+#   gh-add-sub-issue 100 123
+#   gh-add-sub-issue kolibri#100 kolibri#123
+#   gh-add-sub-issue learningequality/kolibri-ecosystem#48 learningequality/kolibri#123
 
 set -euo pipefail
 
@@ -18,9 +20,9 @@ source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
 if [[ $# -ne 2 ]]; then
   echo "Usage: gh-add-sub-issue <parent-issue> <child-issue>" >&2
   echo "Examples:" >&2
-  echo "  gh-add-sub-issue 100 123              # current repo" >&2
-  echo "  gh-add-sub-issue kolibri#100 kolibri#123" >&2
-  echo "  This makes the child a sub-issue of the parent" >&2
+  echo "  gh-add-sub-issue 100 123                 # current repo" >&2
+  echo "  gh-add-sub-issue kolibri#100 kolibri#123  # same org" >&2
+  echo "  gh-add-sub-issue org/repo-a#100 org/repo-b#123  # cross-repo" >&2
   exit 1
 fi
 

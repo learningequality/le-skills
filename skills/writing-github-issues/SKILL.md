@@ -345,8 +345,11 @@ This issue blocks #456
 
 **Sub-issues (parent/child):**
 ```bash
-# Add issue #123 as sub-issue of #100
+# Add issue #123 as sub-issue of #100 (same repo)
 gh-add-sub-issue 100 123
+
+# Cross-repo: add kolibri#123 as sub-issue of kolibri-ecosystem#48
+gh-add-sub-issue learningequality/kolibri-ecosystem#48 learningequality/kolibri#123
 ```
 
 **Blocking relationships:**
