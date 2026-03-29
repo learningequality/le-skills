@@ -74,6 +74,19 @@ test_parse_full_qualified() {
   fi
 }
 
+test_parse_cross_repo() {
+  # Cross-repo: parent and child from different repos (issue #58 scenario)
+  local parent child
+  parent=$(parse_issue_ref "learningequality/kolibri-ecosystem#48")
+  child=$(parse_issue_ref "learningequality/kolibri#14468")
+  if [[ "$parent" == "learningequality/kolibri-ecosystem 48" ]] && \
+     [[ "$child" == "learningequality/kolibri 14468" ]]; then
+    pass "cross-repo: parent='$parent', child='$child'"
+  else
+    fail "cross-repo: expected 'learningequality/kolibri-ecosystem 48' + 'learningequality/kolibri 14468', got '$parent' + '$child'"
+  fi
+}
+
 test_parse_invalid_format() {
   if parse_issue_ref "invalid" 2>/dev/null; then
     fail "parse_issue_ref 'invalid' should have failed"
@@ -126,6 +139,7 @@ test_parse_just_number
 test_parse_hash_number
 test_parse_repo_hash_number
 test_parse_full_qualified
+test_parse_cross_repo
 test_parse_invalid_format
 test_parse_repo_no_owner_fails
 test_format_issue_ref_number
