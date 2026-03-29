@@ -33,9 +33,11 @@ parse_issue_ref() {
     # If repo doesn't contain /, infer owner from current repo
     if [[ "$repo" != *"/"* ]]; then
       owner=$(get_current_owner)
-      if [[ -n "$owner" ]]; then
-        repo="${owner}/${repo}"
+      if [[ -z "$owner" ]]; then
+        echo "Error: Cannot determine repo owner for '$1'. Use fully qualified format: owner/repo#number" >&2
+        return 1
       fi
+      repo="${owner}/${repo}"
     fi
 
     echo "$repo" "$number"

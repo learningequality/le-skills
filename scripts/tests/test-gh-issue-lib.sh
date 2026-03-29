@@ -25,6 +25,10 @@ fail() {
   TESTS_FAILED=$((TESTS_FAILED + 1))
 }
 
+reset_mocks() {
+  source "$SCRIPT_DIR/../lib/gh-issue-lib.sh"
+}
+
 # Test parse_issue_ref with various formats
 test_parse_just_number() {
   local result
@@ -47,14 +51,17 @@ test_parse_hash_number() {
 }
 
 test_parse_repo_hash_number() {
+  get_current_owner() { echo "testowner"; }
+
   local result
   result=$(parse_issue_ref "kolibri#789")
-  # Should expand to owner/repo format
-  if [[ "$result" =~ ^[a-zA-Z0-9_.-]+/kolibri\ 789$ ]]; then
+  if [[ "$result" == "testowner/kolibri 789" ]]; then
     pass "parse_issue_ref 'kolibri#789' -> '$result'"
   else
-    fail "parse_issue_ref 'kolibri#789' expected 'owner/kolibri 789', got '$result'"
+    fail "parse_issue_ref 'kolibri#789' expected 'testowner/kolibri 789', got '$result'"
   fi
+
+  reset_mocks
 }
 
 test_parse_full_qualified() {
@@ -75,6 +82,18 @@ test_parse_invalid_format() {
   fi
 }
 
+test_parse_repo_no_owner_fails() {
+  get_current_owner() { echo ""; }
+
+  if result=$(parse_issue_ref "kolibri#123" 2>/dev/null); then
+    fail "parse_issue_ref 'kolibri#123' with no owner should fail, got '$result'"
+  else
+    pass "parse_issue_ref 'kolibri#123' with no owner correctly fails"
+  fi
+
+  reset_mocks
+}
+
 test_format_issue_ref_number() {
   local result
   result=$(format_issue_ref "123")
@@ -86,14 +105,17 @@ test_format_issue_ref_number() {
 }
 
 test_format_issue_ref_repo() {
+  get_current_owner() { echo "testowner"; }
+
   local result
   result=$(format_issue_ref "kolibri#456")
-  # Should include the expanded owner/repo
-  if [[ "$result" =~ kolibri#456$ ]]; then
+  if [[ "$result" == "testowner/kolibri#456" ]]; then
     pass "format_issue_ref 'kolibri#456' -> '$result'"
   else
-    fail "format_issue_ref 'kolibri#456' expected to end with 'kolibri#456', got '$result'"
+    fail "format_issue_ref 'kolibri#456' expected 'testowner/kolibri#456', got '$result'"
   fi
+
+  reset_mocks
 }
 
 # Run tests
@@ -105,6 +127,7 @@ test_parse_hash_number
 test_parse_repo_hash_number
 test_parse_full_qualified
 test_parse_invalid_format
+test_parse_repo_no_owner_fails
 test_format_issue_ref_number
 test_format_issue_ref_repo
 
