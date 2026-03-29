@@ -11,7 +11,18 @@
 # Usage: get_current_owner
 # Output: prints the owner (e.g., "learningequality")
 get_current_owner() {
-  gh repo view --json owner --jq '.owner.login' 2>/dev/null
+  local owner
+  # Try gh CLI first (requires auth)
+  owner=$(gh repo view --json owner --jq '.owner.login' 2>/dev/null)
+  if [[ -n "$owner" ]]; then
+    echo "$owner"
+    return
+  fi
+  # Fall back to parsing git remote URL
+  local url
+  url=$(git remote get-url origin 2>/dev/null) || return 0
+  # Handle HTTPS (github.com/OWNER/repo) and SSH (github.com:OWNER/repo)
+  echo "$url" | sed -n 's|.*github\.com[:/]\([^/]*\)/.*|\1|p'
 }
 
 # Parse issue reference into full repo (owner/repo) and number components

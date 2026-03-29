@@ -107,6 +107,24 @@ test_parse_repo_no_owner_fails() {
   reset_mocks
 }
 
+test_get_current_owner_git_remote_fallback() {
+  # Simulate: gh fails but git remote has owner info
+  get_current_owner() {
+    local url="https://github.com/testorg/testrepo.git"
+    echo "$url" | sed -n 's|.*github\.com[:/]\([^/]*\)/.*|\1|p'
+  }
+
+  local result
+  result=$(parse_issue_ref "kolibri#789")
+  if [[ "$result" == "testorg/kolibri 789" ]]; then
+    pass "git remote fallback: parse_issue_ref 'kolibri#789' -> '$result'"
+  else
+    fail "git remote fallback: parse_issue_ref 'kolibri#789' expected 'testorg/kolibri 789', got '$result'"
+  fi
+
+  reset_mocks
+}
+
 test_format_issue_ref_number() {
   local result
   result=$(format_issue_ref "123")
@@ -142,6 +160,7 @@ test_parse_full_qualified
 test_parse_cross_repo
 test_parse_invalid_format
 test_parse_repo_no_owner_fails
+test_get_current_owner_git_remote_fallback
 test_format_issue_ref_number
 test_format_issue_ref_repo
 
