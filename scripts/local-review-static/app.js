@@ -194,10 +194,12 @@ function getFileAndLine(row) {
     return { file: fileName, line: parseInt(lineNum) || 0 };
 }
 
-function showCommentForm(row) {
+function showCommentForm(row, defaults) {
     if (row.nextElementSibling?.classList.contains("comment-form-row")) return;
 
     const { file, line } = getFileAndLine(row);
+    const defaultSeverity = defaults?.severity || "suggestion";
+    const defaultBody = defaults?.body || "";
 
     const formRow = document.createElement("tr");
     formRow.className = "comment-form-row";
@@ -206,12 +208,12 @@ function showCommentForm(row) {
             <div class="comment-form">
                 <div class="comment-form-header">${escapeHtml(file)}:${line}</div>
                 <div class="comment-form-severity">
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="blocking"><span class="severity-label blocking">Blocking</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="suggestion" checked><span class="severity-label suggestion">Suggestion</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="nitpick"><span class="severity-label nitpick">Nitpick</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="praise"><span class="severity-label praise">Praise</span></label>
+                    <label class="severity-option"><input type="radio" name="severity-${line}" value="blocking"${defaultSeverity === "blocking" ? " checked" : ""}><span class="severity-label blocking">Blocking</span></label>
+                    <label class="severity-option"><input type="radio" name="severity-${line}" value="suggestion"${defaultSeverity === "suggestion" ? " checked" : ""}><span class="severity-label suggestion">Suggestion</span></label>
+                    <label class="severity-option"><input type="radio" name="severity-${line}" value="nitpick"${defaultSeverity === "nitpick" ? " checked" : ""}><span class="severity-label nitpick">Nitpick</span></label>
+                    <label class="severity-option"><input type="radio" name="severity-${line}" value="praise"${defaultSeverity === "praise" ? " checked" : ""}><span class="severity-label praise">Praise</span></label>
                 </div>
-                <textarea class="comment-textarea" placeholder="Add your review comment..." rows="3"></textarea>
+                <textarea class="comment-textarea" placeholder="Add your review comment..." rows="3">${escapeHtml(defaultBody)}</textarea>
                 <div class="comment-form-actions">
                     <button class="btn comment-cancel">Cancel</button>
                     <button class="btn btn-primary comment-save">Save</button>
@@ -276,10 +278,11 @@ function saveComment(formRow, file, line) {
     });
 
     formRow.querySelector(".comment-edit").addEventListener("click", () => {
+        const editDefaults = { body: comment.body, severity: comment.severity };
         state.comments = state.comments.filter(c => c.id !== comment.id);
-        formRow.remove();
         const prevRow = formRow.previousElementSibling;
-        if (prevRow) showCommentForm(prevRow);
+        formRow.remove();
+        if (prevRow) showCommentForm(prevRow, editDefaults);
     });
 }
 
