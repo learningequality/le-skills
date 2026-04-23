@@ -14,6 +14,51 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 
 **Raw materials provided?** If user provides meeting notes, feedback docs, specs, or other unstructured materials for a feature issue, see `references/prd-mode.md` for the extraction, interview, and transition workflow. Enter PRD mode **before** the normal workflow.
 
+## Template Discovery Is Already Done — Do Not Redo It
+
+**The injected template list in Step 1 of Core Workflow IS the authoritative, final answer for this repo.** The `gh-list-issue-templates` command runs at skill-load time and queries GitHub's `issueTemplates` API directly, which covers form templates (`.github/ISSUE_TEMPLATE/*.yml`), markdown templates (`.github/ISSUE_TEMPLATE/*.md`), and single-file templates (`.github/ISSUE_TEMPLATE.md`). Whatever the injected output shows — including `No issue templates found.` — is the final answer. It is not stale, not a subset, not a cache of a snapshot: it was fetched seconds ago at load time.
+
+### Forbidden template-discovery commands
+
+Do NOT run any of these unprompted, under any conditions. Only run them if the user explicitly instructs you to ignore the injected list and check directly:
+
+- `gh api repos/<owner>/<repo>/contents/.github/ISSUE_TEMPLATE`
+- `gh api repos/<owner>/<repo>/contents/.github`
+- `gh api repos/<owner>/<repo>/contents/ISSUE_TEMPLATE.md`
+- `ls .github/ISSUE_TEMPLATE/`, `ls .github/`
+- `find . -path '*ISSUE_TEMPLATE*'`, `find .github -type f`
+- `cat .github/ISSUE_TEMPLATE/*`, `Read` on any `.github/ISSUE_TEMPLATE/*` path
+- `gh repo view --json issueTemplates` (the injected script already runs this)
+- Re-running `gh-list-issue-templates` "to refresh" — it already ran at load time; the output will be identical
+- Any retry or variant of the above
+
+**Why the prohibition is absolute:** GitHub organizations can define issue templates in a separate `.github` repository at the org level, and those templates are inherited by every repo in the org. They do NOT live in the current repo's file tree. `gh api repos/<owner>/<current-repo>/contents/.github/ISSUE_TEMPLATE` and `ls .github/ISSUE_TEMPLATE/` will miss them entirely — the templates literally aren't there. The `issueTemplates` GraphQL field (which the injected script uses) resolves all of this correctly: per-repo templates AND org-inherited templates, in every supported path. It is the source of truth GitHub uses for its own UI. Any file-tree-based discovery will give you a wrong answer on org-template repos and waste turns chasing 404s.
+
+### What to do when the injection looks wrong
+
+| Situation | What it means | What to do |
+|-----------|---------------|------------|
+| Injected list is empty (`No issue templates found.`) | The repo has no GitHub-registered templates | Offer "None (custom headers)" and proceed — do NOT browse `.github/` |
+| Injected list is missing a template the user names | The user's memory is stale, the template was renamed, or it isn't a registered template | Show the user the injected list verbatim; ask them to pick from it OR provide custom headers. Do NOT browse the filesystem to "find" their template |
+| `gh-get-issue-template "Name"` returns "Template not found" | The name does not match the injected list exactly | Re-read the injected list for exact casing/spelling (e.g., `Bug report` vs `Bug Report`) and retry with the exact string. If still not found, tell the user |
+| User insists the template exists and names it | Call `gh-get-issue-template "<exact name>"` with their string once | Trust that call's result; if it fails, tell the user the injected list does not contain it |
+
+**If the user explicitly says "run `gh api` / `ls .github/` to check yourself," only then run it.** Unprompted file-tree browsing is forbidden.
+
+### Rationalizations (stop if you catch yourself thinking any of these)
+
+| Excuse | Reality |
+|--------|---------|
+| "The injected list may be stale — let me refresh it" | It's not stale. It ran at skill-load time, seconds ago. Re-running returns identical output. |
+| "The injected list seems incomplete" | The `issueTemplates` API is GitHub's source of truth. If a template is missing, it isn't registered as an issue template. |
+| "I'll just verify with `gh api` to make sure" | Verifying an authoritative API with a less-reliable one is noise, not verification. |
+| "`gh-get-issue-template` failed, so I need to find the templates" | The name was wrong. Re-read the injected list; don't browse the file tree. |
+| "The user is confident, so I should double-check" | If the injected list contradicts the user, tell the user. Don't run discovery behind their back. |
+| "`ls .github/ISSUE_TEMPLATE/` is fast and harmless" | Speed isn't the concern — trust is. The injected list is what you present. |
+| "I'll just `cat` the template file directly" | `gh-get-issue-template` handles the canonical location. Reading files directly bypasses the API. |
+| "The repo uses a non-standard template path" | If GitHub doesn't recognize it, it's not a functional issue template. Use "None (custom headers)". |
+| "Let me check `.github/ISSUE_TEMPLATE/` in this repo to find it" | Org-level templates live in a SEPARATE `.github` repo at the org level, not in this repo's file tree. Browsing this repo's filesystem will miss them and return a misleading "not present" result. Only `gh-list-issue-templates` (which uses the `issueTemplates` API) resolves both repo-level and org-level templates. |
+
 ## Core Workflow
 
 **MANDATORY: Follow this sequence for EVERY issue:**
