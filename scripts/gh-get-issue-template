@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# Fetch a GitHub issue template body by name
+# Fetch a GitHub issue template by name.
+#
+# Returns the template as a YAML frontmatter block (name, about, title, type,
+# labels, assignees) followed by the body. All fields come from GitHub's
+# `issueTemplates` GraphQL API, which resolves both repo-level and
+# org-inherited templates. Fields are only emitted when the API provides them.
+#
 # Usage: gh-get-issue-template <template_name>
 #
 # Example:
@@ -16,11 +22,51 @@ fi
 
 template_name="$1"
 
-body=$(gh repo view --json issueTemplates 2>/dev/null | jq -r --arg name "$template_name" '.issueTemplates[] | select(.name == $name) | .body')
+nameWithOwner=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
+owner="${nameWithOwner%%/*}"
+repo="${nameWithOwner#*/}"
 
-if [ -z "$body" ] || [ "$body" = "null" ]; then
+json=$(gh api graphql \
+  -H "GraphQL-Features: issue_types" \
+  -f query='
+    query($owner: String!, $repo: String!) {
+      repository(owner: $owner, name: $repo) {
+        issueTemplates {
+          name
+          about
+          title
+          filename
+          body
+          type { name }
+          labels(first: 50) { nodes { name } }
+          assignees(first: 20) { nodes { login } }
+        }
+      }
+    }
+  ' \
+  -f owner="$owner" -f repo="$repo" 2>/dev/null \
+  | jq --arg name "$template_name" '.data.repository.issueTemplates[] | select(.name == $name)')
+
+if [ -z "$json" ] || [ "$json" = "null" ]; then
   echo "Template not found: ${template_name}" >&2
   exit 1
 fi
 
+name=$(echo "$json" | jq -r '.name // empty')
+about=$(echo "$json" | jq -r '.about // empty')
+title=$(echo "$json" | jq -r '.title // empty')
+type_name=$(echo "$json" | jq -r '.type.name // empty')
+labels=$(echo "$json" | jq -r '[.labels.nodes[].name] | if length > 0 then "[" + join(", ") + "]" else "" end')
+assignees=$(echo "$json" | jq -r '[.assignees.nodes[].login] | if length > 0 then "[" + join(", ") + "]" else "" end')
+body=$(echo "$json" | jq -r '.body // empty')
+
+echo "---"
+[ -n "$name" ]      && printf 'name: %s\n' "$name"
+[ -n "$about" ]     && printf 'about: %s\n' "$about"
+[ -n "$title" ]     && printf 'title: %s\n' "$title"
+[ -n "$type_name" ] && printf 'type: %s\n' "$type_name"
+[ -n "$labels" ]    && printf 'labels: %s\n' "$labels"
+[ -n "$assignees" ] && printf 'assignees: %s\n' "$assignees"
+echo "---"
+echo ""
 echo "$body"

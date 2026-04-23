@@ -58,6 +58,8 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 | "I'll just `cat` the template file directly" | `gh-get-issue-template` handles the canonical location. Reading files directly bypasses the API. |
 | "The repo uses a non-standard template path" | If GitHub doesn't recognize it, it's not a functional issue template. Use "None (custom headers)". |
 | "Let me check `.github/ISSUE_TEMPLATE/` in this repo to find it" | Org-level templates live in a SEPARATE `.github` repo at the org level, not in this repo's file tree. Browsing this repo's filesystem will miss them and return a misleading "not present" result. Only `gh-list-issue-templates` (which uses the `issueTemplates` API) resolves both repo-level and org-level templates. |
+| "I need the template frontmatter to know the `type` field for `gh-set-issue-type`" | `gh-get-issue-template` already returns the full frontmatter (`type`, `labels`, `assignees`, `about`, `title`) — it's right there in the output. Re-read your own prior tool output instead of fetching the file. |
+| "I'll just read the raw template file to get the frontmatter" | See above — frontmatter is in the `gh-get-issue-template` output. If it's not, the API doesn't expose it for this template and reading the file won't help. |
 
 ## Core Workflow
 
@@ -68,11 +70,11 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 !`gh-list-issue-templates`
    Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
    If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
-2. **Fetch template content** - `gh-get-issue-template "Template Name"` to get the body; parse headers
+2. **Fetch template content** - `gh-get-issue-template "Template Name"` returns a YAML frontmatter block (`name`, `about`, `title`, `type`, `labels`, `assignees` when set) followed by the body. Parse `## Heading` patterns from the body; keep the frontmatter for step 6.
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Create issue** - Use composed body with `gh issue create --body`
-6. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
+6. **Set issue type** - If the template frontmatter from step 2 has a `type:` field, run `gh-set-issue-type <issue-ref> <type>` with that value. If there's no `type:` field in the frontmatter, skip this step — do NOT read the template file directly to find one, and do NOT guess.
 7. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
 8. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
@@ -84,7 +86,23 @@ After user chooses a template:
 gh-get-issue-template "Template Name"
 ```
 
-**Parse template headers:** Look for `## Heading` patterns to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
+**Output shape:** YAML frontmatter (when the API exposes it) followed by a blank line and the body:
+
+```
+---
+name: Report a bug
+about: Report a bug to help us improve
+title: [Brief description]
+type: Bug
+labels: [bug]
+---
+
+<body of the template>
+```
+
+**Use the frontmatter — do not re-fetch it.** The frontmatter is the authoritative source for the template's `type`, `labels`, `assignees`, and suggested `title`. Keep it in context for later steps (especially step 6, Set issue type). If a field is absent from the frontmatter, the API doesn't expose it — reading the raw template file would not help and is forbidden by the rules above.
+
+**Parse template headers:** Look for `## Heading` patterns in the body to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
 
 **Don't use `--template` flag** - it conflicts with `--body`. Fetch template to guide writing, then create with composed body.
 
