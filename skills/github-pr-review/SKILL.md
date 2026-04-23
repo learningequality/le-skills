@@ -515,7 +515,7 @@ Before finalizing your review, re-evaluate each finding's severity against the p
 
 3. **Distinguish "could be better" from "should be changed":** A **suggestion** says "consider doing X"; it does NOT imply the current approach is wrong. Frame suggestions as options, not criticisms.
 
-- `line`: absolute line number from `nl -ba`
+- `line`: a line inside a diff hunk for the chosen `side`. `nl -ba` file line numbers are not automatically valid — verify each line falls within a `@@ -os,oc +ns,nc @@` hunk range (`[ns, ns+nc-1]` for RIGHT, `[os, os+oc-1]` for LEFT) using `gh pr diff <pr-number> -- path/to/file` before submitting.
 - `side`: `RIGHT` for additions/unchanged, `LEFT` for deletions
 - Prefix each comment body with severity in bold
 
@@ -531,5 +531,5 @@ Provide:
 
 ## Common Errors
 
-- 422 "line must be part of the diff" / "pull request review thread position is invalid": line not in diff. Move the finding to a "Comments on lines not in diff" section at the end of the review body. Keep it terse: `**file:line** — **severity:** [one-sentence finding]`
+- 422 "Line could not be resolved" / "line must be part of the diff" / "pull request review thread position is invalid": line not in diff. Move the finding to a "Comments on lines not in diff" section at the end of the review body. Keep it terse: `**file:line** — **severity:** [one-sentence finding]`. Do not retry by guessing different line numbers, and do not post test/probe reviews to the live PR to discover which lines are accepted — parse hunk headers locally instead.
 - Auth error: run `gh auth login`
