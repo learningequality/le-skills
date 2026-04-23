@@ -278,12 +278,12 @@ EOF
 
 | Command | Purpose |
 |---------|---------|
-| `gh-ci status [branch]` | Check current CI status |
-| `gh-ci wait [branch]` | Poll until CI completes |
-| `gh-ci failures [branch]` | Get failed job details |
-| `gh-ci logs [branch] [lines]` | Get failure logs |
+| `gh-ci status [sha\|branch]` | Check CI status for the commit |
+| `gh-ci wait [sha\|branch] [attempts]` | Poll until all runs complete (default 60 × 10s) |
+| `gh-ci failures [sha\|branch]` | Get failed job details |
+| `gh-ci logs [sha\|branch] [lines]` | Get failure logs |
 
-All default to current branch.
+Queries are **SHA-scoped** (not branch-scoped), so results aren't contaminated by stale runs from earlier pushes to the same branch. Target defaults to HEAD. A "pass" requires every workflow run for the commit to be completed and success-like. Exit codes: `0`=success, `1`=failed, `2`=no runs yet or wait timed out, `3`=still running (status only).
 
 ```bash
 # After push, wait for CI

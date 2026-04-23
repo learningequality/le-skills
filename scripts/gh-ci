@@ -1,82 +1,135 @@
 #!/usr/bin/env bash
-# CI helper using Actions API (workaround for fine-grained PATs)
+# CI helper using the GitHub Actions REST API (workaround for fine-grained
+# PATs, which break `gh pr checks`).
+#
+# Queries are SHA-scoped rather than branch-scoped, so stale runs from prior
+# pushes on the same branch can't cause false positives. A "pass" result
+# requires EVERY workflow run for the commit to be completed with a
+# success-like conclusion (success, skipped, or neutral).
 #
 # Usage:
-#   gh-ci status   [branch]              Check current CI status
-#   gh-ci wait     [branch] [attempts]   Poll until CI completes (default 30 attempts)
-#   gh-ci failures [branch]              Get failed job details
-#   gh-ci logs     [branch] [lines]      Get failure logs (default 200 lines)
+#   gh-ci status   [sha|branch]                  Check CI status for the commit
+#   gh-ci wait     [sha|branch] [max_attempts]   Poll until all runs complete (default 60, 10s each)
+#   gh-ci failures [sha|branch]                  Show failed job details
+#   gh-ci logs     [sha|branch] [lines]          Show failure logs (default 200)
+#
+# Target defaults to HEAD. Accepts a full/short SHA or branch name.
+#
+# Exit codes:
+#   0  all runs complete, all success-like
+#   1  all runs complete, at least one failed
+#   2  no runs for SHA yet, or wait timed out
+#   3  runs still queued/in-progress (status only; wait keeps polling)
 
-set -euo pipefail
+set -uo pipefail
 
 cmd="${1:-}"
 shift 2>/dev/null || true
 
-branch="${1:-$(git branch --show-current)}"
+target="${1:-HEAD}"
+if ! sha=$(git rev-parse --verify "$target" 2>/dev/null); then
+  echo "Cannot resolve '$target' to a commit SHA" >&2
+  exit 1
+fi
+short="${sha:0:7}"
 repo=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
 
-get_run_id() {
-  local run_id
-  run_id=$(gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
-    --jq '.workflow_runs[0].id')
-  if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
-    echo "No CI runs found for branch: $branch" >&2
-    exit 1
+fetch_runs() {
+  gh api --paginate "/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100" \
+    --jq '[.workflow_runs[] | {id, name, status, conclusion, html_url}]'
+}
+
+# Writes a one-line summary (and failure details if any) to stdout.
+# Return code: 0 all success-like, 1 any failed, 2 no runs, 3 still running.
+classify() {
+  local json="$1"
+  local total
+  total=$(jq 'length' <<<"$json")
+
+  if [ "$total" = "0" ]; then
+    printf '%s: no workflow runs yet for this commit\n' "$short"
+    return 2
   fi
-  echo "$run_id"
+
+  local queued in_progress
+  queued=$(jq '[.[] | select(.status == "queued")] | length' <<<"$json")
+  in_progress=$(jq '[.[] | select(.status == "in_progress")] | length' <<<"$json")
+  if [ "$queued" -gt 0 ] || [ "$in_progress" -gt 0 ]; then
+    local completed=$((total - queued - in_progress))
+    printf '%s: %s runs — %s queued, %s in_progress, %s completed\n' \
+      "$short" "$total" "$queued" "$in_progress" "$completed"
+    return 3
+  fi
+
+  local failed
+  failed=$(jq '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")] | length' <<<"$json")
+  if [ "$failed" -gt 0 ]; then
+    printf '%s: %s runs completed — %s failed:\n' "$short" "$total" "$failed"
+    jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | "  \(.name): \(.conclusion) — \(.html_url)"' <<<"$json"
+    return 1
+  fi
+
+  printf '%s: %s runs completed — all success-like\n' "$short" "$total"
+  return 0
 }
 
 case "$cmd" in
   status)
-    gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
-      --jq '.workflow_runs[0] | {name, status, conclusion, html_url}'
+    json=$(fetch_runs)
+    classify "$json"
+    exit $?
     ;;
 
   wait)
-    max_attempts="${2:-30}"
+    max_attempts="${2:-60}"
     for ((i=1; i<=max_attempts; i++)); do
-      result=$(gh api "/repos/${repo}/actions/runs?branch=${branch}&per_page=1" \
-        --jq '.workflow_runs[0] | {status, conclusion}')
-
-      echo "$(date +%H:%M:%S) - $result"
-
-      if echo "$result" | grep -q '"status":"completed"'; then
-        conclusion=$(echo "$result" | grep -o '"conclusion":"[^"]*"' | cut -d'"' -f4)
-        if [ "$conclusion" = "success" ]; then
-          echo "CI passed!"
-          exit 0
-        else
-          echo "CI failed with conclusion: $conclusion"
-          exit 1
-        fi
+      json=$(fetch_runs)
+      printf '%s (attempt %s/%s) ' "$(date +%H:%M:%S)" "$i" "$max_attempts"
+      classify "$json"
+      rc=$?
+      if [ "$rc" = "0" ] || [ "$rc" = "1" ]; then
+        exit "$rc"
       fi
-
       sleep 10
     done
-
-    echo "Timeout waiting for CI after $max_attempts attempts"
+    echo "Timed out after $max_attempts attempts (last state still pending)" >&2
     exit 2
     ;;
 
   failures)
-    run_id=$(get_run_id)
-    gh api "/repos/${repo}/actions/runs/${run_id}/jobs" \
-      --jq '.jobs[] | select(.conclusion=="failure") | {name, conclusion, failed_steps: [.steps[] | select(.conclusion=="failure") | .name]}'
+    json=$(fetch_runs)
+    echo "$json" | jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .id' | \
+    while read -r run_id; do
+      [ -z "$run_id" ] && continue
+      gh api "/repos/${repo}/actions/runs/${run_id}/jobs" \
+        --jq '.jobs[] | select(.conclusion=="failure") | {name, conclusion, failed_steps: [.steps[] | select(.conclusion=="failure") | .name]}'
+    done
     ;;
 
   logs)
-    run_id=$(get_run_id)
     lines="${2:-200}"
+    json=$(fetch_runs)
+    run_id=$(jq -r '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .id] | first // empty' <<<"$json")
+    if [ -z "$run_id" ]; then
+      echo "No failed runs found for ${short}" >&2
+      exit 1
+    fi
     gh run view "$run_id" --log-failed | head -"$lines"
     ;;
 
   *)
-    echo "Usage: gh-ci {status|wait|failures|logs} [branch] [extra]" >&2
-    echo "" >&2
-    echo "  status   [branch]              Check current CI status" >&2
-    echo "  wait     [branch] [attempts]   Poll until CI completes" >&2
-    echo "  failures [branch]              Get failed job details" >&2
-    echo "  logs     [branch] [lines]      Get failure logs" >&2
+    cat >&2 <<EOF
+Usage: gh-ci {status|wait|failures|logs} [sha|branch] [extra]
+
+  status   [sha|branch]              Check CI status for HEAD (or given commit)
+  wait     [sha|branch] [attempts]   Poll until all runs complete (default 60)
+  failures [sha|branch]              Show failed job details
+  logs     [sha|branch] [lines]      Show failure logs (default 200)
+
+Queries are SHA-scoped. Target defaults to HEAD.
+
+Exit codes: 0=success, 1=failed, 2=no runs/timeout, 3=still running (status only)
+EOF
     exit 1
     ;;
 esac

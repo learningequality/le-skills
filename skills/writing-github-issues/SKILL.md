@@ -14,6 +14,53 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 
 **Raw materials provided?** If user provides meeting notes, feedback docs, specs, or other unstructured materials for a feature issue, see `references/prd-mode.md` for the extraction, interview, and transition workflow. Enter PRD mode **before** the normal workflow.
 
+## Template Discovery Is Already Done — Do Not Redo It
+
+**The injected template list in Step 1 of Core Workflow IS the authoritative, final answer for this repo.** The `gh-list-issue-templates` command runs at skill-load time and queries GitHub's `issueTemplates` API directly, which covers form templates (`.github/ISSUE_TEMPLATE/*.yml`), markdown templates (`.github/ISSUE_TEMPLATE/*.md`), and single-file templates (`.github/ISSUE_TEMPLATE.md`). Whatever the injected output shows — including `No issue templates found.` — is the final answer. It is not stale, not a subset, not a cache of a snapshot: it was fetched seconds ago at load time.
+
+### Forbidden template-discovery commands
+
+Do NOT run any of these unprompted, under any conditions. Only run them if the user explicitly instructs you to ignore the injected list and check directly:
+
+- `gh api repos/<owner>/<repo>/contents/.github/ISSUE_TEMPLATE`
+- `gh api repos/<owner>/<repo>/contents/.github`
+- `gh api repos/<owner>/<repo>/contents/ISSUE_TEMPLATE.md`
+- `ls .github/ISSUE_TEMPLATE/`, `ls .github/`
+- `find . -path '*ISSUE_TEMPLATE*'`, `find .github -type f`
+- `cat .github/ISSUE_TEMPLATE/*`, `Read` on any `.github/ISSUE_TEMPLATE/*` path
+- `gh repo view --json issueTemplates` (the injected script already runs this)
+- Re-running `gh-list-issue-templates` "to refresh" — it already ran at load time; the output will be identical
+- Any retry or variant of the above
+
+**Why the prohibition is absolute:** GitHub organizations can define issue templates in a separate `.github` repository at the org level, and those templates are inherited by every repo in the org. They do NOT live in the current repo's file tree. `gh api repos/<owner>/<current-repo>/contents/.github/ISSUE_TEMPLATE` and `ls .github/ISSUE_TEMPLATE/` will miss them entirely — the templates literally aren't there. The `issueTemplates` GraphQL field (which the injected script uses) resolves all of this correctly: per-repo templates AND org-inherited templates, in every supported path. It is the source of truth GitHub uses for its own UI. Any file-tree-based discovery will give you a wrong answer on org-template repos and waste turns chasing 404s.
+
+### What to do when the injection looks wrong
+
+| Situation | What it means | What to do |
+|-----------|---------------|------------|
+| Injected list is empty (`No issue templates found.`) | The repo has no GitHub-registered templates | Offer "None (custom headers)" and proceed — do NOT browse `.github/` |
+| Injected list is missing a template the user names | The user's memory is stale, the template was renamed, or it isn't a registered template | Show the user the injected list verbatim; ask them to pick from it OR provide custom headers. Do NOT browse the filesystem to "find" their template |
+| `gh-get-issue-template "Name"` returns "Template not found" | The name does not match the injected list exactly | Re-read the injected list for exact casing/spelling (e.g., `Bug report` vs `Bug Report`) and retry with the exact string. If still not found, tell the user |
+| User insists the template exists and names it | Call `gh-get-issue-template "<exact name>"` with their string once | Trust that call's result; if it fails, tell the user the injected list does not contain it |
+
+**If the user explicitly says "run `gh api` / `ls .github/` to check yourself," only then run it.** Unprompted file-tree browsing is forbidden.
+
+### Rationalizations (stop if you catch yourself thinking any of these)
+
+| Excuse | Reality |
+|--------|---------|
+| "The injected list may be stale — let me refresh it" | It's not stale. It ran at skill-load time, seconds ago. Re-running returns identical output. |
+| "The injected list seems incomplete" | The `issueTemplates` API is GitHub's source of truth. If a template is missing, it isn't registered as an issue template. |
+| "I'll just verify with `gh api` to make sure" | Verifying an authoritative API with a less-reliable one is noise, not verification. |
+| "`gh-get-issue-template` failed, so I need to find the templates" | The name was wrong. Re-read the injected list; don't browse the file tree. |
+| "The user is confident, so I should double-check" | If the injected list contradicts the user, tell the user. Don't run discovery behind their back. |
+| "`ls .github/ISSUE_TEMPLATE/` is fast and harmless" | Speed isn't the concern — trust is. The injected list is what you present. |
+| "I'll just `cat` the template file directly" | `gh-get-issue-template` handles the canonical location. Reading files directly bypasses the API. |
+| "The repo uses a non-standard template path" | If GitHub doesn't recognize it, it's not a functional issue template. Use "None (custom headers)". |
+| "Let me check `.github/ISSUE_TEMPLATE/` in this repo to find it" | Org-level templates live in a SEPARATE `.github` repo at the org level, not in this repo's file tree. Browsing this repo's filesystem will miss them and return a misleading "not present" result. Only `gh-list-issue-templates` (which uses the `issueTemplates` API) resolves both repo-level and org-level templates. |
+| "I need the template frontmatter to know the `type` field for `gh-set-issue-type`" | `gh-get-issue-template` already returns the full frontmatter (`type`, `labels`, `assignees`, `about`, `title`) — it's right there in the output. Re-read your own prior tool output instead of fetching the file. |
+| "I'll just read the raw template file to get the frontmatter" | See above — frontmatter is in the `gh-get-issue-template` output. If it's not, the API doesn't expose it for this template and reading the file won't help. |
+
 ## Core Workflow
 
 **MANDATORY: Follow this sequence for EVERY issue:**
@@ -23,11 +70,11 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 !`gh-list-issue-templates`
    Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
    If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
-2. **Fetch template content** - `gh-get-issue-template "Template Name"` to get the body; parse headers
+2. **Fetch template content** - `gh-get-issue-template "Template Name"` returns a YAML frontmatter block (`name`, `about`, `title`, `type`, `labels`, `assignees` when set) followed by the body. Parse `## Heading` patterns from the body; keep the frontmatter for step 6.
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Create issue** - Use composed body with `gh issue create --body`
-6. **Set issue type** - If template specifies a type, run `gh-set-issue-type`
+6. **Set issue type** - If the template frontmatter from step 2 has a `type:` field, run `gh-set-issue-type <issue-ref> <type>` with that value. If there's no `type:` field in the frontmatter, skip this step — do NOT read the template file directly to find one, and do NOT guess.
 7. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
 8. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
@@ -39,7 +86,23 @@ After user chooses a template:
 gh-get-issue-template "Template Name"
 ```
 
-**Parse template headers:** Look for `## Heading` patterns to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
+**Output shape:** YAML frontmatter (when the API exposes it) followed by a blank line and the body:
+
+```
+---
+name: Report a bug
+about: Report a bug to help us improve
+title: [Brief description]
+type: Bug
+labels: [bug]
+---
+
+<body of the template>
+```
+
+**Use the frontmatter — do not re-fetch it.** The frontmatter is the authoritative source for the template's `type`, `labels`, `assignees`, and suggested `title`. Keep it in context for later steps (especially step 6, Set issue type). If a field is absent from the frontmatter, the API doesn't expose it — reading the raw template file would not help and is forbidden by the rules above.
+
+**Parse template headers:** Look for `## Heading` patterns in the body to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
 
 **Don't use `--template` flag** - it conflicts with `--body`. Fetch template to guide writing, then create with composed body.
 
