@@ -73,10 +73,16 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 2. **Fetch template content** - `gh-get-issue-template "Template Name"` returns a YAML frontmatter block (`name`, `about`, `title`, `type`, `labels`, `assignees` when set) followed by the body. Parse `## Heading` patterns from the body; keep the frontmatter for step 6.
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
-5. **Create issue** - Use composed body with `gh issue create --body`
-6. **Set issue type** - If the template frontmatter from step 2 has a `type:` field, run `gh-set-issue-type <issue-ref> <type>` with that value. If there's no `type:` field in the frontmatter, skip this step — do NOT read the template file directly to find one, and do NOT guess.
-7. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
-8. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
+5. **Final approval** — Present the complete composed body and ask the user how to proceed via `AskUserQuestion`:
+    - **Confirm and create issue** — proceed to step 6.
+    - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
+    - **Describe changes** — user describes what to change; revise and re-present.
+
+   Do not create the issue until the user picks "Confirm and create issue".
+6. **Create issue** - Use approved body with `gh issue create --body`
+7. **Set issue type** - If the template frontmatter from step 2 has a `type:` field, run `gh-set-issue-type <issue-ref> <type>` with that value. If there's no `type:` field in the frontmatter, skip this step — do NOT read the template file directly to find one, and do NOT guess.
+8. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
+9. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
 ## Fetching Template Content
 

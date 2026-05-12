@@ -5,6 +5,7 @@ const state = {
     target: "",
     stats: {},
     files: [],
+    submitted: false,
 };
 
 let nextCommentId = 1;
@@ -335,6 +336,7 @@ async function submitReview() {
     });
 
     const result = await resp.json();
+    state.submitted = true;
 
     closeSubmitModal();
     document.querySelector(".main-layout").innerHTML = `
@@ -345,3 +347,17 @@ async function submitReview() {
         </div>
     `;
 }
+
+// --- Cancel handling: notify server if the user closes the tab without submitting ---
+window.addEventListener("beforeunload", function (e) {
+    if (!state.submitted && state.comments.length > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+    }
+});
+
+window.addEventListener("pagehide", function () {
+    if (!state.submitted) {
+        navigator.sendBeacon("/api/cancel");
+    }
+});

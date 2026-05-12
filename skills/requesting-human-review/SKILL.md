@@ -62,11 +62,14 @@ local-review.py --target main --no-open
 
 1. Server starts on an auto-assigned port and opens the browser
 2. Human reviews the diff, adds inline comments with severity (blocking, suggestion, nitpick, praise)
-3. Human clicks "Submit Review"
-4. Review is printed to **stdout** and saved to `.reviews/YYYY-MM-DD-HHMMSS.md`
-5. Server shuts down
+3. Human either clicks "Submit Review" OR closes the tab
+4. On submit: review is printed to **stdout** and saved to `.reviews/YYYY-MM-DD-HHMMSS.md`; script exits with code 0
+5. On cancel (tab closed): stderr says "Review cancelled by user (tab closed)"; script exits with code 2; no `.reviews/` file written
+6. Server shuts down
 
-**You must wait for the review to complete.** The process blocks until the human submits.
+**You must wait for the review to complete and check the exit code.** The process blocks until the human submits or cancels.
+
+**Exit code 2 means the user cancelled.** Do NOT treat absence of comments as approval. Ask the user how to proceed (try again, push without review if they say so explicitly, etc.).
 
 ## Processing the Feedback
 

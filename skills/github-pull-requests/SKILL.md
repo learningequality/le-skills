@@ -81,7 +81,13 @@ For each template section:
 4. Present the draft to the user and wait for confirmation or changes
 5. Only after the user confirms, move to the next section
 
-**After all sections are confirmed, present the complete composed body for final approval before running `gh pr create`.** Do not create the PR until the user explicitly approves.
+**After all sections are confirmed, present the complete composed body and ask the user how to proceed** before running `gh pr create`. Use `AskUserQuestion` with three options:
+
+- **Confirm and create PR** — proceed to `gh pr create` with the composed body.
+- **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting for final approval. On exit 2, tell the user the edit was cancelled and re-present the multiple-choice prompt with the original body.
+- **Describe changes** — user describes what to change in prose; revise the relevant sections and re-present the body.
+
+Do not create the PR until the user picks "Confirm and create PR".
 
 **Violating the letter of these rules is violating the spirit of these rules.** Section-by-section building exists because PR authorship is a communication decision — having technical context does NOT mean you know how the user wants to present the work. This applies even when:
 - You wrote most of the code and know every detail
