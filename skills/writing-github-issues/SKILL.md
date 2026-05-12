@@ -114,7 +114,8 @@ For each section, **do not invent content**. Instead:
 1. **Ask clarifying questions** before drafting
 2. **Use context** from earlier in the session (previous issues discussed, materials provided)
 3. **Draft using their words**, not your assumptions
-4. **Confirm**, then move to next section
+4. **Self-check for verbosity before presenting.** Read your draft back and ask: "If the user said 'be more concise, less verbose', what would I cut?" Cut it now. Present the tightened version as your first draft. Do not announce that you self-checked.
+5. **Confirm**, then move to next section
 
 **Why:** Drafting first tempts users to blindly accept. Asking first ensures the content reflects their actual intent.
 

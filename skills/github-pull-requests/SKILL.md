@@ -77,8 +77,9 @@ Build the PR body one section at a time. Never compose the entire body in a sing
 For each template section:
 1. Gather context: `git log --oneline main..HEAD`
 2. Draft the section following template guidance
-3. Present the draft to the user and wait for confirmation or changes
-4. Only after the user confirms, move to the next section
+3. **Self-check for verbosity before presenting.** Read your draft back and ask: "If the user said 'be more concise, less verbose', what would I cut?" Cut it now. Present the tightened version as your first draft. Do not announce that you self-checked.
+4. Present the draft to the user and wait for confirmation or changes
+5. Only after the user confirms, move to the next section
 
 **After all sections are confirmed, present the complete composed body for final approval before running `gh pr create`.** Do not create the PR until the user explicitly approves.
 
