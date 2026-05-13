@@ -78,6 +78,7 @@ _target: str = "HEAD"
 _repo_root: str = "."
 _shutdown_event = None
 _output_path: str | None = None
+_cancelled: bool = False
 
 
 async def diff_endpoint(request):
@@ -119,6 +120,8 @@ async def submit_endpoint(request):
     """Receive the review, write output, and shut down."""
     from starlette.responses import JSONResponse
 
+    global _cancelled
+
     data = await request.json()
     comments = data.get("comments", [])
     summary = data.get("summary", "")
@@ -140,11 +143,22 @@ async def submit_endpoint(request):
     review_file.write_text(review_md)
     print(f"\nReview saved to {review_file}", file=sys.stderr, flush=True)
 
-    # Schedule shutdown
+    _cancelled = False
     if _shutdown_event:
         _shutdown_event.set()
 
     return JSONResponse({"status": "ok", "file": str(review_file)})
+
+
+async def cancel_endpoint(request):
+    """User closed the tab — signal shutdown with cancelled flag set."""
+    from starlette.responses import JSONResponse
+
+    global _cancelled
+    _cancelled = True
+    if _shutdown_event:
+        _shutdown_event.set()
+    return JSONResponse({"status": "cancelled"})
 
 
 async def index(request):
@@ -167,6 +181,7 @@ def create_app():
         Route("/", index),
         Route("/api/diff", diff_endpoint),
         Route("/api/submit", submit_endpoint, methods=["POST"]),
+        Route("/api/cancel", cancel_endpoint, methods=["POST"]),
         Mount("/static", StaticFiles(directory=str(static_dir)), name="static"),
     ]
     return Starlette(routes=routes)
@@ -234,6 +249,11 @@ def main():
         await serve_task
 
     asyncio.run(serve())
+
+    if _cancelled:
+        print("Review cancelled by user (tab closed)", file=sys.stderr, flush=True)
+        sys.exit(2)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

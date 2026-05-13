@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Edit</title>
+    <!-- EasyMDE (markdown editor built on CodeMirror 5) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde@2.18.0/dist/easymde.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/easymde@2.18.0/dist/easymde.min.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header class="toolbar">
+        <div class="toolbar-left">
+            <h1 class="logo">Local Edit</h1>
+        </div>
+        <div class="toolbar-right">
+            <button class="btn btn-primary" id="submit-btn">Submit</button>
+        </div>
+    </header>
+    <div class="main-layout">
+        <main class="editor-pane">
+            <label for="editor" class="visually-hidden">Markdown content</label>
+            <textarea id="editor"></textarea>
+        </main>
+        <aside class="comments-pane">
+            <div class="sidebar-header">Comments</div>
+            <p class="comments-empty" id="comments-empty">Click a line number to add a comment.</p>
+            <ul class="comments-list" id="comments-list"></ul>
+        </aside>
+    </div>
+    <dialog class="comment-modal" id="comment-modal">
+        <form method="dialog" class="comment-form">
+            <h2 id="comment-modal-title">Comment on line N</h2>
+            <textarea id="comment-body" rows="4" placeholder="Comment for the agent..."></textarea>
+            <div class="modal-actions">
+                <button type="button" class="btn" id="comment-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="comment-save">Save</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="/static/app.js"></script>
+</body>
+</html>

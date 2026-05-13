@@ -1,0 +1,94 @@
+* { box-sizing: border-box; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; background: #f6f8fa; color: #1f2328; }
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    background: #fff;
+    border-bottom: 1px solid #d0d7de;
+}
+.toolbar-left { display: flex; align-items: center; gap: 1rem; }
+.logo { margin: 0; font-size: 1.1rem; }
+.btn {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    background: #f6f8fa;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+.btn-primary { background: #1f883d; color: #fff; border-color: #1f883d; }
+.btn-primary:hover { background: #1a7f37; }
+.main-layout {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+}
+.editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.EasyMDEContainer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.EasyMDEContainer .CodeMirror { flex: 1; min-height: 0; height: auto !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.EasyMDEContainer .editor-toolbar { flex: 0 0 auto; }
+
+/* Plain source view: keep syntax-highlighting colors, drop EasyMDE's size/weight/style changes. */
+.EasyMDEContainer .CodeMirror .cm-header,
+.EasyMDEContainer .CodeMirror .cm-header-1,
+.EasyMDEContainer .CodeMirror .cm-header-2,
+.EasyMDEContainer .CodeMirror .cm-header-3,
+.EasyMDEContainer .CodeMirror .cm-header-4,
+.EasyMDEContainer .CodeMirror .cm-header-5,
+.EasyMDEContainer .CodeMirror .cm-header-6 {
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: normal;
+}
+.EasyMDEContainer .CodeMirror .cm-strong { font-weight: normal; }
+.EasyMDEContainer .CodeMirror .cm-em { font-style: normal; }
+.EasyMDEContainer .CodeMirror .cm-link { text-decoration: none; }
+
+/* Gutter line-number contrast — WCAG AA on the default light background. */
+.EasyMDEContainer .CodeMirror-linenumber { color: #57606a; }
+.CodeMirror-linenumber { cursor: pointer; }
+.CodeMirror-linenumber:hover { background: rgba(9, 105, 218, 0.15); color: #0969da; }
+.CodeMirror-linenumber.has-comment { background: #fff8c5; color: #9a6700; font-weight: bold; }
+.comments-pane {
+    width: 320px;
+    background: #fff;
+    border-left: 1px solid #d0d7de;
+    padding: 1rem;
+    overflow-y: auto;
+}
+.sidebar-header { font-weight: 600; margin-bottom: 0.75rem; }
+.comments-empty { color: #656d76; font-size: 0.9rem; }
+.comments-list { list-style: none; padding: 0; margin: 0; }
+.comments-list li {
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+    background: #f6f8fa;
+}
+.comments-list .line-ref { font-weight: 600; color: #0969da; font-size: 0.85rem; margin-bottom: 0.25rem; }
+.comments-list .body { white-space: pre-wrap; font-size: 0.9rem; }
+.comments-list .delete {
+    float: right;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #cf222e;
+}
+.comment-modal {
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 0;
+    width: 480px;
+    max-width: 90vw;
+}
+.comment-modal::backdrop { background: rgba(0,0,0,0.3); }
+.comment-form { padding: 1.25rem; }
+.comment-form h2 { margin: 0 0 0.75rem; font-size: 1rem; }
+.comment-form textarea { width: 100%; padding: 0.5rem; border: 1px solid #d0d7de; border-radius: 6px; font-family: inherit; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
