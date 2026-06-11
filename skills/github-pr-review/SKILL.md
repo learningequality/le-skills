@@ -21,6 +21,13 @@ Review PRs using a multi-phase process that mirrors human engineering review pra
 
 **Dependabot PRs:** If the PR author is `app/dependabot`, follow [reviewing-dependabot-prs.md](reviewing-dependabot-prs.md) instead of Phases 2-3. It replaces code review with dependency-specific risk analysis (semver classification, changelog extraction, compatibility checks).
 
+**Headless harness note:** when this skill is injected into a coding-agent
+review session, Phases 3 (UI verification / manual QA) run as SEPARATE
+orchestrated phases with their own sessions — do not attempt them yourself,
+and do not let their absence block Phase 2 or 4. Your output contract (a
+findings JSON file, specified in the session prompt) overrides this skill's
+pending-review submission instructions.
+
 By default, output is a pending GitHub review that the user edits before publishing. When explicitly instructed to submit autonomously, the review can be published directly.
 
 ## Phase 1: Context Gathering
@@ -285,7 +292,7 @@ Design verification findings are inline review comments with severity labels. Co
 **General visual inspection (always, regardless of design specs):**
 - Visual completeness — does the UI look finished, or are there missing elements?
 - Consistency — does it match the visual patterns established in the codebase?
-- Accessibility indicators — sufficient contrast, focus states visible, text readable? If a browser session is available, run `a11y` audit via `driving-a-browser` skill for axe-core verification.
+- Accessibility indicators — sufficient contrast, focus states visible, text readable? Run the `a11y` audit via `driving-a-browser` skill for axe-core verification (in harness mode this is mandatory; interactively, run it whenever a browser session is available).
 - Responsive concerns — does the layout suggest it might break at other viewport sizes?
 
 Cross-reference the visual state with the code changes from Phase 2.
