@@ -24,13 +24,13 @@ You MUST create a task for each of these items and complete them in order:
 1. **Explore project context** — check files, docs, recent commits
 2. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
 3. **Propose 2-3 approaches** — with trade-offs and your recommendation
-4. **Present design** — in sections scaled to their complexity, get user approval after each section
+4. **Present design** — in sections scaled to their complexity, get user approval after each section (for visual questions, use the Visual Companion — see below)
 5. **Write design doc** — save to `.specs/YYYY-MM-DD-<topic>-design.md` (untracked scratch; do not commit)
 6. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see below)
 7. **Review gate** — auto-launch `le-skills:requesting-markdown-edit` so the user edits the spec directly (see below)
 8. **Transition to implementation** — invoke le-skills:writing-plans skill to create implementation plan
 
-> **Visual support is pending redesign.** The previous browser-based visual companion has been retired; visual brainstorming will return via `le-skills:driving-a-browser` with a sandbox-first approach (see `visual-companion.md`). For now, brainstorm in text.
+> **Visual support:** for questions where seeing beats reading (layouts, mockups, comparisons, polish), use the **Visual Companion** (see below) — live, in-repo prototypes rendered via `le-skills:driving-a-browser`. Decided per question; conceptual/scope questions stay in the terminal.
 
 ## Process Flow
 
@@ -158,4 +158,6 @@ Autonomous execution does not lower the design bar — YAGNI, alternatives consi
 
 ## Visual Companion
 
-Retired, pending redesign — see `visual-companion.md`. The previous browser-based mockup server has been removed. The replacement will render prototypes through `le-skills:driving-a-browser`, preferring an existing in-repo sandbox (Storybook, component explorer, design-system demo) so prototypes reuse real components and styles. Until then, brainstorm in text.
+For questions where seeing beats reading, prototype in a **real in-repo surface with real components** and render it via `le-skills:driving-a-browser` — interactive (the user watches a headful session live) or autonomous (render + screenshot to self-ground, and post to an issue/PR when a delivery channel exists). Decide per question; not every UI question is a visual one.
+
+Full guide: `visual-companion.md` — surface detection (LE-aware + generic fallback; never the `kolibri-sandbox` content runtime), the interactive and autonomous loops, teardown, and edge cases.
