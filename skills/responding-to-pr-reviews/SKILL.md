@@ -1,6 +1,6 @@
 ---
 name: responding-to-pr-reviews
-description: Use when addressing code review feedback on a pull request, when a reviewer has requested changes or left comments, or when re-pushing after review. Covers scoping changes to the diff, commit strategy, and verification.
+description: Use when addressing code review feedback on a pull request, when a reviewer has requested changes or left comments, or when re-pushing after review. Also use when addressing local review feedback with no PR — comments surfaced by requesting-human-review or findings from github-pr-review run on local code. Covers evaluating feedback critically before implementing, scoping changes to the diff, commit strategy, reply etiquette, and verification.
 ---
 
 # Responding to PR Reviews
@@ -8,6 +8,8 @@ description: Use when addressing code review feedback on a pull request, when a 
 ## Overview
 
 Address reviewer feedback with scoped, verified changes. The core discipline: **stay within the diff, plan before coding, verify before pushing.**
+
+**Two modes:** responding to a **GitHub PR** (the default flow below), or **local-only** — local code with no PR, where feedback comes from `le-skills:requesting-human-review` or `le-skills:github-pr-review` run locally. The evaluation, scoping, and verification discipline is identical; the source, replies, and finishing differ. See **Local-Only Mode** below for the deltas.
 
 ## Workflow
 
@@ -97,6 +99,22 @@ git diff main  # Only correct if baseRefName IS main
 ## Phase 2: Classify and Plan
 
 Before making any changes, classify every review comment and plan your response.
+
+### Evaluate Before Accepting
+
+A review comment is a suggestion to evaluate, not an order to follow. Before planning a fix, verify it's correct **for this codebase**:
+
+- Is it technically correct here, or would it break existing functionality?
+- Is there a reason the current implementation is the way it is?
+- Does the reviewer have full context, or are they missing something?
+- Does it hold across the platforms/versions this code supports?
+- If the reviewer asks to "do this properly" or add a feature: grep for actual usage first — if it's unused, propose removal (YAGNI) instead of building it.
+
+If a suggestion seems wrong, **push back with technical reasoning** rather than implementing it (see Replying to Reviewers). If you can't verify it, say so and ask rather than guessing.
+
+### Clarify Unclear Items First
+
+If **any** item is unclear, ask before implementing **anything** — don't quietly implement the items you understood and circle back later. Review items often interrelate, and partial understanding produces the wrong implementation.
 
 ### Comment Classification
 
@@ -246,6 +264,24 @@ When the PR modifies **skills, prompts, templates, or configuration** that affec
 - "I tested it and it works" without showing output
 - Evidence mixed into production code commits
 - Committed test artifacts that aren't part of the project's test suite
+
+## Replying to Reviewers
+
+**No performative agreement.** State the fix or push back technically — actions over words.
+
+- ❌ "You're absolutely right!" / "Great point!" / "Thanks for catching that!" / any gratitude expression
+- ✅ "Fixed — added a `None` guard in `parse()`." / "Good catch: [specific issue], fixed in `abc1234`." / just fix it and let the code show you heard it
+- If you catch yourself about to write "Thanks" or "You're right", delete it and state the fix instead.
+
+**Reply in the comment thread**, not as a top-level PR comment:
+
+```bash
+gh api repos/{owner}/{repo}/pulls/{pr}/comments/{comment_id}/replies -f body='...'
+```
+
+**Pushing back** (when a suggestion is wrong): use technical reasoning, reference the relevant tests/code, and ask specific questions. Don't be defensive, and don't comply just to avoid friction. Escalate to a human if the disagreement is architectural or conflicts with a prior decision.
+
+**If you pushed back and were wrong:** state the correction factually and move on — "Verified; you're right, `X` does `Y`. Fixing." No long apology, no defending why you pushed back.
 
 ## Phase 4: Commit Strategy
 
@@ -441,6 +477,37 @@ gh-ci failures
 gh-ci logs
 ```
 
+## Local-Only Mode
+
+Use this when responding to a review of **local code with no GitHub PR** — feedback from `le-skills:requesting-human-review` (human comments) or `le-skills:github-pr-review` run locally. Both write a `.reviews/<timestamp>.md` artifact.
+
+**Deltas from the PR flow:**
+
+| Step | PR mode | Local-only mode |
+|------|---------|-----------------|
+| Feedback source | `gh api .../pulls/.../comments` | the latest `.reviews/<timestamp>.md` artifact |
+| Diff source | `gh pr diff <n>` | `git diff <base>...HEAD` (committed) or `git diff` (working tree) |
+| Base ref | PR `baseRefName` | `gh-get-target-branch`, else `git log` to find where the work began |
+| Replies | threaded `comments/{id}/replies` API | reply to the human **in the terminal** |
+| Finishing | `git push` + CI monitoring | **no push, no CI** — address locally, then re-surface |
+
+**`.reviews/` artifact format** (what to parse — same format `local-review.py` emits):
+
+```markdown
+## Comments
+
+### path/to/file.py:42
+**[blocking]** <comment body>
+```
+
+Severities: `blocking`, `suggestion`, `nitpick`, `praise`. Parse each `### file:line` + `**[severity]**` item into the Phase 2 review-item checklist exactly as you would PR comments.
+
+**Everything else applies unchanged** — Evaluate Before Accepting, Clarify Unclear Items First, scope to the diff, the review-item checklist, simplicity bias, verification, UI re-verification.
+
+**Commit strategy:** commit boundaries stay **user-gated** — stage the fixes and let the user commit, or compose history with `le-skills:composing-commit-history`. Never auto-commit, and there's no PR to force-push to.
+
+**Re-surface for another round:** after addressing the items, re-run the local reviewer (`le-skills:requesting-human-review` or `le-skills:github-pr-review` local mode) to produce a fresh `.reviews/` artifact, and repeat. The iteration guardrail below still applies.
+
 ## Iteration Guardrail
 
 If the same reviewer has requested changes 3 or more times on the same PR, **stop iterating and escalate**:
@@ -469,6 +536,10 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - Modifying skills/prompts/templates without providing before/after evidence
 - Introducing new files, dependencies, or architecture to address a single review comment
 - Proposing an alternative approach without first checking how the repo solves similar problems
+- Implementing a suggestion without verifying it's correct for this codebase
+- Implementing the items you understood while leaving unclear items for "later"
+- Performative agreement or thanking the reviewer instead of stating the fix
+- Replying to inline comments as top-level PR comments instead of in-thread
 
 ## Common Mistakes
 
@@ -485,3 +556,7 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 | Skill/prompt changes without evidence | Provide RED/GREEN or before/after evidence in PR description |
 | Switch architecture when reviewer says "X doesn't work" | Find the simplest fix within the existing approach |
 | Introduce patterns unfamiliar to the repo | Read 2-3 existing implementations of similar functionality first |
+| Implement a suggestion assuming the reviewer is right | Verify against codebase reality first; push back with reasoning if wrong |
+| Implement understood items, defer unclear ones | Clarify all unclear items before implementing any |
+| "You're absolutely right!" / "Thanks for catching that!" | State the fix or push back technically; no performative agreement |
+| Reply to inline comments at the PR top level | Reply in-thread via the `comments/{id}/replies` API |

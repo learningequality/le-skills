@@ -30,6 +30,17 @@ pending-review submission instructions.
 
 By default, output is a pending GitHub review that the user edits before publishing. When explicitly instructed to submit autonomously, the review can be published directly.
 
+## Local-only review (no PR)
+
+Use this to review **local code** with no GitHub PR — e.g. before pushing, or to review uncommitted work.
+
+- **Diff source:** `git diff <base>...HEAD` (committed work) or `git diff` (working tree) instead of `gh pr diff`. Find `<base>` with `gh-get-target-branch` (falls back to the repo default). Use `nl -ba` on changed regions for line numbers, exactly as in PR mode.
+- **All review phases apply** — context, code review, UI verification / manual QA, completeness — with the same severity labels and the same evidence bar.
+- **Output:** instead of submitting a GitHub pending review, write findings to `.reviews/<timestamp>.md` in the standard artifact format — `### file:line` then `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This is the same format `local-review.py` emits, so the handoff is uniform.
+- **Handoff:** address the findings with `le-skills:responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
+
+The rest of this skill (phases, severity calibration, UI verification) applies to both PR and local-only reviews.
+
 ## Phase 1: Context Gathering
 
 Before reviewing code, understand the PR's purpose.

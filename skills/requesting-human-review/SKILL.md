@@ -91,6 +91,12 @@ After the review is submitted, read the output. Comments have severity labels:
 5. Run tests after fixes
 6. If there were blocking issues, request another review cycle
 
+## After Review: Addressing Feedback
+
+The submitted review is saved to `.reviews/<timestamp>.md` — `### file:line` headers with `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This artifact is the standard handoff into `le-skills:responding-to-pr-reviews` (Local-Only Mode), which reads it the same way it reads GitHub PR comments: classify, evaluate before accepting, scope to the diff, fix, verify, then re-surface for another review round.
+
+Use that skill rather than addressing comments ad hoc when there are several items or any blocking ones — its checklist ensures nothing is silently dropped. For a single trivial comment, just fix it.
+
 ## Red Flags — You're Skipping Review
 
 - "Tests pass, so it's fine" — tests verify behavior, not design
