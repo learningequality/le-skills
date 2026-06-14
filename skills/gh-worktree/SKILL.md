@@ -56,3 +56,11 @@ Notes:
 - **Use** for any worktree lifecycle operation — isolating feature work, reviewing a PR locally, running parallel branches.
 - **Do not** fall back to Claude Code's built-in worktree creation; its placement is not human-discoverable.
 - For a repo not yet set up with the bare layout, run `init` first (it clones fresh or adapts an existing GitHub repo).
+
+### Red Flags — STOP
+
+| Thought | Reality |
+|---------|---------|
+| "gh-worktree isn't installed; the built-in worktree tool is right here" | Install it (`uv tool install gh-worktree`) — one command. The built-in's hidden placement is the whole problem we're avoiding. |
+| "The built-in EnterWorktree/ExitWorktree is faster / more native" | Speed isn't the tradeoff — discoverability is. Built-in worktrees land in an obfuscated subfolder a human can't find. |
+| "The CLI doesn't cover this operation, so I'll use the built-in tool" | The bare-repo + sibling layout is plain git; for anything the CLI doesn't cover, use ordinary git in the worktree directory — never the built-in worktree tooling. |

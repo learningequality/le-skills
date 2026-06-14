@@ -32,7 +32,7 @@ Task tool (general-purpose):
     1. Implement exactly what the task specifies
     2. Write tests (following TDD if task says to)
     3. Verify implementation works
-    4. Stage your work (`git add`) so the diff is reviewable — do NOT commit. Commits are user-gated; never run `git commit`.
+    4. Stage your work (`git add`) so the diff is reviewable — do NOT commit. Commits are user-gated; never run `git commit` — not to "keep history clean," not to mark progress, not for a rollback point. Staging is the boundary; committing is the user's call. (Violating the letter of this is violating the spirit.)
     5. Self-review (see below)
     6. Report back
 

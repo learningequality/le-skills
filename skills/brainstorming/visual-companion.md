@@ -47,4 +47,21 @@ Screenshots serve two purposes; the first is unconditional.
 - **No `IMGUR_CLIENT_ID` / no issue/PR in autonomous mode** → still render + screenshot for your own self-verification; skip only the upload/post.
 - **Scratch-route cleanup is mandatory** — never leave throwaway routes/components committed or lingering.
 
+## Disciplines — the two most-skipped steps
+
+**Scratch-route cleanup (HARD REQUIREMENT).** If you added a scratch route/component, remove it and stop the session before you finish — `git status` must show no throwaway code. It is the last step of the loop, which is exactly where it gets dropped.
+
+| Thought | Reality |
+|---------|---------|
+| "I'll leave it, the user might iterate" | Ask first; the default is remove. Lingering scratch code is a mess for the reviewer. |
+| "I'll clean it up later" | Later doesn't come. Clean up now, before you report done. |
+| "It's harmless, just a demo route" | It ships in the diff and confuses review. Remove it. |
+
+**Read your own screenshots (unconditional).** Capturing is not verifying. After every screenshot, read the image — even autonomously with no human watching.
+
+| Thought | Reality |
+|---------|---------|
+| "The code looks right, I don't need to look" | That's the exact failure mode — render/layout bugs hide behind correct-looking code. |
+| "No human is watching, so the screenshot has no value" | It grounds YOUR reasoning; that value is unconditional. |
+
 See `le-skills:driving-a-browser` for all browser commands (sessions, screenshot, resize, a11y, record, `upload-to-imgur`).
