@@ -1,59 +1,62 @@
 ---
 name: cleaning-up-commit-history
-description: Use when implementation is complete and commit history contains TDD workflow artifacts, fixup/lint/cleanup commits that should be folded in, or commits that don't represent logical review units
+description: Use when composing the commit history for review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill staged work without committing), reorganizing TDD/fixup/cleanup commits into logical review units, or both. The user invoking this skill is the explicit go-ahead to commit.
 ---
 
-# Cleaning Up Commit History
+# Creating & Cleaning Up Commit History
 
 ## Overview
 
-Reorganize granular TDD workflow commits into logical review units using `git reset --soft` — no interactive rebase needed.
+Compose the commit history a **reviewer** wants to see, using `git reset --soft` + selective re-commit — no interactive rebase needed.
 
-**Core principle:** Commits should reflect what a **reviewer** wants to see, not the development process that produced them.
+**Core principle:** Commits should reflect logical units of change a reviewer can read independently, not the development process (or lack of commits) that produced them.
+
+This skill is the user-gated commit step. The execution skills (`writing-plans`, `subagent-driven-development`, `executing-plans`) deliberately **stage** work without committing; this is where that staged/working state becomes a clean history. Because the user invoked this skill, committing here is expected — it is not an auto-commit.
 
 ## When to Use
 
-Review `git log --oneline <base>..HEAD` and look for:
-- TDD red/green commits that should be merged (e.g., "Add failing test" + "Fix implementation")
-- Fixup commits from lint, review cleanup, or `/simplify`
-- Mixed concerns that should be separate logical commits
+Use whenever you need to turn the current branch state into review-ready commits. The starting point can be any of:
 
-**Skip when:** The commit structure already helps a reviewer understand the change. Ask: "Would a reviewer gain context by seeing these as separate commits, or lose context by reviewing them in isolation?"
+- **No commits yet** — changes are sitting staged/unstaged/untracked against the base (an execution skill staged everything). Create the history from scratch.
+- **Messy commits** — `git log --oneline <base>..HEAD` shows TDD red/green pairs, fixup/lint/cleanup commits, or mixed concerns. Reorganize into logical units.
+- **A mix** — some commits plus uncommitted changes.
 
-## Technique: `git reset --soft` + Selective Re-commit
+**Skip when:** the history already reads well AND there's nothing uncommitted. Ask: "Would a reviewer gain context by seeing these as separate commits, or lose context reviewing them in isolation?"
 
-In all commands below, use `origin/<base>` if the base branch has a remote tracking branch, otherwise use `<base>` directly (e.g., `main`).
+## Technique: collapse to one pile, then re-commit in logical groups
 
-### 1. Capture baseline diff
+The same flow handles every starting point: get all the change into one uncommitted pile, then re-commit it in logical groups, verifying the net diff is unchanged.
 
-```bash
-git diff <base>..HEAD > /tmp/before-cleanup.patch
-```
+In all commands, use `origin/<base>` if the base branch has a remote tracking branch, otherwise `<base>` directly (e.g., `main`).
 
-### 2. Analyze what you have
+### 1. Collapse any existing commits into the working state
 
-```bash
-git log --oneline <base>..HEAD
-git diff --stat <base>..HEAD
-```
-
-Decide on logical groupings (see Grouping Heuristics below).
-
-### 3. Soft reset — all changes become staged
+If there are commits on the branch (`git log --oneline <base>..HEAD` is non-empty):
 
 ```bash
 git reset --soft <base>
 ```
 
-### 4. Unstage everything, then re-commit in logical groups
+If there are no commits (work is only staged/uncommitted), skip this — the pile is already in your working tree.
+
+### 2. Capture baseline diff (includes untracked files)
+
+```bash
+git add -A
+git diff --staged <base> > /tmp/before-history.patch
+```
+
+This is the complete intended end-state vs. the base, regardless of how (or whether) it was committed.
+
+### 3. Unstage everything
 
 ```bash
 git reset HEAD .
 ```
 
-**After this step:** modified files appear as unstaged changes, but **new files appear as untracked**. Both `git add <file>` and `git add -p` work on modified files. For untracked files, only `git add <file>` works (`git add -p` requires tracked files with unstaged changes).
+**After this:** modified files appear as unstaged changes, but **new files appear as untracked**. `git add <file>` and `git add -p` both work on modified files; for untracked files only `git add <file>` works (`git add -p` requires tracked files with unstaged changes).
 
-Then selectively add and commit:
+### 4. Re-commit in logical groups
 
 ```bash
 git add path/to/model.py path/to/migration.py tests/test_model.py
@@ -68,11 +71,11 @@ For changes within the same **tracked** file that belong to different logical co
 ### 5. Verify — CRITICAL
 
 ```bash
-git diff <base>..HEAD > /tmp/after-cleanup.patch
-diff /tmp/before-cleanup.patch /tmp/after-cleanup.patch
+git diff <base>..HEAD > /tmp/after-history.patch
+diff /tmp/before-history.patch /tmp/after-history.patch
 ```
 
-**Diffs must be identical.** If not, abort: `git reflog` shows the pre-reset HEAD — `git reset --hard <sha>` restores it.
+**Diffs must be identical.** If not, abort: `git reflog` shows the pre-reset HEAD — `git reset --hard <sha>` restores it. (If you started with no commits, recovery is simpler: your changes are never lost by `reset --soft`/`reset HEAD` — only staging state changes.)
 
 ## Grouping Heuristics
 
@@ -91,7 +94,7 @@ diff /tmp/before-cleanup.patch /tmp/after-cleanup.patch
 
 - Imperative mood ("Add X", not "Added X")
 - Match project conventions (`git log --oneline -10` on base branch)
-- Describe **what and why**, not the TDD process
+- Describe **what and why**, not the TDD process or that work was staged-then-committed
 - Don't reference old commits or the cleanup
 
 ## Recovery
@@ -99,19 +102,20 @@ diff /tmp/before-cleanup.patch /tmp/after-cleanup.patch
 If verification fails or anything goes wrong:
 
 ```bash
-# Find the pre-reset commit
+# Find the pre-reset commit (only relevant if you had commits)
 git reflog
 
 # Restore it
 git reset --hard <sha-before-soft-reset>
 ```
 
-The reflog is your safety net. `git reset --soft` is safe precisely because the reflog preserves the original HEAD.
+The reflog is your safety net. `git reset --soft` is safe precisely because the reflog preserves the original HEAD. When starting from uncommitted work, there's nothing to restore — the file changes are untouched by reset.
 
 ## Red Flags
 
-- Skipping the baseline diff capture before reset
+- Skipping the baseline diff capture before re-committing
 - Not verifying diff equality after re-committing
 - Preserving TDD workflow artifacts as separate commits ("Add failing test for X")
 - Forcing multiple commits when a single commit is clearer
-- Commit messages that reference the cleanup process
+- Commit messages that reference the cleanup process or that work was staged first
+- Committing on the user's behalf when this skill was *not* invoked — outside this skill, staged work stays uncommitted until the user asks
