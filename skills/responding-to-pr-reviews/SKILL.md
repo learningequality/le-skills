@@ -112,6 +112,8 @@ A review comment is a suggestion to evaluate, not an order to follow. Before pla
 
 If a suggestion seems wrong, **push back with technical reasoning** rather than implementing it (see Replying to Reviewers). If you can't verify it, say so and ask rather than guessing.
 
+Complying because the reviewer is senior or "knows the repo better" is not evaluation — verify against the actual code. "It's faster to just implement it" is exactly how wrong suggestions ship.
+
 ### Clarify Unclear Items First
 
 If **any** item is unclear, ask before implementing **anything** — don't quietly implement the items you understood and circle back later. Review items often interrelate, and partial understanding produces the wrong implementation.
@@ -540,6 +542,10 @@ If the same reviewer has requested changes 3 or more times on the same PR, **sto
 - Implementing the items you understood while leaving unclear items for "later"
 - Performative agreement or thanking the reviewer instead of stating the fix
 - Replying to inline comments as top-level PR comments instead of in-thread
+- In local-only mode: pushing or waiting on CI (there is no PR — address locally and re-surface)
+- In local-only mode: auto-committing the fixes (commits stay user-gated)
+- Declaring a local-only review done without re-running the reviewer for another round
+- "I'm in autonomous/local mode, so the gate doesn't apply" — the discipline (evaluate, scope to the diff, verify, user-gated commits) holds in every mode
 
 ## Common Mistakes
 

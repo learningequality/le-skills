@@ -121,16 +121,26 @@ After writing the spec document, look at it with fresh eyes:
 
 Fix any issues inline. No need to re-review — just fix and move on.
 
-**Review Gate:**
-After the spec review loop passes, hand the spec to the user for direct editing rather than a prose review loop.
+**Review Gate — HARD REQUIREMENT:**
+After the spec self-review passes, hand the spec to the user for direct editing in the markdown editor. Do NOT substitute a prose "does this look good?" summary, and do NOT skip it because the spec "is clearly fine" — the editor exists so the user edits the artifact itself, not your description of it.
 
-- In an interactive environment, run `local-edit.py < .specs/<filename>.md` (the `le-skills:requesting-markdown-edit` skill). The spec is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
+- **Interactive:** run `local-edit.py < .specs/<filename>.md` (le-skills:requesting-markdown-edit). The spec is a complete, dialogue-built draft, so this is the intended use.
   - **Exit 0:** write the edited stdout back to the spec file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.
   - **Exit 2 (cancelled):** ask keep-original / retry / describe-changes.
-- **Autonomous/headless execution** (see Autonomous Execution below): skip the editor gate — self-review stands in for it; the spec file remains in `.specs/` for later human review.
-- If `local-edit.py` is unavailable in an otherwise interactive session, fall back to asking the user to review the spec file in the terminal.
+- **Autonomous/headless ONLY** (no interactive user — instructed to run without a user, or `--print` mode): skip the editor and rely on self-review; the spec stays in `.specs/` for later human review. Do not self-declare autonomous to dodge the gate — if a user is present, it applies.
+- If `local-edit.py` is genuinely unavailable in an interactive session, fall back to terminal review.
 
-Proceed to implementation once the user approves (interactive) or after self-review (autonomous).
+**Violating the letter of this rule is violating the spirit of it.**
+
+### Review-Gate Red Flags — STOP
+
+| Thought | Reality |
+|---------|---------|
+| "The spec is clearly fine — no need to bother the user with an editor" | Clear to you ≠ what the user wants changed. The gate is theirs, not yours to waive. |
+| "I'll just ask 'does this look good?' in the chat instead" | That's the prose loop the editor replaces — the user can't edit the artifact in a chat summary. |
+| "The user seems busy, so I'll treat this as autonomous" | Busy ≠ autonomous. Only an explicit run-without-me / `--print` is autonomous; if unsure, the gate applies. |
+
+Proceed to implementation once the user approves (interactive) or after self-review (autonomous only).
 
 **Implementation:**
 

@@ -8,7 +8,7 @@ description: Use before pushing, merging, or creating a PR with significant chan
 <HARD-GATE>
 Before pushing any significant changes, you MUST request human review using this tool. Self-review is not a substitute. Do NOT push, merge, create a PR, or claim work is complete without human review.
 
-**Exception:** If the user has explicitly instructed you to work autonomously (e.g. "run without me", "don't wait for review", headless/CI mode), skip the hard gate. Create a PR for async review instead.
+**Exception (narrow):** Skip the hard gate ONLY when the user has *explicitly* instructed you to work autonomously — "run without me", "don't wait for review", headless/CI/`--print` mode. Even then you MUST create a PR for async human review instead; never skip review entirely. A user who is busy, said "just get it done," or walked away has NOT given an autonomous instruction. **If you are unsure whether you are autonomous, you are NOT — request review.**
 </HARD-GATE>
 
 ## Overview
@@ -104,5 +104,7 @@ Use that skill rather than addressing comments ad hoc when there are several ite
 - "The user seems busy" — a 2-minute review prevents hours of rework
 - "It's obvious what needs to happen next" — obvious to you ≠ obvious to the reviewer
 - "I'll get review at the end" — late review means late rework
+- "The user said 'just get it done' / walked away, so this is autonomous" — busy or absent ≠ an explicit autonomous instruction; only "run without me" / headless / `--print` counts
+- Invoking the autonomous exception but then NOT creating a PR — autonomous means async PR review, never *no* review
 
 If any of these thoughts occur, **stop and run the tool**.
