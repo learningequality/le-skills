@@ -23,6 +23,7 @@ This is faster than the section-by-section confirm-edit-confirm loop when the us
 - First drafts — use section-by-section interrogative building first to establish intent
 - Trivial single-section drafts the user already approved
 - Diffs / code review — use `requesting-human-review` instead
+- Autonomous/headless runs (no interactive user — instructed to run without you, `--print` mode) — there's no one to edit; skip and rely on self-review
 
 ## How to Invoke
 

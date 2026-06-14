@@ -127,9 +127,10 @@ After the spec review loop passes, hand the spec to the user for direct editing 
 - In an interactive environment, run `local-edit.py < .specs/<filename>.md` (the `le-skills:requesting-markdown-edit` skill). The spec is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
   - **Exit 0:** write the edited stdout back to the spec file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.
   - **Exit 2 (cancelled):** ask keep-original / retry / describe-changes.
-- If `local-edit.py` is unavailable (or the run is non-interactive), fall back to asking the user to review the spec file in the terminal.
+- **Autonomous/headless execution** (see Autonomous Execution below): skip the editor gate — self-review stands in for it; the spec file remains in `.specs/` for later human review.
+- If `local-edit.py` is unavailable in an otherwise interactive session, fall back to asking the user to review the spec file in the terminal.
 
-Only proceed to implementation once the user approves.
+Proceed to implementation once the user approves (interactive) or after self-review (autonomous).
 
 **Implementation:**
 
@@ -144,6 +145,16 @@ Only proceed to implementation once the user approves.
 - **Explore alternatives** - Always propose 2-3 approaches before settling
 - **Incremental validation** - Present design, get approval before moving on
 - **Be flexible** - Go back and clarify when something doesn't make sense
+
+## Autonomous Execution
+
+When running autonomously (instructed to run without a user, no interactive user — subagent dispatch or `--print` mode), the interactive gates don't apply as written, but the discipline does:
+
+- Clarifying questions → **document your assumptions explicitly** (what you know, what you're inferring, what you'd otherwise ask) and proceed.
+- Per-section design approval → **self-review** from a critical reader's perspective.
+- The markdown-edit review gate → **skip**; write the spec, self-review it, continue. The spec file remains for later human review.
+
+Autonomous execution does not lower the design bar — YAGNI, alternatives considered, and clear unit boundaries still apply. If the request is fundamentally ambiguous in a way that changes what gets built, surface that in the spec's assumptions rather than guessing silently.
 
 ## Visual Companion
 

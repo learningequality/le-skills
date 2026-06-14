@@ -46,6 +46,8 @@ After all tasks complete and verified, complete the branch:
 
 **Ask for clarification rather than guessing.**
 
+**Autonomous/headless execution** (instructed to run without a user, no interactive user, or `--print` mode): there's no human to ask mid-run. Stop and report the blocker clearly rather than guessing or hanging — surface it in your final report (or, if dispatched as a subagent, return a BLOCKED / NEEDS_CONTEXT status). Concerns raised at Step 1 are documented in the report, not used to wait for an answer.
+
 ## When to Revisit Earlier Steps
 
 **Return to Review (Step 1) when:**
