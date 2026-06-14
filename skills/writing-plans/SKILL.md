@@ -18,7 +18,36 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 **Save plans to:** `.plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
 
-**Build the plan incrementally.** Write and present it task-by-task as you go, so the user can monitor the plan taking shape — do not compose the entire plan silently and drop one giant artifact at the end.
+## Build the Plan Incrementally — One Task at a Time
+
+**HARD REQUIREMENT.** Draft and present the plan to the user **one task at a time**, in the chat, and get their confirmation or redirection before moving to the next task. Do NOT compose the whole plan and write the file in one pass.
+
+The mechanism is the point. Presenting task-by-task is what exposes the decomposition and each task's decisions — the file split, a chosen approach, a specific function or call — while the user can still cheaply redirect them. A finished plan file moves the conversation to "review this artifact" instead of "shape this work," and anchors everyone to your framing. Producing the artifact efficiently is not the goal; producing one the user steered is.
+
+**Flow:**
+1. Present the decomposition first — the file map and the ordered task list (titles + one-line purpose each). Get the breakdown confirmed before drafting task bodies.
+2. For each task: draft it → present it in the chat → wait for confirmation or changes → only then the next task.
+3. Write the `.plans/` file ONLY after every task is confirmed. The Review Gate below edits that assembled file; it does NOT replace per-task presentation.
+
+This holds regardless of how much context you have from brainstorming, how well you understand the design, or what the user said. "Just write it, I trust you" / "no need to check in" authorizes you to handle the *mechanics* — it does not authorize composing the plan without showing the decomposition and tasks as they form. Only an explicit "write the entire plan in one pass without stopping" overrides this; never assume that for the user.
+
+**Violating the letter of this rule is violating the spirit of it.**
+
+### Rationalization Red Flags — STOP
+
+| Thought | Reality |
+|---------|---------|
+| "I have the whole design in my head, so one pass is efficient" | Efficiency isn't the goal — steerability is. One-pass writing deletes every redirection point. |
+| "Writing the file in one pass is the efficient way to produce the artifact" | The artifact is a byproduct. The value is the user steering the decomposition and tasks as they form. |
+| "The incremental-presentation rule is a formality I can skip" | It is the mechanism that surfaces decisions for challenge. Skipping it substitutes your judgment for the user's — the same failure as ignoring a spec. |
+| "I'll write the file, then walk them through it" | A finished file anchors the user to your framing. Present each task BEFORE it is locked in, not after. |
+| "The user said 'I trust you' / 'just get it done' / 'don't check in'" | That authorizes the mechanics, not composing the plan unseen. Present task-by-task anyway. |
+| "The user approved everything during brainstorming" | Brainstorming momentum does not transfer to plan authorship. Different task; present incrementally. |
+| "This plan is short/simple" | Short plans still have decomposition choices worth seeing. The process is fast when there is little to discuss. |
+
+### Autonomous Execution
+
+When running autonomously (no interactive user — instructed to run without a user, or `--print` mode), you are both drafter and reviewer. Still build task-by-task: draft each task, then critically self-review it from the executor's perspective (Is the decomposition right? Is this task self-contained? Is the approach the simplest that works?) before the next, and review the whole assembled plan before writing the file. Do not collapse it into a single pass.
 
 ## Scope Check
 
@@ -43,11 +72,11 @@ This structure informs the task decomposition. Each task should produce self-con
 - "Implement the minimal code to make the test pass" - step
 - "Run the tests and make sure they pass" - step
 
-Group the steps of a logically complete change under one task, and mark a **commit boundary** at the end of it (see below).
+Group the steps of a logically complete change under one task, and mark a **checkpoint** at the end of it (see below).
 
 ## Commits Are User-Gated
 
-Plans **mark** logical commit boundaries — they do not commit. Never write a `git commit` command as a plan step, and never instruct the executor to commit automatically. Committing is a checkpoint the user decides on. At a boundary, the executor stages the relevant changes and prompts the user; the user commits.
+Plans **mark** logical checkpoints — they do not commit. Never write a `git commit` command as a plan step, and never instruct the executor to commit automatically. Whether to commit at a checkpoint is the user's decision. At a checkpoint, the executor stages the relevant changes and prompts the user; the user commits.
 
 ## Plan Document Header
 
@@ -99,7 +128,7 @@ Expected: FAIL with "function not defined"
 Run: `pytest tests/path/test.py::test_name -v`
 Expected: PASS
 
-- [ ] **Commit boundary:** stage `tests/path/test.py` + `src/path/file.py` and prompt the user to commit (suggested message: `feat: add specific feature`). Do not run `git commit` automatically.
+- [ ] **Checkpoint:** stage `tests/path/test.py` + `src/path/file.py` and prompt the user to commit (suggested message: `feat: add specific feature`). Do not run `git commit` automatically.
 ````
 
 ## No Placeholders
@@ -118,7 +147,7 @@ Describing a change in precise prose with `file:line` references is fine and pre
 - Describe the change; show code only when the logic is novel or tricky
 - Exact commands with expected output
 - DRY, YAGNI, TDD
-- Commit boundaries are markers — never auto-commit
+- Checkpoints are markers — never auto-commit
 
 ## Self-Review
 
