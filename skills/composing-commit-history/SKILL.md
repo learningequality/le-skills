@@ -1,9 +1,9 @@
 ---
-name: cleaning-up-commit-history
-description: Use when composing the commit history for review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill staged work without committing), reorganizing TDD/fixup/cleanup commits into logical review units, or both. The user invoking this skill is the explicit go-ahead to commit.
+name: composing-commit-history
+description: Use when composing OR cleaning up commit history before review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill staged work without committing), or cleaning up messy history (squashing TDD red/green pairs, folding in fixup/lint/cleanup commits, splitting mixed concerns) into logical review units. The user invoking this skill is the explicit go-ahead to commit.
 ---
 
-# Creating & Cleaning Up Commit History
+# Composing & Cleaning Up Commit History
 
 ## Overview
 

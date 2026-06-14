@@ -32,7 +32,7 @@ For each task:
 ### Step 3: Complete Development
 
 After all tasks complete and verified, complete the branch:
-- Tidy history with le-skills:cleaning-up-commit-history
+- Tidy history with le-skills:composing-commit-history
 - In an interactive environment, run le-skills:requesting-human-review before opening a PR
 - Open the PR with le-skills:github-pull-requests
 
@@ -69,4 +69,4 @@ After all tasks complete and verified, complete the branch:
 **Required workflow skills:**
 - **le-skills:gh-worktree** - Ensures an isolated worktree (via the gh-worktree CLI)
 - **le-skills:writing-plans** - Creates the plan this skill executes
-- **le-skills:cleaning-up-commit-history**, **le-skills:requesting-human-review** (interactive), **le-skills:github-pull-requests** - Complete development after all tasks
+- **le-skills:composing-commit-history**, **le-skills:requesting-human-review** (interactive), **le-skills:github-pull-requests** - Complete development after all tasks

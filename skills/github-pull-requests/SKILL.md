@@ -18,7 +18,7 @@ Create PRs using repository templates and monitor CI to completion.
 2. **Feature branch** - `git branch --show-current`. If on the base branch, `git checkout -b <name>`. Already on a feature branch → skip.
 3. **Up to date with base** - `git fetch origin <base> && git log HEAD..origin/<base> --oneline`. Behind → `git rebase origin/<base>`. Up to date → skip.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
-5. **Clean commit history** - `git log --oneline origin/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `cleaning-up-commit-history` skill. Already clean → skip.
+5. **Clean commit history** - `git log --oneline origin/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
 7. **Check PR template below** - Use the injected template to guide the PR body
 8. **Build iteratively** - Section by section following template

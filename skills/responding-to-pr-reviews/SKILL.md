@@ -504,7 +504,7 @@ Severities: `blocking`, `suggestion`, `nitpick`, `praise`. Parse each `### file:
 
 **Everything else applies unchanged** — Evaluate Before Accepting, Clarify Unclear Items First, scope to the diff, the review-item checklist, simplicity bias, verification, UI re-verification.
 
-**Commit strategy:** commit boundaries stay **user-gated** — stage the fixes and let the user commit, or compose history with `le-skills:cleaning-up-commit-history`. Never auto-commit, and there's no PR to force-push to.
+**Commit strategy:** commit boundaries stay **user-gated** — stage the fixes and let the user commit, or compose history with `le-skills:composing-commit-history`. Never auto-commit, and there's no PR to force-push to.
 
 **Re-surface for another round:** after addressing the items, re-run the local reviewer (`le-skills:requesting-human-review` or `le-skills:github-pr-review` local mode) to produce a fresh `.reviews/` artifact, and repeat. The iteration guardrail below still applies.
 

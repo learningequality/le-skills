@@ -270,7 +270,7 @@ Done!
 - **le-skills:gh-worktree** - Ensures an isolated worktree (via the gh-worktree CLI)
 - **le-skills:writing-plans** - Creates the plan this skill executes
 - **le-skills:github-pr-review** - Code review approach for reviewer subagents
-- **le-skills:cleaning-up-commit-history**, **le-skills:requesting-human-review** (interactive), **le-skills:github-pull-requests** - Complete development after all tasks
+- **le-skills:composing-commit-history**, **le-skills:requesting-human-review** (interactive), **le-skills:github-pull-requests** - Complete development after all tasks
 
 **Subagents should use:**
 - **le-skills:test-driven-development** - Subagents follow TDD for each task
