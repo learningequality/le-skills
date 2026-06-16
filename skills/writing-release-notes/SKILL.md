@@ -266,13 +266,15 @@ When you do add narrative, keep it to a short paragraph or 3–6 bullets. Each b
 
 ## Voice and Brevity
 
+**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor. The rules below are release-note-specific limits on top of it.
+
 Release notes are read by people without your context. Three rules:
 
 - **Speak in user actions, not implementation.** Drop framework / library names from the narrative (the PR title in `<details>` is where TipTap, Stripe, `all_objects` belong). Describe what the user can now *do*. Read the feature issue / PRD / planning doc — that's where user-facing framing lives.
 - **Translate jargon.** "Special-permission checkboxes" is implementation-speak; "admin reviewers verify the license description" is what the user sees. Any reference to a UI affordance, controller, model, or flag the reader has no context for: rewrite.
 - **Don't invent.** States, workflows, attestations, gates, integrations not present in the PR titles, QA notes, or user-provided context are inventions. If you wrote it without a citation, delete or verify.
 
-**Brevity self-check** before presenting any drafted section: read it back and ask *"if the user said 'be more concise', what would I cut?"* Cut it. Present the tightened version. Don't announce you self-checked.
+Run the terse-writing cut pass on every drafted section before presenting it. Present the tightened version; don't announce you self-checked.
 
 Target lengths (firm ceilings):
 
