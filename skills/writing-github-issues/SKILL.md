@@ -177,6 +177,8 @@ Does this capture it?"
 
 ## Section-by-Section Building
 
+**REQUIRED:** Apply le-skills:terse-writing to every section — terse bullets, no restated context, cut hard before presenting.
+
 **NEVER WRITE FULL ISSUE AT ONCE. NO EXCEPTIONS.**
 
 Writing all sections together = automatic failure. You must:

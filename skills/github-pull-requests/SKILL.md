@@ -44,6 +44,8 @@ Always returns a branch name. Use the result as `--base` when creating the PR.
 
 ## Brevity
 
+**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor for every artifact. The rules below are PR-specific limits on top of it.
+
 PR descriptions exist to give reviewers context they cannot get from the diff. Nothing more.
 
 **The diff shows HOW. The description shows WHY.**
@@ -64,7 +66,6 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 | "Reviewers need to understand the implementation approach" | For routine changes, they'll read the diff. Only explain approach for genuinely novel patterns. |
 | "This is a novel approach" | Is it actually new to the codebase, or just new to you? Check for existing patterns first. |
 | "I should explain what I verified" | Describe test steps in Reviewer guidance, not your tooling/methodology. "Toggle the side panel and check the component doesn't remount" not "I injected a MutationObserver to confirm no remount." |
-| "More detail shows thoroughness" | Verbosity signals inability to prioritize. Conciseness shows mastery. |
 | "I'll describe the root cause in detail" | One sentence on root cause, link to the issue. The fix is in the diff. |
 | "The AI usage section should explain my process in detail" | Keep it to 1-2 sentences: what tool, what you did, how you verified. |
 | "I did the cut pass mentally — I'll skip the tag" | If you can't write the tag, you didn't do the pass. The tag is the proof. Write it. |

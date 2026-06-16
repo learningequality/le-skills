@@ -482,6 +482,8 @@ Be constructive and direct:
 
 ### Conciseness
 
+**REQUIRED:** Apply le-skills:terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
+
 The review summary and inline comments should be concise:
 - **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
 - **Inline comments:** State the issue, the evidence, and (required for blocking) actionable guidance. Don't explain the codebase back to the author or enumerate multiple hypothetical options when one clear recommendation suffices.

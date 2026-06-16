@@ -269,6 +269,8 @@ When the PR modifies **skills, prompts, templates, or configuration** that affec
 
 ## Replying to Reviewers
 
+**REQUIRED:** Apply le-skills:terse-writing to every reply. The etiquette below is reply-specific on top of it.
+
 **No performative agreement.** State the fix or push back technically — actions over words.
 
 - ❌ "You're absolutely right!" / "Great point!" / "Thanks for catching that!" / any gratitude expression
