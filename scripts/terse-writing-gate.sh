@@ -2,7 +2,8 @@
 # le-skills terse-writing gate (PreToolUse on Edit|Write|Bash).
 #
 # Blocks verbose human-prose drafts (markdown, comments, docstrings, commit
-# messages) before they are written, forcing a terse rewrite. A cheap Haiku
+# messages, and gh pr/issue/release bodies) before they are written, forcing a
+# terse rewrite. A cheap Haiku
 # judge evaluates ONLY prose — pure code/config passes untouched. The rules are
 # loaded verbatim from the terse-writing skill, never duplicated here.
 #
@@ -35,12 +36,29 @@ case "$tool" in
     ;;
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
-    # Only gate `git commit`; exclude `git commit-graph`.
-    printf '%s' "$cmd" | grep -qP 'git\s+commit(\s|$)' || exit 0
-    # Pull the message(s) from -m "..."/-m '...'/--message=...
-    content=$(printf '%s' "$cmd" | grep -oP -- "-m\s+(['\"])(.*?)\1" | grep -oP "(?<=['\"]).*(?=['\"])")
-    [ -n "$content" ] || content=$(printf '%s' "$cmd" | grep -oP -- "--message=\K\S.*")
-    target="commit message"
+    if printf '%s' "$cmd" | grep -qP 'git\s+commit(\s|$)'; then
+      # git commit (exclude `git commit-graph`): message(s) from -m/--message=.
+      content=$(printf '%s' "$cmd" | grep -oP -- "-m\s+(['\"])(.*?)\1" | grep -oP "(?<=['\"]).*(?=['\"])")
+      [ -n "$content" ] || content=$(printf '%s' "$cmd" | grep -oP -- "--message=\K\S.*")
+      target="commit message"
+    elif printf '%s' "$cmd" | grep -qP 'gh\s+(pr|issue|release)\s+(create|edit|comment|review)(\s|$)'; then
+      # gh body/notes: usually a heredoc; fall back to --*-file, then inline quoted.
+      target="GitHub $(printf '%s' "$cmd" | grep -oP 'gh\s+\K(pr|issue|release)') body"
+      delim=$(printf '%s' "$cmd" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
+      if [ -n "$delim" ]; then
+        content=$(printf '%s' "$cmd" | awk -v d="$delim" '
+          !inhd && $0 ~ ("<<.*" d) { inhd=1; next }
+          inhd && $0 ~ ("^[ \t]*" d "[ \t]*$") { inhd=0; next }
+          inhd { print }')
+      fi
+      if [ -z "$content" ]; then
+        f=$(printf '%s' "$cmd" | grep -oP -- '--(body|notes)-file[ =]\K\S+')
+        [ -n "$f" ] && [ -f "$f" ] && content=$(cat "$f")
+      fi
+      [ -n "$content" ] || content=$(printf '%s' "$cmd" | grep -oP -- "--(body|notes)\s+(['\"])(.*?)\2" | grep -oP "(?<=['\"]).*(?=['\"])")
+    else
+      exit 0
+    fi
     ;;
   *)
     exit 0

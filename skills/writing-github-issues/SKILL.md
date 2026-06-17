@@ -74,14 +74,8 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Final approval** —
-    1. Strip all `> Cut:` tags from each section.
-    2. **Cross-section cut pass.** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and scan for: the same point made in two sections (e.g., the problem statement in both Description and Background), context restated across sections, AC items that re-describe the problem rather than name an outcome, the same constraint mentioned in Background and Acceptance Criteria. Cut the duplicates.
-    3. Present the composed body, then append a one-line cross-section cut tag:
-
-       > Cross-section cut: [what was deduplicated, brief]
-
-       If nothing was deduplicated, name what you scanned for: `> Cross-section cut: nothing — scanned for repeated problem statement, restated context, AC restating the problem, duplicate constraints; none applied.` Don't claim "nothing" without naming what you checked. **If you can't write the tag, you didn't do the cross-section pass — go back and do it.** Strip this tag before `gh issue create`.
-    4. Ask the user how to proceed via `AskUserQuestion`:
+    1. **Cross-section cut pass (silent).** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and cut: the same point made in two sections (e.g., the problem statement in both Description and Background), context restated across sections, AC items that re-describe the problem rather than name an outcome, the same constraint mentioned in Background and Acceptance Criteria. Present only the deduplicated body. The terse-writing gate judges it at `gh issue create`.
+    2. Ask the user how to proceed via `AskUserQuestion`:
         - **Confirm and create issue** — proceed to step 6.
         - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
         - **Describe changes** — user describes what to change; revise and re-present.
@@ -128,13 +122,8 @@ For each section, **do not invent content**. Instead:
 1. **Ask clarifying questions** before drafting
 2. **Use context** from earlier in the session (previous issues discussed, materials provided)
 3. **Draft using their words**, not your assumptions
-4. **Cut pass with visible tag.** Before presenting, do a deletion pass: identify sentences that hedge, pad to look thorough, restate context the user already provided, or describe your reasoning rather than the user's intent. Cut them.
-5. **Present the section**, then append a one-line cut tag on the next line:
-
-   > Cut: [brief description of what was removed]
-
-   If the first draft was already minimal, name the categories you scanned: `> Cut: nothing — scanned for hedging, padding, restated context, methodology talk; none applied.` Don't fabricate cuts to fill the tag, but don't claim "nothing" without naming what you checked — that's the same silent skip in disguise. **If you can't write the tag, you didn't do the cut pass — go back and do it.** The tag is for the user during composition only; do NOT include it in the final issue body.
-6. **Confirm**, then move to next section
+4. **Cut pass (silent).** Before presenting, delete sentences that hedge, pad to look thorough, restate context the user already provided, or describe your reasoning rather than the user's intent. Present only the tightened version — do not narrate what you cut. The terse-writing gate judges the body at `gh issue create`.
+5. **Confirm**, then move to next section
 
 **Why:** Drafting first tempts users to blindly accept. Asking first ensures the content reflects their actual intent.
 
@@ -172,8 +161,6 @@ Does this capture it?"
 - "I can draft something reasonable" → Your guess ≠ their intent. Ask.
 - "Asking slows things down" → Rework from wrong assumptions is slower.
 - "The context is obvious" → Make it explicit. Confirm your understanding.
-- "I did the cut pass mentally — I'll skip the tag" → If you can't write the tag, you didn't do the pass. The tag is the proof. Write it.
-- "The cut tag is clutter" → One line per section. Past sessions slid from draft to present and skipped the deletion pass entirely; the tag is the forcing function.
 
 ## Section-by-Section Building
 
@@ -459,8 +446,6 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - **Skipping extraction when raw materials are provided** — parse first, don't jump to sections
 - **Writing prose paragraphs instead of terse bullets** in feature issues
 - **Using hedging language** ("might", "could", "potentially") in feature issues
-- **Presenting a section without the cut tag** (silent skipping of the deletion pass)
-- **Presenting the composed body without the cross-section cut tag** (silent skipping of the dedup pass)
 - **Drafting content before asking clarifying questions**
 - **Inventing section content without user input**
 - **Ignoring context from earlier in the session**
