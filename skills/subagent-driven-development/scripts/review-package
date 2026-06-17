@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Capture a task's work as a patch — without committing or staging.
+#
+# This skill never commits and never relies on the index, so HEAD stays put
+# at the branch base for the whole run. We snapshot the working tree into a
+# throwaway index (the real index is untouched) to get a tree object, then
+# diff it. The patch doubles as the durable record of what a stage did and as
+# the reviewer's read-once view of the change.
+#
+# Per-task baseline lives in <git-dir>/.scratch/base-tree and advances only
+# when a task is approved (--done). Task N's patch is therefore exactly that
+# stage's incremental work, not the cumulative branch diff.
+#
+# Usage:
+#   review-package N           Write .scratch/task-N.patch = diff(base, worktree).
+#                              Re-run freely during a review loop; the base
+#                              does not move until --done.
+#   review-package --done N    Same, then advance the baseline to this
+#                              snapshot. Run after task N's review is clean.
+#   review-package --final     Write .scratch/final-review.patch = the whole
+#                              branch's cumulative diff (HEAD..worktree), for
+#                              the final whole-branch review.
+set -euo pipefail
+
+scratch() {
+  local d
+  d=$(git rev-parse --git-path .scratch)
+  mkdir -p "$d"
+  (cd "$d" && pwd)
+}
+
+# Snapshot the working tree to a tree object via a throwaway index, leaving
+# the real index and HEAD untouched. Captures new/untracked files and honors
+# .gitignore exactly as a commit would.
+snapshot_tree() {
+  local idx
+  idx=$(mktemp)
+  GIT_INDEX_FILE="$idx" git read-tree HEAD
+  GIT_INDEX_FILE="$idx" git add -A
+  GIT_INDEX_FILE="$idx" git write-tree
+  rm -f "$idx"
+}
+
+git rev-parse --verify --quiet HEAD >/dev/null || {
+  echo "no HEAD commit — run this on a branch with at least one commit" >&2
+  exit 2
+}
+
+dir=$(scratch)
+head_tree=$(git rev-parse "HEAD^{tree}")
+
+mode=task
+n=""
+case "${1:-}" in
+  --done)  mode=advance;  n=${2:-} ;;
+  --final) mode=final ;;
+  '')      echo "usage: review-package N | --done N | --final" >&2; exit 2 ;;
+  --*)     echo "unknown option: $1" >&2; exit 2 ;;
+  *)       n=$1 ;;
+esac
+
+if [ "$mode" != final ] && ! [[ "$n" =~ ^[0-9]+$ ]]; then
+  echo "usage: review-package N | --done N | --final" >&2
+  exit 2
+fi
+
+new_tree=$(snapshot_tree)
+
+if [ "$mode" = final ]; then
+  base=$head_tree
+  out="$dir/final-review.patch"
+  title="Final review: whole-branch cumulative diff (HEAD..worktree)"
+else
+  base=$(cat "$dir/base-tree" 2>/dev/null || printf '%s' "$head_tree")
+  out="$dir/task-${n}.patch"
+  title="Task ${n} patch: working-tree diff since the last approved task"
+fi
+
+{
+  echo "# ${title}"
+  echo
+  echo "## Files changed"
+  git diff --stat "$base" "$new_tree"
+  echo
+  echo "## Diff"
+  git diff -U10 "$base" "$new_tree"
+} > "$out"
+
+if [ "$mode" = advance ]; then
+  printf '%s' "$new_tree" > "$dir/base-tree"
+fi
+
+echo "wrote ${out}: $(wc -c < "$out" | tr -d ' ') bytes"
