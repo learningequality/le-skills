@@ -68,8 +68,6 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 | "I should explain what I verified" | Describe test steps in Reviewer guidance, not your tooling/methodology. "Toggle the side panel and check the component doesn't remount" not "I injected a MutationObserver to confirm no remount." |
 | "I'll describe the root cause in detail" | One sentence on root cause, link to the issue. The fix is in the diff. |
 | "The AI usage section should explain my process in detail" | Keep it to 1-2 sentences: what tool, what you did, how you verified. |
-| "I did the cut pass mentally — I'll skip the tag" | If you can't write the tag, you didn't do the pass. The tag is the proof. Write it. |
-| "The cut tag adds clutter" | One line per section. The alternative is unchecked verbosity — past sessions slid from draft to present and skipped the deletion pass. |
 
 ## Section-by-Section Building
 
@@ -80,25 +78,16 @@ Build the PR body one section at a time. Never compose the entire body in a sing
 For each template section:
 1. Gather context: `git log --oneline main..HEAD`
 2. Draft the section following template guidance
-3. **Cut pass with visible tag.** Before presenting, do a deletion pass: identify sentences that restate the diff, pad to look thorough, or describe your methodology rather than what the reviewer needs to know. Cut them.
-4. Present the section to the user, then append a one-line cut tag on the next line:
-
-   > Cut: [brief description of what was removed]
-
-   If the first draft was already minimal, name the categories you scanned: `> Cut: nothing — scanned for diff restatement, padding, methodology details; none applied.` Don't fabricate cuts to fill the tag, but don't claim "nothing" without naming what you checked — that's the same silent skip in disguise. **If you can't write the tag, you didn't do the cut pass — go back and do it.** The tag is for the user during composition only; do NOT include it in the final PR body.
+3. **Cut pass.** Before presenting, run the le-skills:terse-writing deletion pass: cut sentences that restate the diff, pad to look thorough, or describe your methodology rather than what the reviewer needs.
+4. Present the section to the user
 5. Wait for confirmation or changes
 6. Only after the user confirms, move to the next section
 
 **After all sections are confirmed:**
 
-1. Strip all `> Cut:` tags from each section.
-2. **Cross-section cut pass.** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and scan for: the same point made in two sections (e.g., the "why" in both Summary and Background), issue or fix context restated across sections, fix-description or verification details leaking between Summary and Reviewer guidance (in either direction), the same risk flagged twice. Cut the duplicates.
-3. Present the composed body, then append a one-line cross-section cut tag:
-
-   > Cross-section cut: [what was deduplicated, brief]
-
-   If nothing was deduplicated, name what you scanned for: `> Cross-section cut: nothing — scanned for repeated rationale, restated issue/fix context, fix-or-verification leakage between Summary and Reviewer guidance, duplicate risk flags; none applied.` Don't claim "nothing" without naming what you checked. **If you can't write the tag, you didn't do the cross-section pass — go back and do it.** Strip this tag before `gh pr create`.
-4. Ask the user how to proceed via `AskUserQuestion` with three options:
+1. **Cross-section cut pass.** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and scan for: the same point made in two sections (e.g., the "why" in both Summary and Background), issue or fix context restated across sections, fix-description or verification details leaking between Summary and Reviewer guidance (in either direction), the same risk flagged twice. Cut the duplicates.
+2. Present the composed body.
+3. Ask the user how to proceed via `AskUserQuestion` with three options:
 
 - **Confirm and create PR** — proceed to `gh pr create` with the composed body.
 - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting for final approval. On exit 2, tell the user the edit was cancelled and re-present the multiple-choice prompt with the original body.
@@ -363,7 +352,6 @@ gh-ci wait
 - Summary that explains implementation details (algorithms, data structures, code flow)
 - Verification details in the Summary instead of Reviewer guidance
 - Padding sections with filler to appear thorough
-- Presenting a section without the cut tag (silent skipping of the deletion pass)
-- Presenting the composed body without the cross-section cut tag (silent skipping of the dedup pass)
+- Skipping the per-section deletion pass or the cross-section dedup pass before presenting
 - Embedding design specs, mockups, or issue images in the Screenshots section (even labeled "as reference")
 - Claiming an environment blocker without documenting resolution attempts and their output
