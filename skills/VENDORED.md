@@ -5,10 +5,15 @@ and adapted for le-skills (cross-references repointed to le-skills equivalents,
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
 verbosity adjusted, brainstorming's visual companion retired pending redesign).
 
+`subagent-driven-development` further diverges: it never commits or stages.
+Each task's work is captured as an incremental patch in `<git-dir>/.scratch/`
+(via `scripts/review-package`), which is both the durable progress record and
+the reviewer's read-once diff — upstream's per-task commit model is not used.
+
 ## Upstream
 
 - Project: superpowers
-- Version vendored from: 5.1.0
+- Version vendored from: 6.0.2 (planning skills originally vendored at 5.1.0)
 - Author: Jesse Vincent
 - License: MIT
 
