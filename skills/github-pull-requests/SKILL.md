@@ -1,6 +1,6 @@
 ---
 name: github-pull-requests
-description: Use when creating a pull request, opening a PR, submitting changes for review, or pushing and making a PR. Discovers and applies repo PR templates, builds the description section by section, monitors CI to completion, and diagnoses/fixes CI failures automatically.
+description: Use when creating a pull request, opening a PR, submitting changes for review, or pushing and making a PR. Discovers and applies repo PR templates, has the author write the description via a self-review pass, monitors CI to completion, and diagnoses/fixes CI failures automatically.
 allowed-tools: Bash(gh-get-pr-template)
 ---
 
@@ -20,9 +20,9 @@ Create PRs using repository templates and monitor CI to completion.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
 5. **Clean commit history** - `git log --oneline origin/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
-7. **Check PR template below** - Use the injected template to guide the PR body
-8. **Build iteratively** - Section by section following template
-9. **Create PR** - `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews their own diff and writes the sections
+8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
+9. **Create PR** - final `AskUserQuestion` gate → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`
 11. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
@@ -69,62 +69,50 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 | "I'll describe the root cause in detail" | One sentence on root cause, link to the issue. The fix is in the diff. |
 | "The AI usage section should explain my process in detail" | Keep it to 1-2 sentences: what tool, what you did, how you verified. |
 
-## Section-by-Section Building
+## Authoring the body
 
-Build the PR body one section at a time. Never compose the entire body in a single pass.
+**The author writes the Summary; you assist with the rest.** The author reviews their own diff in the compose UI and writes the sections that carry the WHY. You draft only the sections they leave empty, and append generated evidence.
 
-**The user MUST confirm each section before you move to the next.** This is not optional regardless of how much context you have from the session.
+**PROHIBITION: never originate the first/Summary section.** Do not draft it, do not infer the motivation from the diff and present it for approval, do not pre-fill it "to save a step." The compose UI locks submit until the author writes it. If you find yourself composing the WHY, stop — that is the author's job.
 
-For each template section:
-1. Gather context: `git log --oneline main..HEAD`
-2. Draft the section following template guidance
-3. **Cut pass (silent).** Before presenting, delete sentences that restate the diff, pad to look thorough, or describe your methodology rather than what the reviewer needs. Present only the tightened version — do not narrate what you cut. The terse-writing gate judges the body at `gh pr create`.
-4. Wait for confirmation or changes
-5. Only after the user confirms, move to the next section
+### Interactive default (a human is present)
 
-**After all sections are confirmed:**
+1. **Launch the UI.** `gh-get-pr-template` → temp file. `local-review.py --template <tmp> --target <base>`. Wait. Check the exit code.
+2. **Parse the output** (`## Section:` blocks + `## Inline comments`):
+   - **Filled section** → use the author's text as-is. Tighten lightly (cut diff-restating sentences) but NEVER re-originate substance — least of all the first/Summary section.
+   - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, per template guidance.
+   - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
+3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
+4. **Final gate.** `AskUserQuestion`:
+   - **Confirm and create PR** → `gh pr create --draft`.
+   - **Edit body in browser** → `le-skills:requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
+   - **Describe changes** → revise the relevant sections, re-present.
+   - Do not create the PR until the author picks "Confirm and create PR".
 
-1. **Cross-section cut pass (silent).** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and cut: the same point made in two sections (e.g., the "why" in both Summary and Background), issue or fix context restated across sections, fix-description or verification details leaking between Summary and Reviewer guidance (in either direction), the same risk flagged twice. Present only the deduplicated body.
-2. Ask the user how to proceed via `AskUserQuestion` with three options:
+### Fallbacks
 
-- **Confirm and create PR** — proceed to `gh pr create` with the composed body.
-- **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting for final approval. On exit 2, tell the user the edit was cancelled and re-present the multiple-choice prompt with the original body.
-- **Describe changes** — user describes what to change in prose; revise the relevant sections and re-present the body.
+- **Exit 2 (tab closed)** → NOT approval. Offer: retry the UI, or build the body in chat.
+- **Autonomous/headless (no interactive user)** → skip the UI. Draft the whole body as today, with documented assumptions about motivation. You are both drafter and reviewer: draft each section, then critically review it from a reviewer's perspective; review the assembled body before creating the PR. Same screenshot/a11y bar — no shortcuts because "no one is watching."
+- **User declines the UI** → chat fallback. ELICIT the Summary ("what's the motivation — why this change, why now?"); use their words. Never originate the WHY yourself. Draft only the sections they delegate.
 
-Do not create the PR until the user picks "Confirm and create PR".
+### Override (narrow)
 
-**Violating the letter of these rules is violating the spirit of these rules.** Section-by-section building exists because PR authorship is a communication decision — having technical context does NOT mean you know how the user wants to present the work. This applies even when:
-- You wrote most of the code and know every detail
-- The user has been approving everything all session
-- The user is in a hurry or says "just handle it"
-- The PR seems straightforward
+The author may insist you draft the Summary. Honor it only when they EXPLICITLY say so — never assume it from "handle it" or session momentum. Offer to defer the PR instead.
 
-If the user explicitly says they want you to compose the entire body without confirmation, they can override — but you must never assume that for them.
+#### PR Authoring Rationalization Red Flags
 
-#### Autonomous Execution
-
-When running autonomously (no interactive user), the section-by-section discipline still applies — you are both drafter and reviewer. For each section: draft it, then critically review it from a reviewer's perspective before moving to the next. After all sections are complete, review the full composed body as a whole before creating the PR. The process prevents you from writing on autopilot and anchoring to your first draft.
-
-**Autonomous execution does not reduce the bar for screenshots, video recordings, or a11y audits.** If the diff touches UI, you capture visual evidence — same steps, same requirements, same standard. No shortcuts because "no one is watching." Walking through the UI is how you verify your own work actually functions — it is QA, not just documentation. Submitting a PR for UI changes you haven't visually verified is submitting work you haven't tested.
-
-#### PR Composition Rationalization Red Flags
-
-If you catch yourself thinking any of these, STOP — you are rationalizing skipping user confirmation:
+If you catch yourself thinking any of these, STOP — you are about to originate the author's content:
 
 | Thought | Reality |
 |---------|---------|
-| "I have all the context from this session" | Technical context ≠ knowing how the user wants to present the work. PR authorship is a communication decision. |
-| "The user will just confirm what I already know" | You don't know that. The user may want different emphasis, framing, or to omit things entirely. |
-| "Asking is unnecessary friction / I can save them time" | The skill exists precisely because skipping confirmation wastes MORE time when you get it wrong. |
-| "The user has been saying yes to everything" | Momentum from implementation does not transfer to PR composition. These are different tasks. |
-| "I can write the whole thing and they can edit after" | No. A completed PR body anchors the user to your framing. Present one section at a time. |
-| "This is a straightforward/simple PR" | Simple PRs still deserve the user's voice. The process is fast when there's little to discuss. |
-| "Section-by-section is for managing uncertainty" | No, it's for respecting user agency over how their work is presented. It's a hard rule, not a default. |
-| "Following section-by-section is the letter not the spirit" | Violating the letter IS violating the spirit. The discipline is the point. |
-| "The user said 'handle it' / 'just create the PR'" | "Handle it" means handle the mechanics. It does not mean compose the PR description without their input. Ask what they want in each section. |
-| "The user is in a hurry so I should skip confirmation" | If they're truly in a hurry, suggest deferring the PR rather than creating one they haven't reviewed. |
-| "I'll draft all sections at once to save time" | Composing all sections in one pass IS skipping the process. Each section gets its own draft-present-confirm cycle. No batching. |
-| "Section-by-section is bureaucratic gate-keeping" | It's quality control. The discipline prevents you from anchoring the user to your framing of their work. |
+| "I wrote the code so I know the motivation" | You know what changed. The author owns why it matters and how to frame it. Have them write it. |
+| "I'll draft the Summary and they can tweak it" | A drafted Summary anchors them to your framing — the cognitive-debt failure this exists to prevent. They write it; you don't pre-fill it. |
+| "The user said 'just write it up' / 'just open the PR'" | That means run the flow, not author the WHY. Launch the compose UI; the author writes the Summary there. |
+| "I have all the context, the UI is friction" | Technical context ≠ authorship. Skipping the UI for a present human is the exact gap this fixes. Launch it. |
+| "The motivation is obvious from the diff" | Then it costs the author nothing to type it. Inferring the WHY from the diff and presenting it for approval IS the failure. |
+| "I'll infer the why and let them approve it" | Approval is not authorship. Re-deriving the motivation is the author's job; do not hand them a conclusion to rubber-stamp. |
+| "This is a straightforward PR, I'll just fill it in" | Simple PRs still need the author's voice on the WHY. The flow is fast when there's little to say. |
+| "The user has been saying yes all session" | Implementation momentum does not transfer to authorship. Launch the UI. |
 
 ## Reviewer-Aware Content
 
@@ -333,9 +321,12 @@ gh-ci wait
 - Skipping straight to PR composition without running the pre-readiness steps (feature branch, rebase, commit, push)
 - Creating a PR from the base branch (e.g. `main`) instead of a feature branch
 - Leaving uncommitted changes when creating the PR
-- Composing the entire PR body in a single pass without per-section user confirmation
-- Running `gh pr create` before the user has explicitly approved the complete body
-- Treating "handle it" or "just create the PR" as permission to skip section-by-section building
+- Drafting the first/Summary section yourself instead of having the author write it in the compose UI
+- Inferring the WHY from the diff and presenting it for the author to approve
+- Skipping the compose UI for an interactive human because you "have all the context"
+- Skipping the compose UI and hand-authoring the whole body when a human is present
+- Running `gh pr create` before the author has explicitly approved the complete body
+- Treating "handle it" or "just open the PR" as permission to originate the Summary
 - Writing PR body without using the injected template
 - Using `gh pr checks` (broken with fine-grained PATs)
 - Not linking to related issue
