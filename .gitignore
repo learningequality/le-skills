@@ -3,3 +3,9 @@
 __pycache__/
 .env
 .sdd/
+
+# Agent scratch (brainstorming/plans/reviews/edits) — local only
+.specs/
+.plans/
+.edits/
+.reviews/

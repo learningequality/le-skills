@@ -2,11 +2,172 @@ import importlib.machinery
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 _script = Path(__file__).resolve().parent.parent / "local-review.py"
 _loader = importlib.machinery.SourceFileLoader("local_review", str(_script))
 _spec = importlib.util.spec_from_loader("local_review", _loader)
 mod = importlib.util.module_from_spec(_spec)
 _loader.exec_module(mod)
+
+
+class TestParseTemplate:
+    """parse_template splits a PR-template markdown string into sections."""
+
+    def test_splits_on_headings(self):
+        result = mod.parse_template("## Summary\na\n## Reviewer guidance\nb")
+        assert len(result) == 2
+        assert [s["heading"] for s in result] == ["Summary", "Reviewer guidance"]
+        assert [s["body"] for s in result] == ["a", "b"]
+
+    def test_leading_content_becomes_section(self):
+        result = mod.parse_template("intro text\n## Summary\na")
+        assert result[0]["heading"] == ""
+        assert result[0]["body"] == "intro text"
+        assert result[1]["heading"] == "Summary"
+
+    def test_guidance_extracted(self):
+        text = "## Summary\n<!--\n * headline\n * motivation\n-->\nsome body"
+        result = mod.parse_template(text)
+        assert len(result) == 1
+        assert "headline" in result[0]["guidance"]
+        assert "motivation" in result[0]["guidance"]
+        assert "<!--" not in result[0]["body"]
+
+    def test_body_preserves_checklist(self):
+        text = "## Tasks\n- [ ] one\n- [ ] two"
+        result = mod.parse_template(text)
+        assert "- [ ] one" in result[0]["body"]
+        assert "- [ ] two" in result[0]["body"]
+
+    def test_no_headings_single_section(self):
+        result = mod.parse_template("just prose\nmore")
+        assert len(result) == 1
+        assert result[0]["heading"] == ""
+        assert result[0]["body"] == "just prose\nmore"
+        assert result[0]["humanLocked"] is True
+
+    def test_only_first_locked(self):
+        text = "## A\n## B\n## C\n"
+        result = mod.parse_template(text)
+        assert [s["humanLocked"] for s in result] == [True, False, False]
+
+    def test_empty_template_yields_one_locked_section(self):
+        for inp in ("", "   \n  "):
+            result = mod.parse_template(inp)
+            assert len(result) == 1, f"expected 1 section for {inp!r}, got {len(result)}"
+            assert result[0]["humanLocked"] is True
+
+    def test_comment_only_leading_block_dropped(self):
+        # Real PR templates open with an instruction comment before the first
+        # heading; it must not become a spurious locked "" section.
+        text = "<!--\n REQUIRED: fill AI usage\n delete comment blocks\n-->\n\n## Summary\n<!-- headline -->\n\n## Reviewer guidance\n"
+        result = mod.parse_template(text)
+        assert [s["heading"] for s in result] == ["Summary", "Reviewer guidance"]
+        assert result[0]["humanLocked"] is True
+        assert all(s["heading"] != "" for s in result)
+
+
+class TestComposeFormat:
+    """format_compose_markdown renders sections and inline comments."""
+
+    def test_filled_section(self):
+        result = mod.format_compose_markdown([{"heading": "Summary", "text": "did X"}], [], "main")
+        assert "## Section: Summary" in result
+        assert "did X" in result
+
+    def test_empty_section_marker(self):
+        result = mod.format_compose_markdown([{"heading": "Summary", "text": ""}], [], "main")
+        assert "_(empty — Claude drafts this section)_" in result
+
+    def test_inline_comments_block(self):
+        result = mod.format_compose_markdown(
+            [],
+            [{"file": "f.py", "line": 3, "body": "nope", "severity": "blocking"}],
+            "main",
+        )
+        assert "## Inline comments" in result
+        assert "### f.py:3" in result
+        assert "**[blocking]** nope" in result
+
+
+class TestComposeEndpoints:
+    """Compose mode wiring in /api/diff and /api/submit."""
+
+    _GLOBALS = ("_mode", "_sections", "_target", "_output_path", "_shutdown_event")
+
+    @pytest.fixture(autouse=True)
+    def restore_globals(self):
+        snapshot = {k: getattr(mod, k, None) for k in self._GLOBALS}
+        yield
+        for k, v in snapshot.items():
+            setattr(mod, k, v)
+
+    def test_diff_includes_sections(self):
+        from starlette.testclient import TestClient
+
+        mod._mode = "compose"
+        mod._sections = [
+            {
+                "id": "summary-0",
+                "heading": "Summary",
+                "guidance": "g",
+                "body": "",
+                "humanLocked": True,
+            }
+        ]
+        mod.get_diff = lambda target: ""
+        mod.get_changed_files = lambda target: []
+
+        app = mod.create_app()
+        with TestClient(app) as client:
+            resp = client.get("/api/diff")
+        data = resp.json()
+        assert data["mode"] == "compose"
+        assert data["sections"][0]["id"] == "summary-0"
+
+    def test_diff_review_mode_no_sections(self):
+        from starlette.testclient import TestClient
+
+        mod._mode = "review"
+        mod.get_diff = lambda target: ""
+        mod.get_changed_files = lambda target: []
+
+        app = mod.create_app()
+        with TestClient(app) as client:
+            resp = client.get("/api/diff")
+        data = resp.json()
+        assert "sections" not in data
+
+    def test_submit_compose_writes_section_blocks(self, tmp_path):
+        import asyncio
+
+        from starlette.testclient import TestClient
+
+        mod._mode = "compose"
+        mod._target = "main"
+        mod._sections = [
+            {
+                "id": "summary-0",
+                "heading": "Summary",
+                "guidance": "",
+                "body": "",
+                "humanLocked": True,
+            }
+        ]
+        mod._output_path = str(tmp_path / "out.md")
+        mod._shutdown_event = asyncio.Event()
+
+        app = mod.create_app()
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/submit",
+                json={"sections": [{"id": "summary-0", "text": "hello"}], "comments": []},
+            )
+        assert resp.status_code == 200
+        content = (tmp_path / "out.md").read_text()
+        assert "## Section: Summary" in content
+        assert "hello" in content
 
 
 class TestCancelEndpoint:

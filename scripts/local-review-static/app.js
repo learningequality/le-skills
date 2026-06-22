@@ -6,6 +6,8 @@ const state = {
     stats: {},
     files: [],
     submitted: false,
+    mode: "review",
+    sections: [],
 };
 
 let nextCommentId = 1;
@@ -47,10 +49,13 @@ async function loadDiff() {
     state.target = data.target;
     state.stats = data.stats;
     state.files = data.files;
+    state.mode = data.mode || "review";
+    state.sections = data.sections || [];
 
     renderHeader();
     renderFileSidebar();
     renderDiff();
+    if (state.mode === "compose") renderComposePanel();
 }
 
 function renderHeader() {
@@ -293,6 +298,62 @@ function escapeHtml(str) {
     return div.innerHTML;
 }
 
+// --- Compose Panel ---
+
+function renderComposePanel() {
+    const panel = document.getElementById("compose-panel");
+    panel.hidden = false;
+    document.getElementById("submit-btn").hidden = true;
+
+    const container = document.getElementById("section-fields");
+    container.innerHTML = "";
+
+    for (const section of state.sections) {
+        const div = document.createElement("div");
+        div.className = "section-field";
+        const fieldId = `field-${section.id}`;
+        div.innerHTML = `
+            <label for="${fieldId}"></label>
+            ${section.guidance ? `<p class="section-guidance">${escapeHtml(section.guidance)}</p>` : ""}
+            <textarea id="${fieldId}" rows="4"></textarea>
+        `;
+        div.querySelector("label").textContent = section.heading || "Description";
+        const textarea = div.querySelector("textarea");
+        textarea.dataset.sectionId = section.id;
+        textarea.dataset.locked = section.humanLocked ? "true" : "false";
+        // Never prefill the textarea: template body (e.g. `…` placeholders) would
+        // pollute the author's words, and an empty box is the "Claude drafts this" signal.
+        container.appendChild(div);
+    }
+
+    gateComposeSubmit();
+
+    const lockedTextarea = container.querySelector('textarea[data-locked="true"]');
+    if (lockedTextarea) {
+        lockedTextarea.addEventListener("input", gateComposeSubmit);
+    }
+
+    document.getElementById("compose-submit").addEventListener("click", submitCompose);
+}
+
+function gateComposeSubmit() {
+    const lockedTextarea = document.querySelector('#section-fields textarea[data-locked="true"]');
+    const submitBtn = document.getElementById("compose-submit");
+    const note = document.getElementById("summary-note");
+    const isEmpty = !lockedTextarea || lockedTextarea.value.trim() === "";
+    submitBtn.disabled = isEmpty;
+    note.hidden = !isEmpty;
+}
+
+async function submitCompose() {
+    const textareas = document.querySelectorAll("#section-fields textarea");
+    const sections = Array.from(textareas).map(ta => ({
+        id: ta.dataset.sectionId,
+        text: ta.value,
+    }));
+    await postSubmit({ sections, comments: state.comments });
+}
+
 // --- Submit Flow ---
 
 function setupEventListeners() {
@@ -323,22 +384,16 @@ function closeSubmitModal() {
     document.getElementById("submit-modal").close();
 }
 
-async function submitReview() {
-    const summary = document.getElementById("review-summary").value.trim();
-
+async function postSubmit(payload) {
     const resp = await fetch("/api/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            comments: state.comments,
-            summary,
-        }),
+        body: JSON.stringify(payload),
     });
 
     const result = await resp.json();
     state.submitted = true;
 
-    closeSubmitModal();
     document.querySelector(".main-layout").innerHTML = `
         <div class="review-complete">
             <h2>Review Submitted</h2>
@@ -346,6 +401,12 @@ async function submitReview() {
             <p>You can close this tab. The server will shut down automatically.</p>
         </div>
     `;
+}
+
+async function submitReview() {
+    const summary = document.getElementById("review-summary").value.trim();
+    closeSubmitModal();
+    await postSubmit({ comments: state.comments, summary });
 }
 
 // --- Cancel handling: notify server if the user closes the tab without submitting ---
