@@ -10,6 +10,7 @@
 """Local code review tool — shows a GitHub-like diff UI for reviewing local changes."""
 
 import argparse
+import re
 import subprocess
 import sys
 import webbrowser
@@ -73,12 +74,66 @@ def parse_diff_stats(diff: str) -> dict:
     return {"files": files, "additions": additions, "deletions": deletions}
 
 
+def parse_template(text: str) -> list[dict]:
+    """Split a PR-template markdown string into sections."""
+
+    def slug(heading: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
+
+    def strip_comments(s: str) -> str:
+        return re.sub(r"<!--.*?-->", "", s, flags=re.DOTALL).strip()
+
+    # Split into raw sections by scanning for headings
+    sections = []
+    current_heading = None
+    current_lines: list[str] = []
+
+    for line in text.split("\n"):
+        m = re.match(r"^#{1,6}\s+(.+)$", line)
+        if m:
+            sections.append((current_heading, "\n".join(current_lines)))
+            current_heading = m.group(1)
+            current_lines = []
+        else:
+            current_lines.append(line)
+    sections.append((current_heading, "\n".join(current_lines)))
+
+    # Drop the leading section if it has no heading and no authorable body —
+    # whitespace or a comment-only preamble (e.g. a template's top instructions).
+    if sections and sections[0][0] is None and not strip_comments(sections[0][1]):
+        sections = sections[1:]
+
+    result = []
+    for index, (heading, raw) in enumerate(sections):
+        h = heading if heading is not None else ""
+        s = slug(h) if h else "section"
+        section_id = f"{s}-{index}"
+        guidance = "\n\n".join(m.strip() for m in re.findall(r"<!--(.*?)-->", raw, re.DOTALL))
+        body = strip_comments(raw)
+        result.append(
+            {
+                "id": section_id,
+                "heading": h,
+                "guidance": guidance,
+                "body": body,
+                "humanLocked": index == 0,
+            }
+        )
+
+    if not result:
+        return [{"id": "section-0", "heading": "", "guidance": "", "body": "", "humanLocked": True}]
+
+    return result
+
+
 # --- Global state ---
 _target: str = "HEAD"
 _repo_root: str = "."
 _shutdown_event = None
 _output_path: str | None = None
 _cancelled: bool = False
+_mode: str = "review"
+_sections: list[dict] = []
 
 
 async def diff_endpoint(request):
@@ -88,14 +143,36 @@ async def diff_endpoint(request):
     diff = get_diff(_target)
     stats = parse_diff_stats(diff)
     files = get_changed_files(_target)
-    return JSONResponse(
-        {
-            "target": _target,
-            "diff": diff,
-            "files": files,
-            "stats": stats,
-        }
-    )
+    payload = {
+        "target": _target,
+        "diff": diff,
+        "files": files,
+        "stats": stats,
+    }
+    if _mode == "compose":
+        payload["mode"] = "compose"
+        payload["sections"] = _sections
+    return JSONResponse(payload)
+
+
+def format_compose_markdown(sections: list[dict], comments: list[dict], target: str) -> str:
+    """Format compose sections and inline comments as a Markdown document."""
+    lines = [f"# PR Compose: {target} -> working tree", ""]
+    for s in sections:
+        lines.append(f"## Section: {s['heading']}")
+        lines.append("")
+        text = s.get("text", "")
+        lines.append(text if text else "_(empty — Claude drafts this section)_")
+        lines.append("")
+    if comments:
+        lines += ["## Inline comments", ""]
+        for c in comments:
+            severity = c.get("severity", "suggestion")
+            label = f"**[{severity}]** " if severity else ""
+            lines.append(f"### {c['file']}:{c.get('line', '?')}")
+            lines.append(f"{label}{c['body']}")
+            lines.append("")
+    return "\n".join(lines)
 
 
 def format_review_markdown(comments: list[dict], summary: str, target: str) -> str:
@@ -124,12 +201,21 @@ async def submit_endpoint(request):
 
     data = await request.json()
     comments = data.get("comments", [])
-    summary = data.get("summary", "")
 
-    review_md = format_review_markdown(comments, summary, _target)
+    if _mode == "compose":
+        section_map = {s["id"]: s for s in _sections}
+        resolved = [
+            {"heading": section_map[s["id"]]["heading"], "text": s.get("text", "")}
+            for s in data.get("sections", [])
+            if s["id"] in section_map
+        ]
+        out_md = format_compose_markdown(resolved, comments, _target)
+    else:
+        summary = data.get("summary", "")
+        out_md = format_review_markdown(comments, summary, _target)
 
     # Write to stdout
-    print(review_md, flush=True)
+    print(out_md, flush=True)
 
     # Write to file
     if _output_path:
@@ -140,7 +226,7 @@ async def submit_endpoint(request):
         reviews_dir.mkdir(exist_ok=True)
         timestamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
         review_file = reviews_dir / f"{timestamp}.md"
-    review_file.write_text(review_md)
+    review_file.write_text(out_md)
     print(f"\nReview saved to {review_file}", file=sys.stderr, flush=True)
 
     _cancelled = False
@@ -199,12 +285,16 @@ def main():
     parser.add_argument(
         "--output", "-o", help="Custom output path for the review file (default: .reviews/YYYY-MM-DD-HHMMSS.md)"
     )
+    parser.add_argument("--template", help="PR template file → compose mode")
     args = parser.parse_args()
 
-    global _target, _repo_root, _shutdown_event, _output_path
+    global _target, _repo_root, _shutdown_event, _output_path, _mode, _sections
     _target = args.target
     _repo_root = get_git_root()
     _output_path = args.output
+    if args.template:
+        _sections = parse_template(Path(args.template).read_text())
+        _mode = "compose"
 
     # Verify target ref exists
     result = subprocess.run(

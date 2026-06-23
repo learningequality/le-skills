@@ -34,6 +34,12 @@
         <main class="diff-view" id="diff-view">
             <div class="diff-loading" id="diff-loading">Loading diff...</div>
         </main>
+        <aside class="compose-panel" id="compose-panel" hidden>
+            <div class="compose-header">PR description</div>
+            <div id="section-fields"></div>
+            <div class="summary-required-note" id="summary-note" hidden>First section is required</div>
+            <button class="btn btn-primary" id="compose-submit">Hand off to Claude</button>
+        </aside>
     </div>
     <dialog class="submit-modal" id="submit-modal">
         <div class="modal-content">
