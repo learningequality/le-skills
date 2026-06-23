@@ -85,7 +85,7 @@ Group the steps of a logically complete change under one task, and mark a **chec
 
 ## Commits Are User-Gated
 
-Plans **mark** logical checkpoints — they do not commit. Never write a `git commit` command as a plan step, and never instruct the executor to commit automatically. Whether to commit at a checkpoint is the user's decision. At a checkpoint, the executor stages the relevant changes and prompts the user; the user commits.
+Plans **mark** logical checkpoints — review boundaries — they do not commit, and they do not prompt for commits. Never write a `git commit` command as a plan step, and never instruct the executor to commit or to ask the user to commit. A checkpoint marks where the executor pauses to review the work so far; *how* it captures that work for review (staging or a patch) is the executor's concern, not the plan's — do not prescribe `git add`. Whether and when the work becomes commits is the user's decision, made separately and later via le-skills:composing-commit-history.
 
 ## Plan Document Header
 
@@ -150,7 +150,7 @@ Expected: FAIL with "function not defined"
 Run: `pytest tests/path/test.py::test_name -v`
 Expected: PASS
 
-- [ ] **Checkpoint:** stage `tests/path/test.py` + `src/path/file.py` and prompt the user to commit (suggested message: `feat: add specific feature`). Do not run `git commit` automatically.
+- [ ] **Checkpoint:** review boundary covering `tests/path/test.py` + `src/path/file.py`. Marker only — do not commit or prompt to commit.
 ````
 
 ## No Placeholders
