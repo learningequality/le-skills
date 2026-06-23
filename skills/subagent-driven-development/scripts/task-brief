@@ -4,7 +4,7 @@
 # through the controller's context.
 #
 # Usage: task-brief PLAN_FILE TASK_NUMBER [OUTFILE]
-# Default OUTFILE: <git-dir>/.scratch/task-<N>-brief.md — unique per repo
+# Default OUTFILE: .sdd/task-<N>-brief.md at the repo root — unique per repo
 # instance, so concurrent sessions cannot collide.
 set -euo pipefail
 
@@ -20,9 +20,8 @@ n=$2
 if [ $# -eq 3 ]; then
   out=$3
 else
-  dir=$(git rev-parse --git-path .scratch)
+  dir="$(git rev-parse --show-toplevel)/.sdd"
   mkdir -p "$dir"
-  dir=$(cd "$dir" && pwd)
   out="$dir/task-${n}-brief.md"
 fi
 
