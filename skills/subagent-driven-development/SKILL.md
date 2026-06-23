@@ -11,7 +11,7 @@ Execute plan by dispatching a fresh implementer subagent per task, a task review
 
 **Core principle:** Fresh subagent per task + task review (spec + quality) + broad final review = high quality, fast iteration
 
-**No commits, no staging.** Subagents leave their work in the working tree. After each task you capture that stage's work as a patch with `scripts/review-package` — the patch is both the durable record of the stage and the reviewer's read-once view. Commits are the user's call; this skill never makes them. Patches live in `<git-dir>/.scratch/` (the run's scratch directory: outside the working tree, so it never pollutes a diff, and durable across compaction).
+**No commits, no staging.** Subagents leave their work in the working tree. After each task you capture that stage's work as a patch with `scripts/review-package` — the patch is both the durable record of the stage and the reviewer's read-once view. Commits are the user's call; this skill never makes them. Patches live in `.sdd/` at the repo root (the run's scratch directory: freely editable, excluded from the patch snapshot so it never pollutes a diff, and durable across compaction).
 
 **Narration:** between tool calls, narrate at most one short line — the ledger and the tool results carry the record.
 
@@ -253,16 +253,16 @@ sequences — the single most expensive failure observed. Track progress in
 a ledger file, not only in todos.
 
 - At skill start, check for a ledger:
-  `cat "$(git rev-parse --git-path .scratch)/progress.md"`. Tasks listed
+  `cat "$(git rev-parse --show-toplevel)/.sdd/progress.md"`. Tasks listed
   there as complete are DONE — do not re-dispatch them; resume at the first
   task not marked complete.
 - When a task's review comes back clean, append one line to the ledger in
   the same message as your other bookkeeping:
   `Task N: complete (patch task-N.patch, review clean)`.
 - The ledger is your recovery map: the patches it names persist on disk in
-  `.scratch/` even when your context no longer remembers creating them.
-  After compaction, trust the ledger and the `.scratch/*.patch` files over
-  your own recollection — and remember the baseline (`.scratch/base-tree`)
+  `.sdd/` even when your context no longer remembers creating them.
+  After compaction, trust the ledger and the `.sdd/*.patch` files over
+  your own recollection — and remember the baseline (`.sdd/base-tree`)
   already reflects every task the ledger marks complete.
 
 ## Prompt Templates
@@ -357,7 +357,7 @@ Done!
 - Advance the baseline (`review-package --done N`) before the task's review is clean
 - Move to next task while the review has open Critical/Important issues
 - Re-dispatch a task the progress ledger already marks complete — check
-  the ledger and the `.scratch/*.patch` files after any compaction or resume
+  the ledger and the `.sdd/*.patch` files after any compaction or resume
 
 **If subagent asks questions:**
 - Answer clearly and completely

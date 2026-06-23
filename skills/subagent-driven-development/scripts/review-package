@@ -7,36 +7,49 @@
 # diff it. The patch doubles as the durable record of what a stage did and as
 # the reviewer's read-once view of the change.
 #
-# Per-task baseline lives in <git-dir>/.scratch/base-tree and advances only
+# Per-task baseline lives in .sdd/base-tree (a top-level run dir at the repo
+# root, freely editable and excluded from the snapshot below) and advances only
 # when a task is approved (--done). Task N's patch is therefore exactly that
 # stage's incremental work, not the cumulative branch diff.
 #
 # Usage:
-#   review-package N           Write .scratch/task-N.patch = diff(base, worktree).
+#   review-package N           Write .sdd/task-N.patch = diff(base, worktree).
 #                              Re-run freely during a review loop; the base
 #                              does not move until --done.
 #   review-package --done N    Same, then advance the baseline to this
 #                              snapshot. Run after task N's review is clean.
-#   review-package --final     Write .scratch/final-review.patch = the whole
+#   review-package --final     Write .sdd/final-review.patch = the whole
 #                              branch's cumulative diff (HEAD..worktree), for
 #                              the final whole-branch review.
 set -euo pipefail
 
 scratch() {
   local d
-  d=$(git rev-parse --git-path .scratch)
+  d="$(git rev-parse --show-toplevel)/.sdd"
   mkdir -p "$d"
-  (cd "$d" && pwd)
+  printf '%s' "$d"
 }
 
 # Snapshot the working tree to a tree object via a throwaway index, leaving
 # the real index and HEAD untouched. Captures new/untracked files and honors
-# .gitignore exactly as a commit would.
+# .gitignore exactly as a commit would, minus the agent-scratch dirs below.
+#
+# Excluded: the dot-prefixed working dirs that skills write into during a run —
+# this run's own dir (.sdd, which holds the patches and base-tree) plus other
+# skills' dirs (.plans, .specs, .edits, .reviews). They are untracked and
+# unignored, so a plain `git add -A` would sweep them into every task patch.
+# `,top` anchors each to the repo root regardless of cwd. docs/plans is a real
+# tracked location and is intentionally NOT excluded.
 snapshot_tree() {
   local idx
   idx=$(mktemp)
   GIT_INDEX_FILE="$idx" git read-tree HEAD
-  GIT_INDEX_FILE="$idx" git add -A
+  GIT_INDEX_FILE="$idx" git add -A -- :/ \
+    ':(exclude,top).sdd' \
+    ':(exclude,top).plans' \
+    ':(exclude,top).specs' \
+    ':(exclude,top).edits' \
+    ':(exclude,top).reviews'
   GIT_INDEX_FILE="$idx" git write-tree
   rm -f "$idx"
 }
