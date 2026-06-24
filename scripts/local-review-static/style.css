@@ -625,6 +625,10 @@ dialog.submit-modal::backdrop { background: rgba(0, 0, 0, 0.5); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* --- Compose Panel --- */
+.compose-panel[hidden] {
+    display: none;
+}
+
 .compose-panel {
     display: flex;
     flex-direction: column;
