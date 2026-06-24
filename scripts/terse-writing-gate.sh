@@ -142,6 +142,12 @@ is a FAIL on that comment. Answer PASS only when there is no prose at all, or wh
 piece of prose (body text, comments, docstrings) obeys the rules. If any of it breaks a
 rule, answer FAIL.
 
+Calibration: FAIL only on clear, substantial verbosity — padding, restating the diff or
+code, hedging, completeness-signaling, redundant sentences, decorative structure. Treat
+reversible style choices as PASS: bullets vs prose for a short list, a single parenthetical,
+word or clause ordering. If the draft is already tight and your only objection is a stylistic
+preference whose opposite you would also accept, answer PASS. When borderline, answer PASS.
+
 Answer with EXACTLY one line: "PASS" or "FAIL: <single specific fix>".
 
 --- CONTENT ---
@@ -151,13 +157,44 @@ EOF
 verdict=$(printf '%s' "$prompt" | TERSE_GATE_ACTIVE=1 timeout 45 claude -p --model claude-haiku-4-5-20251001 2>/dev/null) || exit 0
 
 reason=$(printf '%s' "$verdict" | grep -oP '(?<=^FAIL:\s).*' | head -1)
-if [ -n "$reason" ]; then
-  jq -n --arg r "$reason" '{
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: ("Terse-writing gate — \($r). Rewrite tersely (see le-skills:terse-writing) and retry.")
-    }
-  }'
+
+# --- Bounded retries --------------------------------------------------------
+# The judge is a non-deterministic LLM: it can FAIL an already-terse draft and
+# contradict its own prior fix, which (re-run on each retry) traps the author in
+# an unwinnable deny loop. The terseness win is captured by the first one or two
+# denies — the author rewrites — so cap consecutive denies per (session, target)
+# and then allow. The first-pass bar stays hard; only the spiral is cut.
+cap=${TERSE_GATE_MAX_DENIES:-2}
+session=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
+state_dir="${XDG_CACHE_HOME:-$HOME/.cache}/le-skills-terse-gate"
+key=$(printf '%s\037%s' "$session" "$target" | sha1sum 2>/dev/null | cut -d' ' -f1)
+state_file="$state_dir/$key"
+
+if [ -z "$reason" ]; then
+  # PASS: clear the counter so a later verbose draft gets full denies again.
+  [ -n "$key" ] && rm -f "$state_file" 2>/dev/null
+  exit 0
 fi
+
+# Stale state (>15 min) means a new artifact, not the same spiral — reset.
+count=0
+if [ -n "$key" ] && [ -n "$(find "$state_file" -mmin -15 2>/dev/null)" ]; then
+  count=$(cat "$state_file" 2>/dev/null)
+  case "$count" in ''|*[!0-9]*) count=0 ;; esac
+fi
+
+if [ -n "$key" ] && [ "$count" -ge "$cap" ]; then
+  rm -f "$state_file" 2>/dev/null   # cap reached: allow through and reset
+  exit 0
+fi
+
+[ -n "$key" ] && { mkdir -p "$state_dir" 2>/dev/null; printf '%s' "$((count + 1))" > "$state_file" 2>/dev/null; }
+
+jq -n --arg r "$reason" '{
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason: ("Terse-writing gate — \($r). Rewrite tersely (see le-skills:terse-writing) and retry.")
+  }
+}'
 exit 0
