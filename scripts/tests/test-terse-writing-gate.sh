@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Tests for terse-writing-gate.sh content extraction. A fake `claude` on PATH
-# records the judge prompt and answers PASS, so assertions cover what reaches the
-# judge, not the model verdict.
+# A fake `claude` on PATH records the judge prompt and returns a configurable
+# PASS/FAIL verdict. Assertions cover what reaches the judge and how the gate
+# acts on it, not model judgment.
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -22,14 +22,26 @@ trap 'rm -rf "$WORK"' EXIT
 cat > "$WORK/claude" <<EOF
 #!/usr/bin/env bash
 cat > "$WORK/prompt.txt"
-echo "PASS"
+echo "\${TERSE_FAKE_VERDICT:-PASS}"
 EOF
 chmod +x "$WORK/claude"
 
 run_gate() {
   : > "$WORK/prompt.txt"
-  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
     bash "$GATE" >/dev/null 2>&1
+}
+
+# Like run_gate but returns the gate's stdout (the deny JSON, or empty on allow).
+run_gate_capture() {
+  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
+    bash "$GATE" 2>/dev/null
+}
+
+# A `git commit` payload with a session_id, keying retry-cap state.
+mk_commit_input() {
+  printf '%s' "$1" | jq -Rs --arg sid "$2" \
+    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("git commit -m " + (.|@sh))}}'
 }
 
 test_provenance_stripped() {
@@ -152,6 +164,54 @@ Claude-Session: https://claude.ai/code/session_abc'
   pass "provenance-only message skipped without judging"
 }
 
+test_calibration_in_prompt() {
+  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nThis prose is long enough to trigger judge forwarding here now."}}' \
+    | run_gate
+  if ! grep -q 'When borderline, answer PASS' "$WORK/prompt.txt"; then
+    fail "FAIL-threshold calibration missing from judge prompt"
+  fi
+  pass "judge prompt has FAIL-threshold calibration"
+}
+
+# --- retry cap: a non-deterministic judge must not trap the author forever -----
+VERBOSE_MSG='This commit message is deliberately wordy and verbose enough that the terse gate will judge it.'
+
+test_retry_cap_allows_after_two_denies() {
+  rm -rf "$WORK/cache"
+  out1=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  out2=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  out3=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  echo "$out1" | grep -q '"permissionDecision": "deny"' || fail "1st FAIL was not denied"
+  echo "$out2" | grep -q '"permissionDecision": "deny"' || fail "2nd FAIL was not denied"
+  echo "$out3" | grep -q deny && fail "3rd FAIL still denied — retry cap did not release"
+  pass "retry cap allows the 3rd attempt after two consecutive denies"
+}
+
+test_pass_resets_counter() {
+  rm -rf "$WORK/cache"
+  mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture >/dev/null
+  mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='PASS' run_gate_capture >/dev/null
+  out1=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  out2=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  out3=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  echo "$out1" | grep -q deny || fail "post-reset 1st FAIL not denied"
+  echo "$out2" | grep -q deny || fail "post-reset 2nd FAIL not denied"
+  echo "$out3" | grep -q deny && fail "post-reset 3rd FAIL still denied — PASS did not reset counter"
+  pass "a PASS verdict resets the deny counter"
+}
+
+test_retry_cap_isolated_per_target() {
+  rm -rf "$WORK/cache"
+  mk_commit_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
+  mk_commit_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
+  edit_prose='This is a freshly added verbose prose line with plenty of words for the gate to judge now.'
+  out=$(jq -n --arg s "$edit_prose" \
+    '{session_id:"sess-iso",tool_name:"Edit",tool_input:{file_path:"other.md",new_string:$s}}' \
+    | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
+  echo "$out" | grep -q deny || fail "a different target shared the commit counter — cap not keyed per target"
+  pass "retry cap is keyed per target, not just per session"
+}
+
 test_provenance_stripped
 test_code_comment_forwarded
 test_write_forwarded
@@ -160,6 +220,10 @@ test_edit_unchanged_context_excluded
 test_write_overwrite_diffed_against_disk
 test_edit_no_net_change_skipped
 test_only_provenance_skipped
+test_calibration_in_prompt
+test_retry_cap_allows_after_two_denies
+test_pass_resets_counter
+test_retry_cap_isolated_per_target
 
 echo ""
 echo -e "${GREEN}All tests passed!${NC}"
