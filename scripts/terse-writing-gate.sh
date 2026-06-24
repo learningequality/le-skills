@@ -19,6 +19,15 @@ input=$(cat)
 tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)
 [ -n "$tool" ] || exit 0
 
+# Lines added in $2 vs $1, via GNU diff line formats.
+# - Scopes Edit/Write judging to authored-now prose, not unchanged context.
+# - Trailing newline both sides: command substitution strips it, and the mismatch would make a shared last line read as changed.
+# - diff errors emit nothing, so the gate allows.
+added_lines() {
+  diff --unchanged-line-format='' --old-line-format='' --new-line-format='%L' \
+    <(printf '%s\n' "$1") <(printf '%s\n' "$2") 2>/dev/null
+}
+
 # --- Extract the human-prose content for this tool call -----------------------
 content=""
 target=""
@@ -26,13 +35,25 @@ case "$tool" in
   Write)
     content=$(printf '%s' "$input" | jq -r '.tool_input.content // empty' 2>/dev/null)
     target=$(printf '%s' "$input" | jq -r '.tool_input.file_path // "file"' 2>/dev/null)
+    # Overwrite: judge only lines added vs disk. New files: judge all content.
+    [ -f "$target" ] && content=$(added_lines "$(cat "$target")" "$content")
     ;;
   Edit)
-    # Single-edit (new_string) and multi-edit (edits[].new_string) shapes.
-    content=$(printf '%s' "$input" | jq -r '
-      [.tool_input.new_string // empty] + [(.tool_input.edits // [])[] | .new_string // empty]
-      | map(select(. != "")) | join("\n")' 2>/dev/null)
     target=$(printf '%s' "$input" | jq -r '.tool_input.file_path // "file"' 2>/dev/null)
+    # Per old/new pair, judge only lines added vs old_string.
+    # base64 keeps embedded newlines intact across the loop.
+    pairs=$(printf '%s' "$input" | jq -r '
+      ([{o:(.tool_input.old_string // ""), n:(.tool_input.new_string // "")}]
+        + [(.tool_input.edits // [])[] | {o:(.old_string // ""), n:(.new_string // "")}])
+      | map(select(.n != ""))
+      | .[] | (.o | @base64) + ":" + (.n | @base64)' 2>/dev/null)
+    content=""
+    while IFS=':' read -r o64 n64; do
+      [ -n "$n64" ] || continue
+      added=$(added_lines "$(printf '%s' "$o64" | base64 -d 2>/dev/null)" \
+                          "$(printf '%s' "$n64" | base64 -d 2>/dev/null)")
+      [ -n "$added" ] && content="${content}${content:+$'\n'}${added}"
+    done <<< "$pairs"
     ;;
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)

@@ -92,6 +92,53 @@ test_multi_edit_forwarded() {
   pass "multi-edit new_strings forwarded to judge"
 }
 
+test_edit_unchanged_context_excluded() {
+  oldstr='This unchanged paragraph was written long ago and the author is not touching it at all right now.
+A short line.'
+  newstr='This unchanged paragraph was written long ago and the author is not touching it at all right now.
+This is the freshly rewritten sentence the author is adding right now with plenty of words in it.'
+  jq -n --arg o "$oldstr" --arg n "$newstr" \
+    '{tool_name:"Edit",tool_input:{file_path:"x.md",old_string:$o,new_string:$n}}' \
+    | run_gate
+
+  if grep -q 'unchanged paragraph was written long ago' "$WORK/prompt.txt"; then
+    fail "unchanged context line reached the judge (should be diffed out)"
+  fi
+  if ! grep -q 'freshly rewritten sentence' "$WORK/prompt.txt"; then
+    fail "the added line did not reach the judge"
+  fi
+  pass "Edit judges only lines added vs old_string"
+}
+
+test_write_overwrite_diffed_against_disk() {
+  printf '%s\n' 'This pre-existing paragraph already on disk rambles on and the author leaves it fully untouched.' > "$WORK/doc.md"
+  newstr='This pre-existing paragraph already on disk rambles on and the author leaves it fully untouched.
+A brand new authored sentence appended now that is long enough to be judged by the terse gate.'
+  jq -n --arg p "$WORK/doc.md" --arg n "$newstr" \
+    '{tool_name:"Write",tool_input:{file_path:$p,content:$n}}' \
+    | run_gate
+
+  if grep -q 'pre-existing paragraph already on disk' "$WORK/prompt.txt"; then
+    fail "on-disk paragraph reached the judge (should be diffed out)"
+  fi
+  if ! grep -q 'brand new authored sentence' "$WORK/prompt.txt"; then
+    fail "the appended line did not reach the judge"
+  fi
+  pass "Write judges only lines added vs the on-disk file"
+}
+
+test_edit_no_net_change_skipped() {
+  str='This identical paragraph is reindented or re-saved without any wording change whatsoever here.'
+  jq -n --arg s "$str" \
+    '{tool_name:"Edit",tool_input:{file_path:"x.md",old_string:$s,new_string:$s}}' \
+    | run_gate
+
+  if [ -s "$WORK/prompt.txt" ]; then
+    fail "judge was invoked on an Edit that adds no new line (should be skipped)"
+  fi
+  pass "Edit with no added lines skipped without judging"
+}
+
 test_only_provenance_skipped() {
   msg='Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_abc'
@@ -109,6 +156,9 @@ test_provenance_stripped
 test_code_comment_forwarded
 test_write_forwarded
 test_multi_edit_forwarded
+test_edit_unchanged_context_excluded
+test_write_overwrite_diffed_against_disk
+test_edit_no_net_change_skipped
 test_only_provenance_skipped
 
 echo ""
