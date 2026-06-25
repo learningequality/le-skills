@@ -1,5 +1,6 @@
 import importlib.machinery
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -103,7 +104,7 @@ class TestComposeEndpoints:
         for k, v in snapshot.items():
             setattr(mod, k, v)
 
-    def test_diff_includes_sections(self):
+    def test_diff_includes_sections(self, monkeypatch):
         from starlette.testclient import TestClient
 
         mod._mode = "compose"
@@ -116,8 +117,8 @@ class TestComposeEndpoints:
                 "humanLocked": True,
             }
         ]
-        mod.get_diff = lambda target: ""
-        mod.get_changed_files = lambda target: []
+        monkeypatch.setattr(mod, "get_diff", lambda target: "")
+        monkeypatch.setattr(mod, "get_changed_files", lambda target: [])
 
         app = mod.create_app()
         with TestClient(app) as client:
@@ -126,12 +127,12 @@ class TestComposeEndpoints:
         assert data["mode"] == "compose"
         assert data["sections"][0]["id"] == "summary-0"
 
-    def test_diff_review_mode_no_sections(self):
+    def test_diff_review_mode_no_sections(self, monkeypatch):
         from starlette.testclient import TestClient
 
         mod._mode = "review"
-        mod.get_diff = lambda target: ""
-        mod.get_changed_files = lambda target: []
+        monkeypatch.setattr(mod, "get_diff", lambda target: "")
+        monkeypatch.setattr(mod, "get_changed_files", lambda target: [])
 
         app = mod.create_app()
         with TestClient(app) as client:
@@ -188,3 +189,59 @@ class TestCancelEndpoint:
 
         assert mod._shutdown_event.is_set()
         assert mod._cancelled is True
+
+
+def _git(repo, *args):
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A git repo with one commit, pointed at by mod._repo_root."""
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "t@t.t")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "tracked.txt").write_text("v1\n")
+    _git(tmp_path, "add", "tracked.txt")
+    _git(tmp_path, "commit", "-qm", "init")
+    monkeypatch.setattr(mod, "_repo_root", str(tmp_path))
+    return tmp_path
+
+
+class TestUntrackedFiles:
+    """get_diff / get_changed_files must include newly created (untracked) files,
+    except skill scratch directories."""
+
+    def test_untracked_file_appears_in_diff_and_files(self, repo):
+        (repo / "new.py").write_text("print('hi')\n")
+
+        files = mod.get_changed_files("HEAD")
+        assert {"status": "A", "name": "new.py"} in files
+
+        diff = mod.get_diff("HEAD")
+        assert "b/new.py" in diff
+        assert "print('hi')" in diff
+        assert mod.parse_diff_stats(diff)["files"] == 1
+
+    def test_untracked_alongside_tracked_changes(self, repo):
+        (repo / "tracked.txt").write_text("v2\n")
+        (repo / "new.py").write_text("x = 1\n")
+
+        names = {f["name"] for f in mod.get_changed_files("HEAD")}
+        assert names == {"tracked.txt", "new.py"}
+
+    @pytest.mark.parametrize("scratch", [".reviews", ".edits", ".specs", ".plans", ".sdd", ".scratch"])
+    def test_scratch_dirs_excluded(self, repo, scratch):
+        (repo / scratch).mkdir()
+        (repo / scratch / "junk.md").write_text("scratch\n")
+        (repo / "new.py").write_text("y = 2\n")
+
+        assert mod.get_untracked_files() == ["new.py"]
+
+    def test_gitignored_untracked_excluded(self, repo):
+        (repo / ".gitignore").write_text("ignored.log\n")
+        (repo / "ignored.log").write_text("noise\n")
+        (repo / "new.py").write_text("z = 3\n")
+
+        assert "ignored.log" not in mod.get_untracked_files()
+        assert "new.py" in mod.get_untracked_files()

@@ -29,24 +29,66 @@ def get_git_root() -> str:
     return result.stdout.strip()
 
 
+# Skill scratch directories — never surface these as reviewable changes, even when
+# not gitignored: .reviews (this tool), .edits (local-edit), .specs (brainstorming),
+# .plans (writing-plans), .sdd/.scratch (subagent-driven-development).
+SCRATCH_DIRS = (".reviews", ".edits", ".specs", ".plans", ".sdd", ".scratch")
+
+
+def get_untracked_files() -> list[str]:
+    """List untracked (newly created, uncommitted) files, excluding gitignored and tool scratch dirs.
+
+    git diff against any ref omits untracked files entirely, so new files would
+    otherwise be silently dropped from review.
+    """
+    result = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=_repo_root,
+    )
+    files = []
+    for line in result.stdout.strip().split("\n"):
+        if not line:
+            continue
+        if line.split("/", 1)[0] in SCRATCH_DIRS:
+            continue
+        files.append(line)
+    return files
+
+
 def get_diff(target: str) -> str:
-    """Get unified diff from target ref to working tree (including staged + unstaged)."""
+    """Get unified diff from target ref to working tree (including staged, unstaged, and untracked)."""
     result = subprocess.run(
         ["git", "diff", target],
         capture_output=True,
         text=True,
         check=True,
+        cwd=_repo_root,
     )
-    return result.stdout
+    diff = result.stdout
+    for path in get_untracked_files():
+        untracked = subprocess.run(
+            ["git", "diff", "--no-index", "--src-prefix=a/", "--dst-prefix=b/", "/dev/null", path],
+            capture_output=True,
+            text=True,
+            cwd=_repo_root,
+        )
+        # --no-index exits 1 whenever the files differ (always, here); trust stdout, not returncode.
+        if untracked.stdout:
+            diff += untracked.stdout
+    return diff
 
 
 def get_changed_files(target: str) -> list[dict]:
-    """Get list of changed files with their status."""
+    """Get list of changed files with their status (untracked files reported as added)."""
     result = subprocess.run(
         ["git", "diff", "--name-status", target],
         capture_output=True,
         text=True,
         check=True,
+        cwd=_repo_root,
     )
     files = []
     for line in result.stdout.strip().split("\n"):
@@ -56,6 +98,8 @@ def get_changed_files(target: str) -> list[dict]:
         status = parts[0]
         name = parts[1] if len(parts) > 1 else ""
         files.append({"status": status, "name": name})
+    for path in get_untracked_files():
+        files.append({"status": "A", "name": path})
     return files
 
 
