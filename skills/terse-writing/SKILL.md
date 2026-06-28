@@ -19,6 +19,17 @@ These rules govern the ARTIFACT that ships, NOT chat with the user.
 
 Trim until removing more would remove information.
 
+## The reader acts only on what changes
+
+You will misjudge "is this terse?" — a draft can feel tight to you and still be padded. So don't judge terseness; test each line for membership in the cut set. A line stays only if the reader must act on it. Two leaks dominate — cut both on sight:
+
+- **"X is unchanged / stays the same / we reuse Y as-is."** If it isn't changing, it isn't in the artifact — not even as a "reuse Y unchanged" note. Describe only what changes.
+  - ❌ "Add retry logic to the upload path. The existing auth check is unchanged."
+  - ✅ "Add retry logic to the upload path."
+- **"Out of scope / deferred / follow-up: W."** A scope note appears only in a section the reader explicitly asked for — never sprinkled into a content section. If they didn't ask for it, the deferred item doesn't appear at all.
+
+Also out, by the same test: a blocker or dependency ("blocked by", "depends on" — these live in the tracker, not prose); your own process ("I traced…", "I ran it 200×…"); restating the diff, the linked issue, or an earlier section; hedging.
+
 ## Red flags — you are padding
 
 | Thought | Reality |
@@ -27,6 +38,7 @@ Trim until removing more would remove information.
 | "The reader needs this context" | Link to it; don't restate it. |
 | "I did the cut pass mentally" | If you can't show the tightened version, you didn't do it. |
 | "A header/section per point reads cleaner" | Decorative structure where two sentences suffice is padding. |
+| "Noting what's unchanged / out-of-scope adds clarity" | The reader acts only on what changes. Unchanged code and deferred items give them nothing to do — cut them. |
 
 ## Scope
 

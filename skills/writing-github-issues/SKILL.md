@@ -74,7 +74,7 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Final approval** —
-    1. **Cross-section cut pass (silent).** Per-section drafts can each be tight and still repeat each other in aggregate. Read the assembled body end-to-end and cut: the same point made in two sections (e.g., the problem statement in both Description and Background), context restated across sections, AC items that re-describe the problem rather than name an outcome, the same constraint mentioned in Background and Acceptance Criteria. Present only the deduplicated body. The terse-writing gate judges it at `gh issue create`.
+    1. **Cut cross-section repetition.** Read the assembled body end-to-end and cut points repeated across sections, context restated across sections, and AC items that re-describe the problem instead of naming an outcome. Present only the deduplicated body; the gate judges it at `gh issue create`.
     2. Ask the user how to proceed via `AskUserQuestion`:
         - **Confirm and create issue** — proceed to step 6.
         - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
@@ -122,7 +122,7 @@ For each section, **do not invent content**. Instead:
 1. **Ask clarifying questions** before drafting
 2. **Use context** from earlier in the session (previous issues discussed, materials provided)
 3. **Draft using their words**, not your assumptions
-4. **Cut pass (silent).** Before presenting, delete sentences that hedge, pad to look thorough, restate context the user already provided, or describe your reasoning rather than the user's intent. Present only the tightened version — do not narrate what you cut. The terse-writing gate judges the body at `gh issue create`.
+4. **Cut to what changes.** Before presenting, drop any line the reader can't act on: unchanged code ("X stays the same", "reuse Y as-is"), out-of-scope or deferred notes, blockers/dependencies (API relationships, not prose), your own reasoning, and context the user already gave. Present only the survivors; don't narrate the cuts. See le-skills:terse-writing. The gate judges the assembled body at `gh issue create`.
 5. **Confirm**, then move to next section
 
 **Why:** Drafting first tempts users to blindly accept. Asking first ensures the content reflects their actual intent.
@@ -164,7 +164,14 @@ Does this capture it?"
 
 ## Section-by-Section Building
 
-**REQUIRED:** Apply le-skills:terse-writing to every section — terse bullets, no restated context, cut hard before presenting.
+**REQUIRED — terseness before presenting any section.** Apply le-skills:terse-writing. The reader acts only on what changes. When the user tells you something stays the same or is out of scope, that is your signal to OMIT it — they are scoping the work for you, not dictating artifact content. Two leaks dominate — cut both:
+
+- Unchanged code: if it isn't changing, it isn't in the section, not even as a "reuse Y unchanged" note.
+  - ❌ "Add retry logic to the upload path. The existing auth check is unchanged."
+  - ✅ "Add retry logic to the upload path."
+- Out-of-scope / deferred / follow-up: appears only in a section the user asked for, never sprinkled into a content section.
+
+Also cut: blockers/dependencies (API relationships, not prose), restated context, and hedging. Terse bullets, not prose.
 
 **NEVER WRITE FULL ISSUE AT ONCE. NO EXCEPTIONS.**
 

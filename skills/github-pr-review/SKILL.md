@@ -486,7 +486,7 @@ Be constructive and direct:
 
 The review summary and inline comments should be concise:
 - **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
-- **Inline comments:** State the issue, the evidence, and (required for blocking) actionable guidance. Don't explain the codebase back to the author or enumerate multiple hypothetical options when one clear recommendation suffices.
+- **Inline comments:** State the issue, the evidence, and (required for blocking) actionable guidance. Don't explain the codebase back to the author, restate the diff, or enumerate multiple hypothetical options when one clear recommendation suffices.
 - **Comments on lines not in diff** (displaced into the review body): Same rules as inline comments — even stricter, since body space is shared. Format: `**file:line** — **severity:** [finding]`. One or two sentences max.
 - **Cut ruthlessly:** If a sentence doesn't change the author's behavior, delete it.
 

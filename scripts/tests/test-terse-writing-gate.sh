@@ -212,7 +212,25 @@ test_retry_cap_isolated_per_target() {
   pass "retry cap is keyed per target, not just per session"
 }
 
+test_review_body_and_comments_forwarded() {
+  json='{"body":"This review summary restates the diff at length and pads with hedging filler.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"**blocking:** the inline comment prose that the gate must also forward to the judge"}]}'
+  cmd=$(printf 'gh api repos/o/r/pulls/7/reviews --method POST --input - <<'"'"'EOF'"'"'\n%s\nEOF' "$json")
+  jq -n --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}' | run_gate
+
+  if ! grep -q 'restates the diff at length' "$WORK/prompt.txt"; then
+    fail "review .body prose did not reach the judge"
+  fi
+  if ! grep -q 'inline comment prose that the gate must also forward' "$WORK/prompt.txt"; then
+    fail "review .comments[].body prose did not reach the judge"
+  fi
+  if ! grep -q 'GitHub PR review' "$WORK/prompt.txt"; then
+    fail "review target label not passed to the judge"
+  fi
+  pass "gh api review body and comments forwarded to judge"
+}
+
 test_provenance_stripped
+test_review_body_and_comments_forwarded
 test_code_comment_forwarded
 test_write_forwarded
 test_multi_edit_forwarded
