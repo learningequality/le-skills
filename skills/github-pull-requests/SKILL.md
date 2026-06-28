@@ -54,8 +54,10 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 - For routine changes (bug fixes, refactors, changes following existing codebase patterns): do NOT explain implementation details — the diff shows these
 - For novel approaches (new patterns not established in the codebase, unusual architectural decisions): briefly explain WHY this approach was chosen and what alternatives were considered — reviewers need this context to evaluate the direction, not just the code
 - Verification steps belong in Reviewer guidance, not in the Summary
+- In Reviewer guidance, name what to check and give reproducible steps — not your methodology ("I ran it 200×"), speculative "also check…" concerns, or a restatement of the fix
 - Do NOT pad sections to look thorough — empty sections are better than filler
 - Link to the issue for background instead of restating it
+- The reader acts only on what changes: cut "X is unchanged" notes and out-of-scope/deferred mentions from every section you draft
 
 **If a sentence restates something visible in the diff, delete it.**
 
