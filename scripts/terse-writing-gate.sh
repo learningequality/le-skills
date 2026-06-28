@@ -82,6 +82,23 @@ case "$tool" in
         [ -n "$f" ] && [ -f "$f" ] && content=$(cat "$f")
       fi
       [ -n "$content" ] || content=$(printf '%s' "$cmd" | grep -oP -- "--(body|notes)\s+(['\"])(.*?)\2" | grep -oP "(?<=['\"]).*(?=['\"])")
+    elif printf '%s' "$cmd" | grep -qP 'gh\s+api\b' && printf '%s' "$cmd" | grep -qP 'pulls/[^ /]+/reviews\b'; then
+      # gh api PR review: JSON payload via heredoc to --input -, or --input <file>.
+      # Judge the review summary (.body) and each inline comment (.comments[].body).
+      target="GitHub PR review"
+      delim=$(printf '%s' "$cmd" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
+      json=""
+      if [ -n "$delim" ]; then
+        json=$(printf '%s' "$cmd" | awk -v d="$delim" '
+          !inhd && $0 ~ ("<<.*" d) { inhd=1; next }
+          inhd && $0 ~ ("^[ \t]*" d "[ \t]*$") { inhd=0; next }
+          inhd { print }')
+      fi
+      if [ -z "$json" ]; then
+        f=$(printf '%s' "$cmd" | grep -oP -- '--input[ =]\K\S+')
+        [ -n "$f" ] && [ "$f" != "-" ] && [ -f "$f" ] && json=$(cat "$f")
+      fi
+      content=$(printf '%s' "$json" | jq -r '[.body // empty, (.comments[]?.body // empty)] | join("\n\n")' 2>/dev/null)
     else
       exit 0
     fi
