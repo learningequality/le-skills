@@ -28,6 +28,58 @@ added_lines() {
     <(printf '%s\n' "$1") <(printf '%s\n' "$2") 2>/dev/null
 }
 
+# --- Content extraction for Bash git-commit / gh-body commands ----------------
+# The gate sees only the STATIC command text, pre shell-expansion. So a heredoc
+# body is present verbatim; a -F/--*-file path is usable only when literal; an
+# inline -m/--body value is usable only when not a variable or command
+# substitution. Each helper echoes "" when its strategy can't read real content,
+# and the caller falls through to allow — the gate never judges a fragment the
+# shell will rewrite, nor denies content it cannot reliably see.
+
+# Body of the first heredoc in $1 — e.g. git commit -m "$(cat <<'EOF' … EOF)"
+# or gh pr create --body "$(cat <<EOF … EOF)". This is the common multi-line
+# path and must be tried first; the naive -m quote parse truncates it.
+heredoc_body() {
+  local delim
+  delim=$(printf '%s' "$1" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
+  [ -n "$delim" ] || return 0
+  printf '%s' "$1" | awk -v d="$delim" '
+    !inhd && $0 ~ ("<<.*" d) { inhd=1; next }
+    inhd && $0 ~ ("^[ \t]*" d "[ \t]*$") { inhd=0; next }
+    inhd { print }'
+}
+
+# Contents of the file named by flag-alternation $2 in command $1, resolved
+# against cwd $3. Empty when the path is non-literal (variable, command
+# substitution, glob, ~) or absent — both mean "can't judge → allow". This is
+# the path that closes the -F / --body-file bypass.
+flag_file() {
+  local token path
+  token=$(printf '%s' "$1" | grep -oP -- "(?:$2)[ =]\K\S+" | head -1 | tr -d "\"'")
+  [ -n "$token" ] || return 0
+  case "$token" in *'$'* | *'`'* | '~'* | *'*'*) return 0 ;; esac
+  path="$token"
+  case "$path" in /*) : ;; *) [ -n "$3" ] && path="$3/$path" ;; esac
+  [ -f "$path" ] && cat "$path"
+}
+
+# Inline quoted value(s) of flag-alternation $2 in command $1, but only when the
+# value is a plain literal. A value carrying a variable or command substitution
+# returns empty so the caller allows rather than judging a pre-expansion
+# fragment — the bug that false-denied `-m "$(cat <<EOF …)"` mid-sentence.
+inline_value() {
+  TG_FLAGS="$2" perl -0777 -ne '
+    my $f = $ENV{TG_FLAGS};
+    my @m;
+    while (/(?:^|\s)(?:$f)[ =]*(?:\x27([^\x27]*)\x27|"((?:\\.|[^"\\])*)")/sg) {
+      my $v = defined($1) ? $1 : $2;
+      next if $v =~ /\$\(|`|\$\{|\$[A-Za-z_]/;
+      push @m, $v;
+    }
+    print join("\n\n", @m);
+  ' <<<"$1" 2>/dev/null
+}
+
 # --- Extract the human-prose content for this tool call -----------------------
 content=""
 target=""
@@ -57,50 +109,39 @@ case "$tool" in
     ;;
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
+    cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+    # Each branch tries, in order: heredoc body, a referenced file, then an inline
+    # literal value — the first non-empty wins. All three return "" on content the
+    # gate can't reliably read (variable, command substitution), so it allows.
     if printf '%s' "$cmd" | grep -qP 'git\s+commit(\s|$)'; then
-      # git commit (exclude `git commit-graph`): message(s) from -m/--message=.
-      # perl slurp (-0777, /s) so a quoted -m value spanning multiple lines —
-      # subject + body + trailers — is captured whole, not just its first line.
-      content=$(printf '%s' "$cmd" | perl -0777 -ne '
-        my @m;
-        while (/(?:^|\s)(?:-m|--message=?)\s*(["\x27])(.*?)\1/sg) { push @m, $2 }
-        print join("\n\n", @m);
-      ' 2>/dev/null)
+      # git commit (excludes `git commit-graph`): message from -m/--message, -F/--file.
       target="commit message"
+      content=$(heredoc_body "$cmd")
+      [ -n "$content" ] || content=$(flag_file "$cmd" '-F|--file' "$cwd")
+      [ -n "$content" ] || content=$(inline_value "$cmd" '-m|--message')
     elif printf '%s' "$cmd" | grep -qP 'gh\s+(pr|issue|release)\s+(create|edit|comment|review)(\s|$)'; then
-      # gh body/notes: usually a heredoc; fall back to --*-file, then inline quoted.
+      # gh pr/issue/release body or notes.
       target="GitHub $(printf '%s' "$cmd" | grep -oP 'gh\s+\K(pr|issue|release)') body"
-      delim=$(printf '%s' "$cmd" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
-      if [ -n "$delim" ]; then
-        content=$(printf '%s' "$cmd" | awk -v d="$delim" '
-          !inhd && $0 ~ ("<<.*" d) { inhd=1; next }
-          inhd && $0 ~ ("^[ \t]*" d "[ \t]*$") { inhd=0; next }
-          inhd { print }')
-      fi
-      if [ -z "$content" ]; then
-        f=$(printf '%s' "$cmd" | grep -oP -- '--(body|notes)-file[ =]\K\S+')
-        [ -n "$f" ] && [ -f "$f" ] && content=$(cat "$f")
-      fi
-      [ -n "$content" ] || content=$(printf '%s' "$cmd" | grep -oP -- "--(body|notes)\s+(['\"])(.*?)\2" | grep -oP "(?<=['\"]).*(?=['\"])")
+      content=$(heredoc_body "$cmd")
+      [ -n "$content" ] || content=$(flag_file "$cmd" '--body-file|--notes-file' "$cwd")
+      [ -n "$content" ] || content=$(inline_value "$cmd" '--body|--notes')
     elif printf '%s' "$cmd" | grep -qP 'gh\s+api\b' && printf '%s' "$cmd" | grep -qP 'pulls/[^ /]+/reviews\b'; then
       # gh api PR review: JSON payload via heredoc to --input -, or --input <file>.
       # Judge the review summary (.body) and each inline comment (.comments[].body).
       target="GitHub PR review"
-      delim=$(printf '%s' "$cmd" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
-      json=""
-      if [ -n "$delim" ]; then
-        json=$(printf '%s' "$cmd" | awk -v d="$delim" '
-          !inhd && $0 ~ ("<<.*" d) { inhd=1; next }
-          inhd && $0 ~ ("^[ \t]*" d "[ \t]*$") { inhd=0; next }
-          inhd { print }')
-      fi
-      if [ -z "$json" ]; then
-        f=$(printf '%s' "$cmd" | grep -oP -- '--input[ =]\K\S+')
-        [ -n "$f" ] && [ "$f" != "-" ] && [ -f "$f" ] && json=$(cat "$f")
-      fi
+      json=$(heredoc_body "$cmd")
+      [ -n "$json" ] || json=$(flag_file "$cmd" '--input' "$cwd")
       content=$(printf '%s' "$json" | jq -r '[.body // empty, (.comments[]?.body // empty)] | join("\n\n")' 2>/dev/null)
     else
-      exit 0
+      # Heredoc/redirect writing durable prose to a file (e.g. cat <<EOF > NOTES.md).
+      # Gate on the DESTINATION, not the command — a markdown or commit-message
+      # file is a human-read artifact; a script/data heredoc (`> x.py`, python -c)
+      # is not. Closes the `cat <<EOF > msg.md && git commit -F msg.md` bypass.
+      dest=$(printf '%s' "$cmd" | grep -oP '(?:>>?|(?:^|\s)tee(?:\s+-a)?\s)\s*\K[^\s|&;<>]+' \
+        | tr -d "\"'" | grep -iP '\.(md|markdown|mdx)$|commit[._-]?msg|COMMIT_EDITMSG' | head -1)
+      [ -n "$dest" ] || exit 0
+      target=$(basename "$dest")
+      content=$(heredoc_body "$cmd")
     fi
     ;;
   *)
