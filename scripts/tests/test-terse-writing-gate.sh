@@ -44,6 +44,14 @@ mk_commit_input() {
     '{session_id:$sid, tool_name:"Bash", tool_input:{command:("git commit -m " + (.|@sh))}}'
 }
 
+# A raw Bash payload: $1=command, $2=session (optional), $3=cwd (optional).
+mk_bash() {
+  jq -n --arg c "$1" --arg s "${2:-}" --arg w "${3:-}" \
+    '{tool_name:"Bash", tool_input:{command:$c}}
+     + (if $s != "" then {session_id:$s} else {} end)
+     + (if $w != "" then {cwd:$w} else {} end)'
+}
+
 test_provenance_stripped() {
   msg='Refactor the widget loader to stream chunks lazily instead of buffering the whole payload in memory before parsing it.
 
@@ -229,6 +237,106 @@ test_review_body_and_comments_forwarded() {
   pass "gh api review body and comments forwarded to judge"
 }
 
+# --- bug fix: -m "$(cat <<EOF …)" with embedded quotes must not truncate ------
+test_commit_heredoc_embedded_quotes_forwarded() {
+  cmd=$(cat <<'CMD'
+git commit -m "$(cat <<'EOF'
+fix: seed reserved rows
+
+The body mentions "pattern C" inline, then ZZUNIQUE afterwards to prove the
+whole message survived the embedded quote rather than truncating at it.
+EOF
+)"
+CMD
+)
+  mk_bash "$cmd" | run_gate
+  grep -q 'ZZUNIQUE' "$WORK/prompt.txt" \
+    || fail "embedded-quote heredoc commit body truncated before reaching the judge"
+  pass "git commit -m \"\$(cat <<EOF …)\" with embedded quotes forwarded whole"
+}
+
+# --- bug fix: git commit -F <file> must be read, not bypassed ------------------
+test_commit_file_flag_forwarded() {
+  printf '%s\n' 'Refactor the loader to stream chunks lazily instead of buffering the whole payload before parsing it.' > "$WORK/msg.txt"
+  mk_bash "git commit -F $WORK/msg.txt" | run_gate
+  grep -q 'stream chunks lazily' "$WORK/prompt.txt" \
+    || fail "git commit -F <file> content was not read and forwarded"
+  pass "git commit -F <file> reads and judges the message file"
+}
+
+test_commit_file_var_path_allows() {
+  : > "$WORK/prompt.txt"
+  mk_bash 'git commit -F "$MSGFILE"' | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an unresolvable \$VAR -F path (should allow)"
+  pass "git commit -F \"\$VAR\" allows without judging an unreadable path"
+}
+
+test_commit_inline_var_allows() {
+  : > "$WORK/prompt.txt"
+  mk_bash 'git commit -m "$SUBJECT and more"' | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a -m value containing a variable (should allow)"
+  pass "git commit -m with a variable allows without judging a pre-expansion fragment"
+}
+
+# --- bug fix: gh --body-file resolves (incl. relative-to-cwd) ------------------
+test_gh_body_file_relative_resolved() {
+  mkdir -p "$WORK/repo"
+  printf '%s\n' 'This PR description rambles on at considerable length about a change in far too many words.' > "$WORK/repo/body.md"
+  mk_bash "gh pr create --title x --body-file body.md" "" "$WORK/repo" | run_gate
+  grep -q 'rambles on at considerable length' "$WORK/prompt.txt" \
+    || fail "relative --body-file was not resolved against the hook cwd"
+  pass "gh --body-file resolves relative paths against the hook cwd"
+}
+
+# --- new scope: heredoc/redirect to a durable prose destination ---------------
+test_prose_file_redirect_judged() {
+  cmd=$(cat <<'CMD'
+cat > NOTES.md <<'EOF'
+This release note paragraph is wordy and verbose enough that the terse gate
+should now judge it as a durable prose artifact written to a markdown file.
+EOF
+CMD
+)
+  mk_bash "$cmd" | run_gate
+  grep -q 'release note paragraph' "$WORK/prompt.txt" \
+    || fail "prose redirected to a .md file was not forwarded to the judge"
+  pass "heredoc redirected to a .md file is judged"
+}
+
+test_code_heredoc_redirect_skipped() {
+  : > "$WORK/prompt.txt"
+  cmd=$(cat <<'CMD'
+cat > setup.py <<'EOF'
+from setuptools import setup
+setup(name="x", version="1.0", description="a package that does many things in words")
+EOF
+CMD
+)
+  mk_bash "$cmd" | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a heredoc redirected to a .py file (should skip)"
+  pass "heredoc redirected to a code file is not judged"
+}
+
+test_data_heredoc_no_dest_skipped() {
+  : > "$WORK/prompt.txt"
+  cmd=$(cat <<'CMD'
+python3 - <<'EOF'
+print("doing a bunch of work with plenty of words to exceed the ten word threshold here")
+EOF
+CMD
+)
+  mk_bash "$cmd" | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a heredoc with no prose-file destination (should skip)"
+  pass "heredoc with no durable prose destination is not judged"
+}
+
+test_stderr_redirect_not_treated_as_prose() {
+  : > "$WORK/prompt.txt"
+  mk_bash 'make build 2> build_errors.md_not_really.log' | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "a .log stderr redirect was treated as a prose destination"
+  pass "non-prose redirect destinations do not trigger judging"
+}
+
 test_provenance_stripped
 test_review_body_and_comments_forwarded
 test_code_comment_forwarded
@@ -242,6 +350,15 @@ test_calibration_in_prompt
 test_retry_cap_allows_after_two_denies
 test_pass_resets_counter
 test_retry_cap_isolated_per_target
+test_commit_heredoc_embedded_quotes_forwarded
+test_commit_file_flag_forwarded
+test_commit_file_var_path_allows
+test_commit_inline_var_allows
+test_gh_body_file_relative_resolved
+test_prose_file_redirect_judged
+test_code_heredoc_redirect_skipped
+test_data_heredoc_no_dest_skipped
+test_stderr_redirect_not_treated_as_prose
 
 echo ""
 echo -e "${GREEN}All tests passed!${NC}"
