@@ -26,16 +26,24 @@ echo "\${TERSE_FAKE_VERDICT:-PASS}"
 EOF
 chmod +x "$WORK/claude"
 
+# Autonomous-detection vars are neutralized by default so the host environment can't
+# flip a test. Set TERSE_TEST_AUTONOMOUS=1 to exercise the autonomous path.
+gate_env() {
+  local auto=""
+  [ "${TERSE_TEST_AUTONOMOUS:-}" = "1" ] && auto="1"
+  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
+    LE_TERSE_GATE_AUTONOMOUS="$auto" GITHUB_AGENT_WORKSPACE="" \
+    bash "$GATE"
+}
+
 run_gate() {
   : > "$WORK/prompt.txt"
-  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
-    bash "$GATE" >/dev/null 2>&1
+  gate_env >/dev/null 2>&1
 }
 
 # Like run_gate but returns the gate's stdout (the deny JSON, or empty on allow).
 run_gate_capture() {
-  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
-    bash "$GATE" 2>/dev/null
+  gate_env 2>/dev/null
 }
 
 # A `git commit` payload with a session_id, keying retry-cap state.
@@ -175,10 +183,70 @@ Claude-Session: https://claude.ai/code/session_abc'
 test_calibration_in_prompt() {
   jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nThis prose is long enough to trigger judge forwarding here now."}}' \
     | run_gate
-  if ! grep -q 'When borderline, answer PASS' "$WORK/prompt.txt"; then
+  if ! grep -q 'THRESHOLD — bias toward PASS' "$WORK/prompt.txt"; then
     fail "FAIL-threshold calibration missing from judge prompt"
   fi
   pass "judge prompt has FAIL-threshold calibration"
+}
+
+# A `gh pr create` payload whose body is carried in a quoted heredoc.
+mk_body() {
+  local cmd="gh pr create --draft --body \"\$(cat <<'EOF'
+$1
+EOF
+)\""
+  jq -n --arg c "$cmd" --arg s "${2:-}" \
+    '{tool_name:"Bash", tool_input:{command:$c}}
+     + (if $s != "" then {session_id:$s} else {} end)'
+}
+
+SUMMARY_BODY='## Summary
+
+Adds a circuit breaker around the upstream fetch so one slow dependency cannot stall the whole queue.
+
+## Reviewer guidance
+
+- The breaker opens after five consecutive timeouts and half-opens after thirty seconds.'
+
+test_summary_read_only_context_interactive() {
+  mk_body "$SUMMARY_BODY" | run_gate
+  grep -q 'AUTHOR SUMMARY (context only)' "$WORK/prompt.txt" \
+    || fail "interactive: Summary not passed as read-only context"
+  grep -q 'circuit breaker around the upstream fetch' "$WORK/prompt.txt" \
+    || fail "interactive: Summary text missing from context"
+  grep -q 'breaker opens after five' "$WORK/prompt.txt" \
+    || fail "interactive: non-Summary section not forwarded for judging"
+  pass "interactive: Summary is read-only context, other sections judged"
+}
+
+test_summary_judged_inline_autonomous() {
+  mk_body "$SUMMARY_BODY" | TERSE_TEST_AUTONOMOUS=1 run_gate
+  grep -q 'AUTHOR SUMMARY (context only)' "$WORK/prompt.txt" \
+    && fail "autonomous: Summary wrongly held back as context (should be judged)"
+  grep -q 'circuit breaker around the upstream fetch' "$WORK/prompt.txt" \
+    || fail "autonomous: Summary text not forwarded for judging"
+  pass "autonomous: Summary judged inline like any section"
+}
+
+test_autonomous_raises_deny_cap() {
+  rm -rf "$WORK/cache"
+  for _ in 1 2 3; do
+    out=$(mk_body "$SUMMARY_BODY" sess-auto \
+      | TERSE_TEST_AUTONOMOUS=1 TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  done
+  echo "$out" | grep -q deny \
+    || fail "autonomous 3rd FAIL released — cap not raised above the interactive 2"
+  pass "autonomous run keeps denying past the interactive 2-deny cap"
+}
+
+test_enumerated_issues_all_reach_deny() {
+  rm -rf "$WORK/cache"
+  verdict=$'FAIL\n- First: cut the restated motivation.\n- Second: split the bundled bullet.'
+  out=$(mk_body "$SUMMARY_BODY" | TERSE_FAKE_VERDICT="$verdict" run_gate_capture)
+  echo "$out" | grep -q '"deny"' || fail "multi-issue FAIL was not denied"
+  echo "$out" | grep -q 'First: cut the restated' || fail "first enumerated issue missing from deny reason"
+  echo "$out" | grep -q 'Second: split the bundled' || fail "second enumerated issue missing from deny reason"
+  pass "every enumerated issue reaches the deny reason"
 }
 
 # --- retry cap: a non-deterministic judge must not trap the author forever -----
@@ -347,6 +415,10 @@ test_write_overwrite_diffed_against_disk
 test_edit_no_net_change_skipped
 test_only_provenance_skipped
 test_calibration_in_prompt
+test_summary_read_only_context_interactive
+test_summary_judged_inline_autonomous
+test_autonomous_raises_deny_cap
+test_enumerated_issues_all_reach_deny
 test_retry_cap_allows_after_two_denies
 test_pass_resets_counter
 test_retry_cap_isolated_per_target
