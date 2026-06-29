@@ -19,6 +19,14 @@ input=$(cat)
 tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)
 [ -n "$tool" ] || exit 0
 
+# Autonomous run? Then Claude authored the whole body, so the Summary is the gate's to
+# judge (not reserved for a human author) and the deny cap is raised to force a tighten.
+# Signal: a generic opt-in var, or the coding-agent's preserved workspace var.
+autonomous=0
+if [ -n "${LE_TERSE_GATE_AUTONOMOUS:-}" ] || [ -n "${GITHUB_AGENT_WORKSPACE:-}" ]; then
+  autonomous=1
+fi
+
 # Lines added in $2 vs $1, via GNU diff line formats.
 # - Scopes Edit/Write judging to authored-now prose, not unchanged context.
 # - Trailing newline both sides: command substitution strips it, and the mismatch would make a shared last line read as changed.
@@ -158,21 +166,50 @@ esac
 content=$(printf '%s' "$content" | grep -vP '^\s*(Co-Authored-By:\s*Claude|Claude-Session:|🤖 Generated with|https://claude\.ai/code)' 2>/dev/null)
 [ -n "$content" ] || exit 0
 
-# Section-aware exemptions for GitHub bodies (pr/issue/release). The PR template's
-# Summary is the author's own words — the github-pull-requests skill forbids Claude
-# from writing it — so it is never the gate's to trim. AI usage exists to share
-# process (the DEEP framework's Process step), so process description is allowed
-# there; only genuine bloat is not.
+# Section-aware handling for GitHub bodies (pr/issue/release). AI usage shares process
+# (the DEEP framework's Process step), so process description is allowed there. The Summary,
+# interactively, is the human author's own words (the github-pull-requests skill forbids
+# Claude from writing it): pass it as READ-ONLY context the judge uses to spot restatement
+# but never trims. Autonomously, Claude wrote it, so it is judged like any other section.
 ai_usage_note=""
+summary_context=""
 case "$target" in
   *body)
-    # Drop the Summary section entirely (from its heading to the next ## heading).
-    content=$(printf '%s' "$content" | awk '
-      /^##[[:space:]]+[Ss]ummary[[:space:]]*$/ { skip=1; next }
-      /^##[[:space:]]+/ { skip=0 }
-      !skip
-    ')
-    ai_usage_note='The "## AI usage" section shares how AI was used (the DEEP framework Process step); treat process description there as expected, not a violation, while still flagging genuine padding or repetition. '
+    ai_usage_note='The "## AI usage" section shares how AI was used (the DEEP framework Process step); treat ordinary process description there as expected, not a violation — but design rationale or re-justified decisions there are still padding. '
+    if [ "$autonomous" != "1" ]; then
+      # Lift the Summary (heading to next ## heading) out of judged content into context.
+      summary=$(printf '%s' "$content" | awk '
+        /^##[[:space:]]+[Ss]ummary[[:space:]]*$/ { grab=1; next }
+        /^##[[:space:]]+/ { grab=0 }
+        grab')
+      content=$(printf '%s' "$content" | awk '
+        /^##[[:space:]]+[Ss]ummary[[:space:]]*$/ { skip=1; next }
+        /^##[[:space:]]+/ { skip=0 }
+        !skip')
+      [ -n "$summary" ] && summary_context="A human wrote this Summary — treat it as READ-ONLY context. Do NOT propose changes to it. Use it ONLY to detect when a section below restates what the Summary already says:
+--- AUTHOR SUMMARY (context only) ---
+${summary}
+--- END AUTHOR SUMMARY ---
+"
+    fi
+    ;;
+esac
+
+# Model, timeout, and FAIL bar by target. GitHub prose (PR/issue/release bodies, PR reviews)
+# is infrequent and high-stakes, so it gets Sonnet and the strict bar — Sonnet separates
+# verbose from tight where Haiku over-denies clean prose. Frequent code-comment and commit
+# judging stays on Haiku with a lenient bar to keep edits unblocked.
+# Tier aliases (not pinned ids) so a minor model release does not strand the gate.
+case "$target" in
+  *body | "GitHub PR review")
+    model=sonnet
+    judge_timeout=90
+    threshold_block='THRESHOLD — judge strictly; every section must be tight. Scan EACH section for padding — restating another section, design rationale that belongs elsewhere, a paragraph cramming multiple points, a bullet bundling multiple checks, "just so you know" context, hedging, or test-count noise. FAIL if ANY section restates another or crams multiple points into one block, OR if two or more sections carry padding. PASS only when every section is tight.'
+    ;;
+  *)
+    model=haiku
+    judge_timeout=60
+    threshold_block='THRESHOLD — bias toward PASS. Most drafts, including short ones, PASS. FAIL only on SUBSTANTIAL or REPEATED padding, not a single trimmable phrase. A draft fails when it shows the verbose PROFILE: a whole section restates another section'\''s specifics, OR two or more sections each carry padding, OR a paragraph crams multiple points, OR a section dumps design rationale already argued elsewhere. One cuttable phrase, one generic bullet, or one slightly-loose sentence in an otherwise-tight draft is a PASS — do not fail it.'
     ;;
 esac
 
@@ -193,28 +230,61 @@ You enforce the terse-writing rules below on human-readable prose.
 
 ${rules}
 
-Judge ONLY the human prose that follows (it is content being written to:
-${target}). ${ai_usage_note}Code comments and docstrings ARE prose — judge their wording
-even when the surrounding code is fine; a verbose comment block inside otherwise-clean code
-is a FAIL on that comment. Answer PASS only when there is no prose at all, or when every
-piece of prose (body text, comments, docstrings) obeys the rules. If any of it breaks a
-rule, answer FAIL.
+${summary_context}Judge the human prose that follows (content being written to: ${target}).
+${ai_usage_note}Code comments and docstrings ARE prose — judge their wording even when the
+surrounding code is fine; a verbose comment block inside otherwise-clean code is a FAIL on
+that comment.
 
-Calibration: FAIL only on clear, substantial verbosity — padding, restating the diff or
-code, hedging, completeness-signaling, redundant sentences, decorative structure. Treat
-reversible style choices as PASS: bullets vs prose for a short list, a single parenthetical,
-word or clause ordering. If the draft is already tight and your only objection is a stylistic
-preference whose opposite you would also accept, answer PASS. When borderline, answer PASS.
+The test is NOT length. A short draft that makes its point is fine; a long section that is all
+signal is fine. Apply one test to every line: does the reader gain information they must act
+on, or that they did not already have?
 
-Answer with EXACTLY one line: "PASS" or "FAIL: <single specific fix>".
+${threshold_block}
+
+PASS prose that earns its place:
+- Concrete, new information: measurements, a specific failure mode, a non-obvious consequence.
+- Provenance the reader could not infer: how the change arose or was chosen. A brief
+  "None — <such a reason>" in References is NEW information — PASS it.
+- A WHY the reader needs and cannot get from the diff.
+- Reviewer guidance that SYNTHESIZES the diff into a non-obvious invariant, risk, or
+  interaction. Naming an invariant or failure mode to check is NOT diff-restatement, even
+  though the code is visible.
+
+FAIL prose that pads, by the profile above. The padding patterns:
+- A line restates the SAME motivation or facts another section (including the author Summary
+  above, if shown) already gave. Topical adjacency is NOT restatement — a note that adds a fact
+  the other section lacks still passes.
+- Rationale offered where the reader has nothing to act on — "just so you know" detail.
+- READABILITY: a paragraph cramming several distinct points behind semicolons/clauses, or a
+  bullet bundling several independent checks. This fails even when every point is signal — a
+  dense block is hard to read. The fix is to REFORMAT into one terse bullet per idea, not to
+  cut; flag it as "split into bullets, one idea each".
+- Re-justifying a design decision in a section meant for something else (an AI-usage or
+  References section re-arguing an approach whose WHY already appears above).
+- Hedging, completeness-signaling, or noise like pasting passing-test counts.
+
+Do NOT fail reversible style choices: bullets vs prose for a short list, a single parenthetical,
+clause ordering, a terse "None — <one genuinely-new reason>". When your only objection is a
+style preference whose opposite you would also accept, PASS.
+
+Answer "PASS" on a line by itself when every section is tight. Otherwise answer "FAIL" on the
+first line, then one "- " bullet per offending section — a single specific fix each — covering
+EVERY issue you find, not just the worst, so the author fixes them all in one pass.
 
 --- CONTENT ---
 ${content}
 EOF
 
-verdict=$(printf '%s' "$prompt" | TERSE_GATE_ACTIVE=1 timeout 45 claude -p --model claude-haiku-4-5-20251001 2>/dev/null) || exit 0
+verdict=$(printf '%s' "$prompt" | TERSE_GATE_ACTIVE=1 timeout "$judge_timeout" claude -p --model "$model" 2>/dev/null) || exit 0
 
-reason=$(printf '%s' "$verdict" | grep -oP '(?<=^FAIL:\s).*' | head -1)
+# A FAIL verdict lists every issue as its own "- " bullet; collect them all so the author
+# fixes them in one pass. Fall back to a one-line "FAIL: <fix>" judge that skipped the bullets.
+if printf '%s' "$verdict" | grep -qiE '^[[:space:]]*FAIL\b'; then
+  reason=$(printf '%s' "$verdict" | grep -E '^[[:space:]]*-[[:space:]]+\S')
+  [ -n "$reason" ] || reason=$(printf '%s' "$verdict" | grep -oP '(?<=^FAIL:?\s).*' | head -1)
+else
+  reason=""
+fi
 
 # --- Bounded retries --------------------------------------------------------
 # The judge is a non-deterministic LLM: it can FAIL an already-terse draft and
@@ -222,7 +292,9 @@ reason=$(printf '%s' "$verdict" | grep -oP '(?<=^FAIL:\s).*' | head -1)
 # an unwinnable deny loop. The terseness win is captured by the first one or two
 # denies — the author rewrites — so cap consecutive denies per (session, target)
 # and then allow. The first-pass bar stays hard; only the spiral is cut.
+# Autonomous runs get a higher cap: no human to free, and the agent can iterate to terse.
 cap=${TERSE_GATE_MAX_DENIES:-2}
+[ "$autonomous" = "1" ] && cap=${TERSE_GATE_MAX_DENIES_AUTONOMOUS:-5}
 session=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
 state_dir="${XDG_CACHE_HOME:-$HOME/.cache}/le-skills-terse-gate"
 key=$(printf '%s\037%s' "$session" "$target" | sha1sum 2>/dev/null | cut -d' ' -f1)
@@ -252,7 +324,7 @@ jq -n --arg r "$reason" '{
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",
-    permissionDecisionReason: ("Terse-writing gate — \($r). Rewrite tersely (see le-skills:terse-writing) and retry.")
+    permissionDecisionReason: ("Terse-writing gate — fix every item below, then retry (see le-skills:terse-writing):\n" + $r)
   }
 }'
 exit 0
