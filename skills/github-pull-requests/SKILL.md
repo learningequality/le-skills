@@ -42,34 +42,61 @@ gh-get-target-branch
 
 Always returns a branch name. Use the result as `--base` when creating the PR.
 
-## Brevity
+## Body contract
 
-**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor for every artifact. The rules below are PR-specific limits on top of it.
+**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor for every artifact. The contract below is the PR-specific shape on top of it.
 
-PR descriptions exist to give reviewers context they cannot get from the diff. Nothing more.
+The description gives reviewers what they cannot get from the diff. Every fact appears in exactly one section. Draft each section AT its budget from the start — a section is done when it matches its contract, not when it feels thorough. The contract applies to every section you draft, whether a human authored the others or you are drafting the whole body.
 
-**The diff shows HOW. The description shows WHY.**
+| Section | What it is | Budget |
+|---------|-----------|--------|
+| Summary | The failure or need in behavior terms (1-2 sentences), then what the change does in behavior terms (1-2 sentences). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 sentences |
+| References | The single home for every identifier: the issue, the observed failure (task/incident id, live PR), prior PRs, docs. Bare links or `repo#N` with a two-word tag ("First seen:") — no prose around them. | 1-3 lines |
+| Reviewer guidance | Open checks the reviewer performs: an invariant the diff must preserve, a risk, an interaction with code outside the diff. One check per bullet, anchored with `file:line`. A bullet asks; it does not answer itself. Checks you already closed during implementation are not checks — they don't appear. | 2-3 bullets |
+| AI usage | REQUIRED wherever the template has it — never drop it when tightening. Exactly this shape: "Used <tool> to <role in the change>. Verified with <method names>." Method names are things like "the full test suite", "ruff", "manual QA in a browser" — never counts, timings, or a narration of the TDD cycle. | 2 sentences |
+| Screenshots / evidence | Captured evidence in the table formats below. | tables only |
 
-- Keep detail proportional to the scope of the PR — a small fix needs a short summary, a large refactor needs more context
-- For routine changes (bug fixes, refactors, changes following existing codebase patterns): do NOT explain implementation details — the diff shows these
-- For novel approaches (new patterns not established in the codebase, unusual architectural decisions): briefly explain WHY this approach was chosen and what alternatives were considered — reviewers need this context to evaluate the direction, not just the code
-- Verification steps belong in Reviewer guidance, not in the Summary
-- In Reviewer guidance, name what to check and give reproducible steps — not your methodology ("I ran it 200×"), speculative "also check…" concerns, or a restatement of the fix
-- Do NOT pad sections to look thorough — empty sections are better than filler
-- Link to the issue for background instead of restating it
-- The reader acts only on what changes: cut "X is unchanged" notes and out-of-scope/deferred mentions from every section you draft
+For template sections not listed here, map by purpose ("Description" -> Summary; "Testing" / "How to test" -> Reviewer guidance) — the mapped section inherits the target's shape, including one check per bullet. A section with nothing to carry stays empty — the template heading alone, no filler.
 
-**If a sentence restates something visible in the diff, delete it.**
+A body at budget looks like this (different change, same shape):
 
-#### Verbosity Rationalization Red Flags
+```markdown
+## Summary
+Sync requests against a stale channel cache returned 404 for channels imported after startup. Invalidate the cache on channel import and re-read it per sync request.
 
-| Thought | Reality |
-|---------|---------|
-| "Reviewers need to understand the implementation approach" | For routine changes, they'll read the diff. Only explain approach for genuinely novel patterns. |
-| "This is a novel approach" | Is it actually new to the codebase, or just new to you? Check for existing patterns first. |
-| "I should explain what I verified" | Describe test steps in Reviewer guidance, not your tooling/methodology. "Toggle the side panel and check the component doesn't remount" not "I injected a MutationObserver to confirm no remount." |
-| "I'll describe the root cause in detail" | One sentence on root cause, link to the issue. The fix is in the diff. |
-| "The AI usage section should explain my process in detail" | Keep it to 1-2 sentences: what tool, what you did, how you verified. |
+## References
+Fixes #4102. First seen: `org/deploy#88`.
+
+## Reviewer guidance
+- `sync/handlers.py:61` — the cache re-read happens per request; check it cannot race a concurrent import.
+- `content/import.py:203` — invalidation fires on partial imports too; confirm that is safe for resumed imports.
+
+## AI usage
+Used Claude Code to diagnose the stale cache from server logs and write the fix. Verified with the full test suite and manual QA against a local server.
+```
+
+Four shapes are load-bearing — match them exactly:
+
+- Verification names methods, nothing else.
+  - ✅ "Verified with the full test suite and ruff."
+  - ❌ "Verified with the full test suite (203 passed, 0 failed, 38s) and `ruff check`/`ruff format` — clean."
+- An identifier has one home (References).
+  - ✅ Summary: "A nightly sync task permanently failed on a transient connection drop." References: "First seen: task 8841."
+  - ❌ Summary: "Task 8841 permanently failed…" and References: "…task 8841."
+- The body describes the change; work that isn't in the diff isn't in the body.
+  - ✅ "Batch lookups per page instead of per row."
+  - ❌ "Batch lookups per page instead of per row. The per-row path is unchanged for exports." / ❌ "Follow-up: paginate the admin list too."
+- A check is one verifiable action.
+  - ✅ "Tap download twice quickly — exactly one task is queued."
+  - ❌ "Tap download twice quickly and confirm one task is queued, the ring advances, and the button re-enables on completion."
+
+Before presenting or creating anything, run two checks on the assembled body; fix and re-check on any hit:
+
+1. Search the body for each identifier (`#N`, task id, PR link). Each appears exactly once, in References.
+2. Look at the verification sentence. It is method names only — any digit in it is a hit.
+3. Take each fact and measurement in turn: it appears in exactly one section — a second statement of it anywhere is a hit.
+
+**The membership test for every line:** the reviewer acts on it, or it is not in the body. Your process — hypotheses ruled out, approaches considered, TDD order, tool runs — is session history, not body content; it appears only as the method names in AI usage's second sentence.
 
 ## Authoring the body
 
@@ -82,7 +109,7 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 1. **Launch the UI.** `gh-get-pr-template` → temp file. `local-review.py --template <tmp> --target <base>`. Wait. Check the exit code.
 2. **Parse the output** (`## Section:` blocks + `## Inline comments`):
    - **Filled section** → use the author's text as-is. Tighten lightly (cut diff-restating sentences) but NEVER re-originate substance — least of all the first/Summary section.
-   - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, per template guidance.
+   - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, to the Body contract.
    - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
 3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
 4. **Final gate.** `AskUserQuestion`:
@@ -94,7 +121,7 @@ PR descriptions exist to give reviewers context they cannot get from the diff. N
 ### Fallbacks
 
 - **Exit 2 (tab closed)** → NOT approval. Offer: retry the UI, or build the body in chat.
-- **Autonomous/headless (no interactive user)** → skip the UI. Draft the whole body as today, with documented assumptions about motivation. You are both drafter and reviewer: draft each section, then critically review it from a reviewer's perspective; review the assembled body before creating the PR. Same screenshot/a11y bar — no shortcuts because "no one is watching."
+- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then re-read the assembled body against the contract before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. Same screenshot/a11y bar — no shortcuts because "no one is watching."
 - **User declines the UI** → chat fallback. ELICIT the Summary ("what's the motivation — why this change, why now?"); use their words. Never originate the WHY yourself. Draft only the sections they delegate.
 
 ### Override (narrow)
@@ -251,16 +278,6 @@ Scan the diff and flag areas needing extra review attention:
 | Input validation | Security, edge cases | "Validation logic in X" |
 
 **In "Reviewer guidance" section:** List 2-3 specific areas from the diff that warrant careful review, with file:line references.
-
-### What NOT to Include
-
-**Don't duplicate what's visible in the diff.** Reviewers will read the code — focus on context they can't infer: why decisions were made, what was considered and rejected, what's intentionally deferred.
-
-Specifically, do NOT include:
-- How the implementation works (code structure, algorithms, data flow)
-- Verification details in the Summary (put these in Reviewer guidance as reproducible test steps)
-- Code style observations or quality commentary
-- Restatements of the issue description
 
 ## Creating the PR
 
