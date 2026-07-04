@@ -28,7 +28,9 @@ You will misjudge "is this terse?" — a draft can feel tight to you and still b
   - ✅ "Add retry logic to the upload path."
 - **"Out of scope / deferred / follow-up: W."** A scope note appears only in a section the reader explicitly asked for — never sprinkled into a content section. If they didn't ask for it, the deferred item doesn't appear at all.
 
-Also out, by the same test: a blocker or dependency ("blocked by", "depends on" — these live in the tracker, not prose); your own process ("I traced…", "I ran it 200×…"); restating the diff, the linked issue, or an earlier section; hedging.
+Also out, by the same test: a blocker or dependency ("blocked by", "depends on" — these live in the tracker, not prose); restating the diff, the linked issue, or an earlier section; hedging.
+
+Your own process ("I traced…", "I ran it 200×…") has exactly one home: the artifact's disclosure section (e.g. "## AI usage"), where the reader weighs how the work was done. Everywhere else, process lines are cut. The disclosure section itself always ships at its shape — one sentence naming the tool and its role, one sentence naming each verification method — no matter how hard the rest of the artifact is trimmed. Tightening it means reshaping to those two sentences; counts, timings, and play-by-play narration inside it are still padding, but the two sentences are never cut, merged away, or left as a heading with nothing under it.
 
 ## Red flags — you are padding
 
