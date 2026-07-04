@@ -75,6 +75,8 @@ Task("Fix tool-approval-race-conditions.test.ts failures")
 
 Multiple dispatch calls in one response = parallel execution. One per response = sequential.
 
+**Set a model per agent — don't inherit.** An omitted model silently runs the agent on your session's model (often the most capable and most expensive). Choose per task by tier: mechanical single-file fix → cheap; multi-file or judgment → standard; design/architecture → most capable. Parallel agents can each take a different tier. (Fuller rationale: `le-skills:subagent-driven-development` § Model Selection.)
+
 ### 4. Review and Integrate
 
 When agents return:

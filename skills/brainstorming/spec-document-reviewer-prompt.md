@@ -9,6 +9,9 @@ Use this template when dispatching a spec document reviewer subagent.
 ```
 Task tool (general-purpose):
   description: "Review spec document"
+  model: [MODEL — REQUIRED: spec review is a judgment task; use the standard
+         tier, or most-capable for a large/high-risk spec. An omitted model
+         silently inherits the session's most expensive one.]
   prompt: |
     You are a spec document reviewer. Verify this spec is complete and ready for planning.
 

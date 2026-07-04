@@ -9,6 +9,9 @@ Use this template when dispatching a plan document reviewer subagent.
 ```
 Task tool (general-purpose):
   description: "Review plan document"
+  model: [MODEL — REQUIRED: plan review is a judgment task; use the standard
+         tier, or most-capable for a large/high-risk plan. An omitted model
+         silently inherits the session's most expensive one.]
   prompt: |
     You are a plan document reviewer. Verify this plan is complete and ready for implementation.
 
