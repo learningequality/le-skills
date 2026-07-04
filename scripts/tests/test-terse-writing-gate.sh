@@ -46,10 +46,10 @@ run_gate_capture() {
   gate_env 2>/dev/null
 }
 
-# A `git commit` payload with a session_id, keying retry-cap state.
-mk_commit_input() {
+# A `gh issue create` payload with a session_id, keying retry-cap state.
+mk_issue_input() {
   printf '%s' "$1" | jq -Rs --arg sid "$2" \
-    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("git commit -m " + (.|@sh))}}'
+    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue create --title x --body " + (.|@sh))}}'
 }
 
 # A raw Bash payload: $1=command, $2=session (optional), $3=cwd (optional).
@@ -61,13 +61,11 @@ mk_bash() {
 }
 
 test_provenance_stripped() {
-  msg='Refactor the widget loader to stream chunks lazily instead of buffering the whole payload in memory before parsing it.
+  body='Refactor the widget loader to stream chunks lazily instead of buffering the whole payload in memory before parsing it.
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_abc'
-  printf '%s' "$msg" \
-    | jq -Rs '{tool_name:"Bash",tool_input:{command:("git commit -m " + (.|@sh))}}' \
-    | run_gate
+  mk_body "$body" | run_gate
 
   if grep -q 'Co-Authored-By' "$WORK/prompt.txt"; then
     fail "provenance 'Co-Authored-By' line reached the judge (should be stripped)"
@@ -76,117 +74,61 @@ Claude-Session: https://claude.ai/code/session_abc'
     fail "provenance 'Claude-Session' line reached the judge (should be stripped)"
   fi
   if ! grep -q 'stream chunks lazily' "$WORK/prompt.txt"; then
-    fail "commit body prose did not reach the judge"
+    fail "PR body prose did not reach the judge"
   fi
   pass "provenance trailers stripped, body prose forwarded"
 }
 
-test_code_comment_forwarded() {
-  newstr='// This comment explains at great length why the retry loop exists,
-// restating what the code below already makes perfectly obvious to any reader.
-function retry() { return doWork(); }'
-  jq -n --arg s "$newstr" \
-    '{tool_name:"Edit",tool_input:{file_path:"x.js",new_string:$s}}' \
+test_edit_not_judged() {
+  : > "$WORK/prompt.txt"
+  jq -n '{tool_name:"Edit",tool_input:{file_path:"x.md",new_string:"A verbose freshly added prose paragraph with plenty of words to exceed the threshold easily."}}' \
     | run_gate
-
-  if ! grep -q 'retry loop exists' "$WORK/prompt.txt"; then
-    fail "code comment text did not reach the judge"
-  fi
-  pass "code comment forwarded to judge"
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an Edit (narrowed gate should skip local writes)"
+  pass "Edit is not judged"
 }
 
-test_write_forwarded() {
-  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nThis prose body is long enough that the gate must forward it to the judge."}}' \
+test_write_not_judged() {
+  : > "$WORK/prompt.txt"
+  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nA verbose prose body with plenty of words that the old gate would have judged."}}' \
     | run_gate
-
-  if ! grep -q 'forward it to the judge' "$WORK/prompt.txt"; then
-    fail "Write content did not reach the judge"
-  fi
-  pass "Write content forwarded to judge"
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a Write (narrowed gate should skip local writes)"
+  pass "Write is not judged"
 }
 
-test_multi_edit_forwarded() {
-  jq -n '{tool_name:"Edit",tool_input:{file_path:"x.js",edits:[
-    {new_string:"// first verbose comment chunk that restates the obvious at length"},
-    {new_string:"// second verbose comment chunk padding the explanation further still"}
-  ]}}' | run_gate
-
-  if ! grep -q 'first verbose comment chunk' "$WORK/prompt.txt"; then
-    fail "multi-edit new_string did not reach the judge"
-  fi
-  if ! grep -q 'second verbose comment chunk' "$WORK/prompt.txt"; then
-    fail "second multi-edit new_string did not reach the judge"
-  fi
-  pass "multi-edit new_strings forwarded to judge"
-}
-
-test_edit_unchanged_context_excluded() {
-  oldstr='This unchanged paragraph was written long ago and the author is not touching it at all right now.
-A short line.'
-  newstr='This unchanged paragraph was written long ago and the author is not touching it at all right now.
-This is the freshly rewritten sentence the author is adding right now with plenty of words in it.'
-  jq -n --arg o "$oldstr" --arg n "$newstr" \
-    '{tool_name:"Edit",tool_input:{file_path:"x.md",old_string:$o,new_string:$n}}' \
+test_git_commit_not_judged() {
+  : > "$WORK/prompt.txt"
+  printf '%s' 'This commit message is deliberately wordy and verbose enough that the old gate would judge it.' \
+    | jq -Rs '{tool_name:"Bash",tool_input:{command:("git commit -m " + (.|@sh))}}' \
     | run_gate
-
-  if grep -q 'unchanged paragraph was written long ago' "$WORK/prompt.txt"; then
-    fail "unchanged context line reached the judge (should be diffed out)"
-  fi
-  if ! grep -q 'freshly rewritten sentence' "$WORK/prompt.txt"; then
-    fail "the added line did not reach the judge"
-  fi
-  pass "Edit judges only lines added vs old_string"
-}
-
-test_write_overwrite_diffed_against_disk() {
-  printf '%s\n' 'This pre-existing paragraph already on disk rambles on and the author leaves it fully untouched.' > "$WORK/doc.md"
-  newstr='This pre-existing paragraph already on disk rambles on and the author leaves it fully untouched.
-A brand new authored sentence appended now that is long enough to be judged by the terse gate.'
-  jq -n --arg p "$WORK/doc.md" --arg n "$newstr" \
-    '{tool_name:"Write",tool_input:{file_path:$p,content:$n}}' \
-    | run_gate
-
-  if grep -q 'pre-existing paragraph already on disk' "$WORK/prompt.txt"; then
-    fail "on-disk paragraph reached the judge (should be diffed out)"
-  fi
-  if ! grep -q 'brand new authored sentence' "$WORK/prompt.txt"; then
-    fail "the appended line did not reach the judge"
-  fi
-  pass "Write judges only lines added vs the on-disk file"
-}
-
-test_edit_no_net_change_skipped() {
-  str='This identical paragraph is reindented or re-saved without any wording change whatsoever here.'
-  jq -n --arg s "$str" \
-    '{tool_name:"Edit",tool_input:{file_path:"x.md",old_string:$s,new_string:$s}}' \
-    | run_gate
-
-  if [ -s "$WORK/prompt.txt" ]; then
-    fail "judge was invoked on an Edit that adds no new line (should be skipped)"
-  fi
-  pass "Edit with no added lines skipped without judging"
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a git commit message (narrowed gate should skip)"
+  pass "git commit message is not judged"
 }
 
 test_only_provenance_skipped() {
-  msg='Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+  body='Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_abc'
-  printf '%s' "$msg" \
-    | jq -Rs '{tool_name:"Bash",tool_input:{command:("git commit -m " + (.|@sh))}}' \
-    | run_gate
-
+  : > "$WORK/prompt.txt"
+  mk_body "$body" | run_gate
   if [ -s "$WORK/prompt.txt" ]; then
-    fail "judge was invoked on a provenance-only message (should be skipped)"
+    fail "judge was invoked on a provenance-only body (should be skipped)"
   fi
-  pass "provenance-only message skipped without judging"
+  pass "provenance-only body skipped without judging"
 }
 
 test_calibration_in_prompt() {
-  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nThis prose is long enough to trigger judge forwarding here now."}}' \
-    | run_gate
-  if ! grep -q 'THRESHOLD — bias toward PASS' "$WORK/prompt.txt"; then
-    fail "FAIL-threshold calibration missing from judge prompt"
+  mk_body "$SUMMARY_BODY" | run_gate
+  if ! grep -q 'THRESHOLD — judge strictly' "$WORK/prompt.txt"; then
+    fail "strict-threshold calibration missing from judge prompt"
   fi
-  pass "judge prompt has FAIL-threshold calibration"
+  pass "judge prompt has strict-threshold calibration"
+}
+
+test_ai_usage_protected_in_prompt() {
+  mk_body "$SUMMARY_BODY" | run_gate
+  if ! grep -q 'REQUIRED DISCLOSURE' "$WORK/prompt.txt"; then
+    fail "AI-usage disclosure protection missing from judge prompt"
+  fi
+  pass "judge prompt forbids trimming the AI usage section away"
 }
 
 # A `gh pr create` payload whose body is carried in a quoted heredoc.
@@ -250,13 +192,13 @@ test_enumerated_issues_all_reach_deny() {
 }
 
 # --- retry cap: a non-deterministic judge must not trap the author forever -----
-VERBOSE_MSG='This commit message is deliberately wordy and verbose enough that the terse gate will judge it.'
+VERBOSE_MSG='This issue body is deliberately wordy and verbose enough that the terse gate will judge it.'
 
 test_retry_cap_allows_after_two_denies() {
   rm -rf "$WORK/cache"
-  out1=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  out2=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  out3=$(mk_commit_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  out1=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  out2=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
+  out3=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
   echo "$out1" | grep -q '"permissionDecision": "deny"' || fail "1st FAIL was not denied"
   echo "$out2" | grep -q '"permissionDecision": "deny"' || fail "2nd FAIL was not denied"
   echo "$out3" | grep -q deny && fail "3rd FAIL still denied — retry cap did not release"
@@ -265,11 +207,11 @@ test_retry_cap_allows_after_two_denies() {
 
 test_pass_resets_counter() {
   rm -rf "$WORK/cache"
-  mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture >/dev/null
-  mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='PASS' run_gate_capture >/dev/null
-  out1=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  out2=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  out3=$(mk_commit_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture >/dev/null
+  mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='PASS' run_gate_capture >/dev/null
+  out1=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  out2=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
+  out3=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
   echo "$out1" | grep -q deny || fail "post-reset 1st FAIL not denied"
   echo "$out2" | grep -q deny || fail "post-reset 2nd FAIL not denied"
   echo "$out3" | grep -q deny && fail "post-reset 3rd FAIL still denied — PASS did not reset counter"
@@ -278,13 +220,10 @@ test_pass_resets_counter() {
 
 test_retry_cap_isolated_per_target() {
   rm -rf "$WORK/cache"
-  mk_commit_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
-  mk_commit_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
-  edit_prose='This is a freshly added verbose prose line with plenty of words for the gate to judge now.'
-  out=$(jq -n --arg s "$edit_prose" \
-    '{session_id:"sess-iso",tool_name:"Edit",tool_input:{file_path:"other.md",new_string:$s}}' \
-    | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
-  echo "$out" | grep -q deny || fail "a different target shared the commit counter — cap not keyed per target"
+  mk_issue_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
+  mk_issue_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
+  out=$(mk_body "$SUMMARY_BODY" sess-iso | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
+  echo "$out" | grep -q deny || fail "a different target shared the issue counter — cap not keyed per target"
   pass "retry cap is keyed per target, not just per session"
 }
 
@@ -305,45 +244,19 @@ test_review_body_and_comments_forwarded() {
   pass "gh api review body and comments forwarded to judge"
 }
 
-# --- bug fix: -m "$(cat <<EOF …)" with embedded quotes must not truncate ------
-test_commit_heredoc_embedded_quotes_forwarded() {
-  cmd=$(cat <<'CMD'
-git commit -m "$(cat <<'EOF'
-fix: seed reserved rows
-
-The body mentions "pattern C" inline, then ZZUNIQUE afterwards to prove the
-whole message survived the embedded quote rather than truncating at it.
-EOF
-)"
-CMD
-)
-  mk_bash "$cmd" | run_gate
-  grep -q 'ZZUNIQUE' "$WORK/prompt.txt" \
-    || fail "embedded-quote heredoc commit body truncated before reaching the judge"
-  pass "git commit -m \"\$(cat <<EOF …)\" with embedded quotes forwarded whole"
-}
-
-# --- bug fix: git commit -F <file> must be read, not bypassed ------------------
-test_commit_file_flag_forwarded() {
-  printf '%s\n' 'Refactor the loader to stream chunks lazily instead of buffering the whole payload before parsing it.' > "$WORK/msg.txt"
-  mk_bash "git commit -F $WORK/msg.txt" | run_gate
-  grep -q 'stream chunks lazily' "$WORK/prompt.txt" \
-    || fail "git commit -F <file> content was not read and forwarded"
-  pass "git commit -F <file> reads and judges the message file"
-}
-
-test_commit_file_var_path_allows() {
+# --- allow paths: content the gate cannot reliably read -----------------------
+test_gh_body_var_allows() {
   : > "$WORK/prompt.txt"
-  mk_bash 'git commit -F "$MSGFILE"' | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an unresolvable \$VAR -F path (should allow)"
-  pass "git commit -F \"\$VAR\" allows without judging an unreadable path"
+  mk_bash 'gh pr create --title x --body "$BODY"' | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a --body value containing a variable (should allow)"
+  pass "gh --body with a variable allows without judging a pre-expansion fragment"
 }
 
-test_commit_inline_var_allows() {
+test_gh_body_file_var_path_allows() {
   : > "$WORK/prompt.txt"
-  mk_bash 'git commit -m "$SUBJECT and more"' | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a -m value containing a variable (should allow)"
-  pass "git commit -m with a variable allows without judging a pre-expansion fragment"
+  mk_bash 'gh pr create --title x --body-file "$BODYFILE"' | run_gate
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an unresolvable \$VAR --body-file path (should allow)"
+  pass "gh --body-file \"\$VAR\" allows without judging an unreadable path"
 }
 
 # --- bug fix: gh --body-file resolves (incl. relative-to-cwd) ------------------
@@ -356,65 +269,29 @@ test_gh_body_file_relative_resolved() {
   pass "gh --body-file resolves relative paths against the hook cwd"
 }
 
-# --- new scope: heredoc/redirect to a durable prose destination ---------------
-test_prose_file_redirect_judged() {
+# --- narrowed scope: local prose files are no longer gated --------------------
+test_md_redirect_not_judged() {
+  : > "$WORK/prompt.txt"
   cmd=$(cat <<'CMD'
 cat > NOTES.md <<'EOF'
-This release note paragraph is wordy and verbose enough that the terse gate
-should now judge it as a durable prose artifact written to a markdown file.
+This release note paragraph is wordy and verbose but the narrowed gate does not
+judge local markdown files anymore.
 EOF
 CMD
 )
   mk_bash "$cmd" | run_gate
-  grep -q 'release note paragraph' "$WORK/prompt.txt" \
-    || fail "prose redirected to a .md file was not forwarded to the judge"
-  pass "heredoc redirected to a .md file is judged"
-}
-
-test_code_heredoc_redirect_skipped() {
-  : > "$WORK/prompt.txt"
-  cmd=$(cat <<'CMD'
-cat > setup.py <<'EOF'
-from setuptools import setup
-setup(name="x", version="1.0", description="a package that does many things in words")
-EOF
-CMD
-)
-  mk_bash "$cmd" | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a heredoc redirected to a .py file (should skip)"
-  pass "heredoc redirected to a code file is not judged"
-}
-
-test_data_heredoc_no_dest_skipped() {
-  : > "$WORK/prompt.txt"
-  cmd=$(cat <<'CMD'
-python3 - <<'EOF'
-print("doing a bunch of work with plenty of words to exceed the ten word threshold here")
-EOF
-CMD
-)
-  mk_bash "$cmd" | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a heredoc with no prose-file destination (should skip)"
-  pass "heredoc with no durable prose destination is not judged"
-}
-
-test_stderr_redirect_not_treated_as_prose() {
-  : > "$WORK/prompt.txt"
-  mk_bash 'make build 2> build_errors.md_not_really.log' | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "a .log stderr redirect was treated as a prose destination"
-  pass "non-prose redirect destinations do not trigger judging"
+  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a local .md heredoc (narrowed gate should skip)"
+  pass "heredoc redirected to a local .md file is not judged"
 }
 
 test_provenance_stripped
 test_review_body_and_comments_forwarded
-test_code_comment_forwarded
-test_write_forwarded
-test_multi_edit_forwarded
-test_edit_unchanged_context_excluded
-test_write_overwrite_diffed_against_disk
-test_edit_no_net_change_skipped
+test_edit_not_judged
+test_write_not_judged
+test_git_commit_not_judged
 test_only_provenance_skipped
 test_calibration_in_prompt
+test_ai_usage_protected_in_prompt
 test_summary_read_only_context_interactive
 test_summary_judged_inline_autonomous
 test_autonomous_raises_deny_cap
@@ -422,15 +299,10 @@ test_enumerated_issues_all_reach_deny
 test_retry_cap_allows_after_two_denies
 test_pass_resets_counter
 test_retry_cap_isolated_per_target
-test_commit_heredoc_embedded_quotes_forwarded
-test_commit_file_flag_forwarded
-test_commit_file_var_path_allows
-test_commit_inline_var_allows
+test_gh_body_var_allows
+test_gh_body_file_var_path_allows
 test_gh_body_file_relative_resolved
-test_prose_file_redirect_judged
-test_code_heredoc_redirect_skipped
-test_data_heredoc_no_dest_skipped
-test_stderr_redirect_not_treated_as_prose
+test_md_redirect_not_judged
 
 echo ""
 echo -e "${GREEN}All tests passed!${NC}"

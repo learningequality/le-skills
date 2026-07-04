@@ -1,11 +1,12 @@
 #!/bin/bash
-# le-skills terse-writing gate (PreToolUse on Edit|Write|Bash).
+# le-skills terse-writing gate (PreToolUse on Bash).
 #
-# Blocks verbose human-prose drafts (markdown, comments, docstrings, commit
-# messages, and gh pr/issue/release bodies) before they are written, forcing a
-# terse rewrite. A cheap Haiku
-# judge evaluates ONLY prose — pure code/config passes untouched. The rules are
-# loaded verbatim from the terse-writing skill, never duplicated here.
+# Judges outbound GitHub prose only — gh pr/issue/release bodies and gh api
+# PR review submissions — before they are published, forcing a terse rewrite.
+# Local writes (Edit/Write, commit messages, markdown files) are not judged:
+# the writing skills shape those at draft time, and gating them proved
+# disruptive. The rules are loaded verbatim from the terse-writing skill,
+# never duplicated here.
 #
 # Contract: ALWAYS exit 0. Blocking is signalled via the JSON payload, not the
 # exit code. Any error / missing dependency / timeout falls through to "allow"
@@ -27,16 +28,7 @@ if [ -n "${LE_TERSE_GATE_AUTONOMOUS:-}" ] || [ -n "${GITHUB_AGENT_WORKSPACE:-}" 
   autonomous=1
 fi
 
-# Lines added in $2 vs $1, via GNU diff line formats.
-# - Scopes Edit/Write judging to authored-now prose, not unchanged context.
-# - Trailing newline both sides: command substitution strips it, and the mismatch would make a shared last line read as changed.
-# - diff errors emit nothing, so the gate allows.
-added_lines() {
-  diff --unchanged-line-format='' --old-line-format='' --new-line-format='%L' \
-    <(printf '%s\n' "$1") <(printf '%s\n' "$2") 2>/dev/null
-}
-
-# --- Content extraction for Bash git-commit / gh-body commands ----------------
+# --- Content extraction for gh-body commands ----------------------------------
 # The gate sees only the STATIC command text, pre shell-expansion. So a heredoc
 # body is present verbatim; a -F/--*-file path is usable only when literal; an
 # inline -m/--body value is usable only when not a variable or command
@@ -44,9 +36,9 @@ added_lines() {
 # and the caller falls through to allow — the gate never judges a fragment the
 # shell will rewrite, nor denies content it cannot reliably see.
 
-# Body of the first heredoc in $1 — e.g. git commit -m "$(cat <<'EOF' … EOF)"
-# or gh pr create --body "$(cat <<EOF … EOF)". This is the common multi-line
-# path and must be tried first; the naive -m quote parse truncates it.
+# Body of the first heredoc in $1 — e.g. gh pr create --body "$(cat <<EOF … EOF)".
+# This is the common multi-line path and must be tried first; the naive quote
+# parse truncates it.
 heredoc_body() {
   local delim
   delim=$(printf '%s' "$1" | grep -oP "<<-?\K['\"]?[A-Za-z_][A-Za-z0-9_]*" | head -1 | tr -d "\"'")
@@ -92,42 +84,13 @@ inline_value() {
 content=""
 target=""
 case "$tool" in
-  Write)
-    content=$(printf '%s' "$input" | jq -r '.tool_input.content // empty' 2>/dev/null)
-    target=$(printf '%s' "$input" | jq -r '.tool_input.file_path // "file"' 2>/dev/null)
-    # Overwrite: judge only lines added vs disk. New files: judge all content.
-    [ -f "$target" ] && content=$(added_lines "$(cat "$target")" "$content")
-    ;;
-  Edit)
-    target=$(printf '%s' "$input" | jq -r '.tool_input.file_path // "file"' 2>/dev/null)
-    # Per old/new pair, judge only lines added vs old_string.
-    # base64 keeps embedded newlines intact across the loop.
-    pairs=$(printf '%s' "$input" | jq -r '
-      ([{o:(.tool_input.old_string // ""), n:(.tool_input.new_string // "")}]
-        + [(.tool_input.edits // [])[] | {o:(.old_string // ""), n:(.new_string // "")}])
-      | map(select(.n != ""))
-      | .[] | (.o | @base64) + ":" + (.n | @base64)' 2>/dev/null)
-    content=""
-    while IFS=':' read -r o64 n64; do
-      [ -n "$n64" ] || continue
-      added=$(added_lines "$(printf '%s' "$o64" | base64 -d 2>/dev/null)" \
-                          "$(printf '%s' "$n64" | base64 -d 2>/dev/null)")
-      [ -n "$added" ] && content="${content}${content:+$'\n'}${added}"
-    done <<< "$pairs"
-    ;;
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
     # Each branch tries, in order: heredoc body, a referenced file, then an inline
     # literal value — the first non-empty wins. All three return "" on content the
     # gate can't reliably read (variable, command substitution), so it allows.
-    if printf '%s' "$cmd" | grep -qP 'git\s+commit(\s|$)'; then
-      # git commit (excludes `git commit-graph`): message from -m/--message, -F/--file.
-      target="commit message"
-      content=$(heredoc_body "$cmd")
-      [ -n "$content" ] || content=$(flag_file "$cmd" '-F|--file' "$cwd")
-      [ -n "$content" ] || content=$(inline_value "$cmd" '-m|--message')
-    elif printf '%s' "$cmd" | grep -qP 'gh\s+(pr|issue|release)\s+(create|edit|comment|review)(\s|$)'; then
+    if printf '%s' "$cmd" | grep -qP 'gh\s+(pr|issue|release)\s+(create|edit|comment|review)(\s|$)'; then
       # gh pr/issue/release body or notes.
       target="GitHub $(printf '%s' "$cmd" | grep -oP 'gh\s+\K(pr|issue|release)') body"
       content=$(heredoc_body "$cmd")
@@ -141,15 +104,7 @@ case "$tool" in
       [ -n "$json" ] || json=$(flag_file "$cmd" '--input' "$cwd")
       content=$(printf '%s' "$json" | jq -r '[.body // empty, (.comments[]?.body // empty)] | join("\n\n")' 2>/dev/null)
     else
-      # Heredoc/redirect writing durable prose to a file (e.g. cat <<EOF > NOTES.md).
-      # Gate on the DESTINATION, not the command — a markdown or commit-message
-      # file is a human-read artifact; a script/data heredoc (`> x.py`, python -c)
-      # is not. Closes the `cat <<EOF > msg.md && git commit -F msg.md` bypass.
-      dest=$(printf '%s' "$cmd" | grep -oP '(?:>>?|(?:^|\s)tee(?:\s+-a)?\s)\s*\K[^\s|&;<>]+' \
-        | tr -d "\"'" | grep -iP '\.(md|markdown|mdx)$|commit[._-]?msg|COMMIT_EDITMSG' | head -1)
-      [ -n "$dest" ] || exit 0
-      target=$(basename "$dest")
-      content=$(heredoc_body "$cmd")
+      exit 0
     fi
     ;;
   *)
@@ -159,7 +114,7 @@ esac
 
 [ -n "$content" ] || exit 0
 
-# Strip Claude provenance/boilerplate trailers (required by the commit and PR
+# Strip Claude provenance/boilerplate trailers (required by the PR
 # conventions) before judging. They are fixed boilerplate, not prose — judging
 # them risks a FAIL that pushes the author to drop the very provenance lines
 # they must keep.
@@ -175,7 +130,7 @@ ai_usage_note=""
 summary_context=""
 case "$target" in
   *body)
-    ai_usage_note='The "## AI usage" section shares how AI was used (the DEEP framework Process step); treat ordinary process description there as expected, not a violation — but design rationale or re-justified decisions there are still padding. '
+    ai_usage_note='The "## AI usage" section is REQUIRED DISCLOSURE (the DEEP framework Process step): never flag it for removal, never call its presence padding, and never propose a fix that would drop it — if it is loose, the only fix you may propose is reshaping it to two sentences (tool + role; verification methods). Ordinary process description there is expected, not a violation; design rationale or re-justified decisions there are still padding. '
     if [ "$autonomous" != "1" ]; then
       # Lift the Summary (heading to next ## heading) out of judged content into context.
       summary=$(printf '%s' "$content" | awk '
@@ -195,23 +150,11 @@ ${summary}
     ;;
 esac
 
-# Model, timeout, and FAIL bar by target. GitHub prose (PR/issue/release bodies, PR reviews)
-# is infrequent and high-stakes, so it gets Sonnet and the strict bar — Sonnet separates
-# verbose from tight where Haiku over-denies clean prose. Frequent code-comment and commit
-# judging stays on Haiku with a lenient bar to keep edits unblocked.
-# Tier aliases (not pinned ids) so a minor model release does not strand the gate.
-case "$target" in
-  *body | "GitHub PR review")
-    model=sonnet
-    judge_timeout=90
-    threshold_block='THRESHOLD — judge strictly; every section must be tight. Scan EACH section for padding — restating another section, design rationale that belongs elsewhere, a paragraph cramming multiple points, a bullet bundling multiple checks, "just so you know" context, hedging, or test-count noise. FAIL if ANY section restates another or crams multiple points into one block, OR if two or more sections carry padding. PASS only when every section is tight.'
-    ;;
-  *)
-    model=haiku
-    judge_timeout=60
-    threshold_block='THRESHOLD — bias toward PASS. Most drafts, including short ones, PASS. FAIL only on SUBSTANTIAL or REPEATED padding, not a single trimmable phrase. A draft fails when it shows the verbose PROFILE: a whole section restates another section'\''s specifics, OR two or more sections each carry padding, OR a paragraph crams multiple points, OR a section dumps design rationale already argued elsewhere. One cuttable phrase, one generic bullet, or one slightly-loose sentence in an otherwise-tight draft is a PASS — do not fail it.'
-    ;;
-esac
+# Sonnet, not Haiku: Haiku over-denies clean prose at this bar. Tier alias
+# (not a pinned id) so a minor model release does not strand the gate.
+model=sonnet
+judge_timeout=90
+threshold_block='THRESHOLD — judge strictly; every section must be tight. Scan EACH section for padding — restating another section, design rationale that belongs elsewhere, a paragraph cramming multiple points, a bullet bundling multiple checks, "just so you know" context, hedging, or test-count noise. FAIL if ANY section restates another or crams multiple points into one block, OR if two or more sections carry padding. PASS only when every section is tight.'
 
 # Skip trivially short content — it cannot be "verbose".
 words=$(printf '%s' "$content" | wc -w)

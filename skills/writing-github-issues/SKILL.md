@@ -122,7 +122,7 @@ For each section, **do not invent content**. Instead:
 1. **Ask clarifying questions** before drafting
 2. **Use context** from earlier in the session (previous issues discussed, materials provided)
 3. **Draft using their words**, not your assumptions
-4. **Cut to what changes.** Before presenting, drop any line the reader can't act on: unchanged code ("X stays the same", "reuse Y as-is"), out-of-scope or deferred notes, blockers/dependencies (API relationships, not prose), your own reasoning, and context the user already gave. Present only the survivors; don't narrate the cuts. See le-skills:terse-writing. The gate judges the assembled body at `gh issue create`.
+4. **Draft to the Section contract** (below): bullets carrying only in-scope work and constraints; scope-outs and history set boundaries, they do not become lines.
 5. **Confirm**, then move to next section
 
 **Why:** Drafting first tempts users to blindly accept. Asking first ensures the content reflects their actual intent.
@@ -164,14 +164,32 @@ Does this capture it?"
 
 ## Section-by-Section Building
 
-**REQUIRED — terseness before presenting any section.** Apply le-skills:terse-writing. The reader acts only on what changes. When the user tells you something stays the same or is out of scope, that is your signal to OMIT it — they are scoping the work for you, not dictating artifact content. Two leaks dominate — cut both:
+**Section contract — every section you present matches it:**
 
-- Unchanged code: if it isn't changing, it isn't in the section, not even as a "reuse Y unchanged" note.
-  - ❌ "Add retry logic to the upload path. The existing auth check is unchanged."
-  - ✅ "Add retry logic to the upload path."
-- Out-of-scope / deferred / follow-up: appears only in a section the user asked for, never sprinkled into a content section.
+A presented section is 2-6 bullets (or checkboxes where the template uses them), one idea per bullet, in the user's words. Every bullet is one of exactly two things:
 
-Also cut: blockers/dependencies (API relationships, not prose), restated context, and hedging. Terse bullets, not prose.
+1. Work this issue does.
+2. A constraint the implementer must honor — platforms, compatibility, a number the user gave (targets, limits, versions stay verbatim).
+
+When the user scopes work out — "X is out of scope", "Y stays as it is", "that's a follow-up" — they are setting the boundary of item 1 for you, not adding content: the section you draft covers only what is inside the boundary. The same goes for background about how things came to be: it shaped your understanding; the section carries only the resulting problem and work.
+
+A drafted section at contract, from a user answer full of boundary-setting (different domain, same shape):
+
+> User: "Search was rewritten in 2023 — that part's solid. The problem is filters reset when you navigate back. We're not redesigning the filter UI, and saved searches are a later thing. Losing filters costs support tickets; results should restore in under a second on the low-end Android devices most users have."
+
+```markdown
+## Description
+- Filter selections are lost when navigating back to search results, generating support tickets.
+- Restore the previous filter state on back-navigation.
+- Restored results must render in under 1 second on low-end Android devices.
+```
+
+The load-bearing shape — match it exactly:
+- ✅ The section lists only in-scope work and constraints.
+- ❌ "**Out of scope:** filter UI redesign, saved searches (follow-up)."
+- ❌ "Search was rewritten in 2023 and works well; this issue is about filters."
+
+Before presenting, one check: re-read the draft — any line naming work this issue will NOT do, or restating history the user told you, is a hit; fix and re-check. See le-skills:terse-writing for the floor rules. The gate judges the assembled body at `gh issue create`.
 
 **NEVER WRITE FULL ISSUE AT ONCE. NO EXCEPTIONS.**
 
