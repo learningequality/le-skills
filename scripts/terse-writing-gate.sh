@@ -130,7 +130,20 @@ ai_usage_note=""
 summary_context=""
 case "$target" in
   *body)
-    ai_usage_note='The "## AI usage" section is REQUIRED DISCLOSURE (the DEEP framework Process step): never flag it for removal, never call its presence padding, and never propose a fix that would drop it — if it is loose, the only fix you may propose is reshaping it to two sentences (tool + role; verification methods). Ordinary process description there is expected, not a violation; design rationale or re-justified decisions there are still padding. '
+    # AI-usage disclosure is protected on every body, but its REQUIRED shape differs by artifact.
+    # A PR body accompanies a code change, so its disclosure carries a verification sentence. An
+    # issue or release body has nothing to verify — tool + role alone is the complete disclosure,
+    # so the gate must NOT demand a verification sentence there (doing so churned honest role-only
+    # disclosures and pressured authors to fabricate a verification step).
+    ai_usage_common='The "## AI usage" section is REQUIRED DISCLOSURE (the DEEP framework Process step): never flag it for removal, never call its presence padding, and never propose a fix that would drop it. Ordinary process description there is expected, not a violation; design rationale or re-justified decisions there are still padding. '
+    case "$target" in
+      "GitHub pr body")
+        ai_usage_note="${ai_usage_common}If it is loose, the only fix you may propose is reshaping it to two sentences: tool + role, then verification methods. "
+        ;;
+      *)
+        ai_usage_note="${ai_usage_common}Here its complete shape is ONE sentence naming the tool and its role; a second sentence naming verification methods is OPTIONAL and belongs only when the author actually verified something. NEVER flag this section for lacking a verification sentence, and never require a second sentence — a single tool+role sentence is complete. "
+        ;;
+    esac
     if [ "$autonomous" != "1" ]; then
       # Lift the Summary (heading to next ## heading) out of judged content into context.
       summary=$(printf '%s' "$content" | awk '
@@ -210,9 +223,18 @@ Do NOT fail reversible style choices: bullets vs prose for a short list, a singl
 clause ordering, a terse "None — <one genuinely-new reason>". When your only objection is a
 style preference whose opposite you would also accept, PASS.
 
+Two of these failures are WHOLE-DOCUMENT patterns, not isolated lines: bundled bullets (a
+bullet or paragraph packing 2+ ideas) and cross-section restatement (one section repeating
+another). You will miss instances of them, and if the author fixes only the ones you name, the
+next draft trips on the siblings you skipped — a deny-per-instance loop. So report each such
+pattern ONCE as a sweep directive that names it and tells the author to fix every instance,
+citing the ones you found as examples — never one bullet per instance:
+- Split every bullet OR sentence that bundles 2+ ideas — including a run-on prose sentence and a "X, Y, and Z" list crammed on one line — e.g. «...», «...». Scan the whole draft for the rest.
+- Cut cross-section restatement — «Section A» repeats «Section B». Check every section pair.
+Report each OTHER issue as its own "- " bullet with a specific fix.
+
 Answer "PASS" on a line by itself when every section is tight. Otherwise answer "FAIL" on the
-first line, then one "- " bullet per offending section — a single specific fix each — covering
-EVERY issue you find, not just the worst, so the author fixes them all in one pass.
+first line, then the "- " bullets above, covering EVERY issue so the author clears them in one pass.
 
 --- CONTENT ---
 ${content}
@@ -267,7 +289,7 @@ jq -n --arg r "$reason" '{
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",
-    permissionDecisionReason: ("Terse-writing gate — fix every item below, then retry (see le-skills:terse-writing):\n" + $r)
+    permissionDecisionReason: ("Terse-writing gate (see le-skills:terse-writing) — fix ALL items below in one pass; an item that says \"every\" / \"whole draft\" means sweep the entire draft for that pattern, not just the cited examples, then retry:\n" + $r)
   }
 }'
 exit 0
