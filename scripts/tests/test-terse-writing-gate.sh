@@ -52,6 +52,13 @@ mk_issue_input() {
     '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue create --title x --body " + (.|@sh))}}'
 }
 
+# A `gh issue edit <N>` payload: $1=body, $2=session, $3=issue number — the number
+# is the per-artifact key discriminator.
+mk_issue_edit() {
+  printf '%s' "$1" | jq -Rs --arg sid "$2" --arg n "$3" \
+    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue edit " + $n + " --body " + (.|@sh))}}'
+}
+
 # A raw Bash payload: $1=command, $2=session (optional), $3=cwd (optional).
 mk_bash() {
   jq -n --arg c "$1" --arg s "${2:-}" --arg w "${3:-}" \
@@ -196,8 +203,8 @@ test_autonomous_raises_deny_cap() {
       | TERSE_TEST_AUTONOMOUS=1 TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
   done
   echo "$out" | grep -q deny \
-    || fail "autonomous 3rd FAIL released — cap not raised above the interactive 2"
-  pass "autonomous run keeps denying past the interactive 2-deny cap"
+    || fail "autonomous 3rd FAIL released — cap not raised above the interactive 1"
+  pass "autonomous run keeps denying past the interactive 1-deny cap"
 }
 
 test_enumerated_issues_all_reach_deny() {
@@ -213,15 +220,13 @@ test_enumerated_issues_all_reach_deny() {
 # --- retry cap: a non-deterministic judge must not trap the author forever -----
 VERBOSE_MSG='This issue body is deliberately wordy and verbose enough that the terse gate will judge it.'
 
-test_retry_cap_allows_after_two_denies() {
+test_retry_cap_allows_after_one_deny() {
   rm -rf "$WORK/cache"
   out1=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
   out2=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  out3=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
   echo "$out1" | grep -q '"permissionDecision": "deny"' || fail "1st FAIL was not denied"
-  echo "$out2" | grep -q '"permissionDecision": "deny"' || fail "2nd FAIL was not denied"
-  echo "$out3" | grep -q deny && fail "3rd FAIL still denied — retry cap did not release"
-  pass "retry cap allows the 3rd attempt after two consecutive denies"
+  echo "$out2" | grep -q deny && fail "2nd FAIL still denied — interactive cap should release after one deny"
+  pass "interactive retry cap allows the 2nd attempt after one deny"
 }
 
 test_pass_resets_counter() {
@@ -230,20 +235,31 @@ test_pass_resets_counter() {
   mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='PASS' run_gate_capture >/dev/null
   out1=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
   out2=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  out3=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  echo "$out1" | grep -q deny || fail "post-reset 1st FAIL not denied"
-  echo "$out2" | grep -q deny || fail "post-reset 2nd FAIL not denied"
-  echo "$out3" | grep -q deny && fail "post-reset 3rd FAIL still denied — PASS did not reset counter"
+  echo "$out1" | grep -q deny || fail "post-reset 1st FAIL not denied — PASS should have cleared the counter"
+  echo "$out2" | grep -q deny && fail "post-reset 2nd FAIL still denied — cap should release one deny after the reset"
   pass "a PASS verdict resets the deny counter"
 }
 
 test_retry_cap_isolated_per_target() {
   rm -rf "$WORK/cache"
   mk_issue_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
-  mk_issue_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
   out=$(mk_body "$SUMMARY_BODY" sess-iso | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
   echo "$out" | grep -q deny || fail "a different target shared the issue counter — cap not keyed per target"
   pass "retry cap is keyed per target, not just per session"
+}
+
+# The fix: the counter is keyed by the CONCRETE artifact (issue number), so denying one
+# issue never spends another issue's budget — the bug that let a bulk session rewrite every
+# issue repeatedly when their per-type counter kept resetting.
+test_retry_cap_keyed_per_artifact() {
+  rm -rf "$WORK/cache"
+  a1=$(mk_issue_edit "$VERBOSE_MSG" sess-art 101 | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture)
+  a2=$(mk_issue_edit "$VERBOSE_MSG" sess-art 101 | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture)
+  b1=$(mk_issue_edit "$VERBOSE_MSG" sess-art 202 | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
+  echo "$a1" | grep -q deny || fail "issue #101 1st FAIL not denied"
+  echo "$a2" | grep -q deny && fail "issue #101 2nd FAIL still denied — cap should release per artifact"
+  echo "$b1" | grep -q deny || fail "issue #202 shared #101's counter — cap not keyed per artifact"
+  pass "retry cap is keyed per artifact, not per artifact-type"
 }
 
 test_review_body_and_comments_forwarded() {
@@ -317,9 +333,10 @@ test_summary_read_only_context_interactive
 test_summary_judged_inline_autonomous
 test_autonomous_raises_deny_cap
 test_enumerated_issues_all_reach_deny
-test_retry_cap_allows_after_two_denies
+test_retry_cap_allows_after_one_deny
 test_pass_resets_counter
 test_retry_cap_isolated_per_target
+test_retry_cap_keyed_per_artifact
 test_gh_body_var_allows
 test_gh_body_file_var_path_allows
 test_gh_body_file_relative_resolved
