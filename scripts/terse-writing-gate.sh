@@ -130,7 +130,20 @@ ai_usage_note=""
 summary_context=""
 case "$target" in
   *body)
-    ai_usage_note='The "## AI usage" section is REQUIRED DISCLOSURE (the DEEP framework Process step): never flag it for removal, never call its presence padding, and never propose a fix that would drop it — if it is loose, the only fix you may propose is reshaping it to two sentences (tool + role; verification methods). Ordinary process description there is expected, not a violation; design rationale or re-justified decisions there are still padding. '
+    # AI-usage disclosure is protected on every body, but its REQUIRED shape differs by artifact.
+    # A PR body accompanies a code change, so its disclosure carries a verification sentence. An
+    # issue or release body has nothing to verify — tool + role alone is the complete disclosure,
+    # so the gate must NOT demand a verification sentence there (doing so churned honest role-only
+    # disclosures and pressured authors to fabricate a verification step).
+    ai_usage_common='The "## AI usage" section is REQUIRED DISCLOSURE (the DEEP framework Process step): never flag it for removal, never call its presence padding, and never propose a fix that would drop it. Ordinary process description there is expected, not a violation; design rationale or re-justified decisions there are still padding. '
+    case "$target" in
+      "GitHub pr body")
+        ai_usage_note="${ai_usage_common}If it is loose, the only fix you may propose is reshaping it to two sentences: tool + role, then verification methods. "
+        ;;
+      *)
+        ai_usage_note="${ai_usage_common}Here its complete shape is ONE sentence naming the tool and its role; a second sentence naming verification methods is OPTIONAL and belongs only when the author actually verified something. NEVER flag this section for lacking a verification sentence, and never require a second sentence — a single tool+role sentence is complete. "
+        ;;
+    esac
     if [ "$autonomous" != "1" ]; then
       # Lift the Summary (heading to next ## heading) out of judged content into context.
       summary=$(printf '%s' "$content" | awk '

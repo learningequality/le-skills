@@ -131,6 +131,25 @@ test_ai_usage_protected_in_prompt() {
   pass "judge prompt forbids trimming the AI usage section away"
 }
 
+# PR bodies accompany a code change → the disclosure MUST carry a verification sentence.
+test_ai_usage_pr_requires_verification() {
+  mk_body "$SUMMARY_BODY" | run_gate
+  grep -q 'verification methods' "$WORK/prompt.txt" \
+    || fail "pr body: AI-usage note should require a verification sentence"
+  grep -q 'never require a second sentence' "$WORK/prompt.txt" \
+    && fail "pr body: issue-only optional-verification phrasing leaked into the PR note"
+  pass "pr body: AI-usage note requires verification"
+}
+
+# Issue/release bodies have nothing to verify → tool+role alone is complete; the gate must
+# not demand a verification sentence (regression: honest role-only disclosures were denied).
+test_ai_usage_issue_verification_optional() {
+  mk_issue_input "$VERBOSE_MSG" issue-aiu | run_gate
+  grep -q 'never require a second sentence' "$WORK/prompt.txt" \
+    || fail "issue body: AI-usage note should make the verification sentence optional"
+  pass "issue body: AI-usage verification sentence is optional"
+}
+
 # A `gh pr create` payload whose body is carried in a quoted heredoc.
 mk_body() {
   local cmd="gh pr create --draft --body \"\$(cat <<'EOF'
@@ -292,6 +311,8 @@ test_git_commit_not_judged
 test_only_provenance_skipped
 test_calibration_in_prompt
 test_ai_usage_protected_in_prompt
+test_ai_usage_pr_requires_verification
+test_ai_usage_issue_verification_optional
 test_summary_read_only_context_interactive
 test_summary_judged_inline_autonomous
 test_autonomous_raises_deny_cap
