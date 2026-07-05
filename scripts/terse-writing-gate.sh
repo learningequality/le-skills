@@ -210,9 +210,18 @@ Do NOT fail reversible style choices: bullets vs prose for a short list, a singl
 clause ordering, a terse "None — <one genuinely-new reason>". When your only objection is a
 style preference whose opposite you would also accept, PASS.
 
+Two of these failures are WHOLE-DOCUMENT patterns, not isolated lines: bundled bullets (a
+bullet or paragraph packing 2+ ideas) and cross-section restatement (one section repeating
+another). You will miss instances of them, and if the author fixes only the ones you name, the
+next draft trips on the siblings you skipped — a deny-per-instance loop. So report each such
+pattern ONCE as a sweep directive that names it and tells the author to fix every instance,
+citing the ones you found as examples — never one bullet per instance:
+- Split every bullet OR sentence that bundles 2+ ideas — including a run-on prose sentence and a "X, Y, and Z" list crammed on one line — e.g. «...», «...». Scan the whole draft for the rest.
+- Cut cross-section restatement — «Section A» repeats «Section B». Check every section pair.
+Report each OTHER issue as its own "- " bullet with a specific fix.
+
 Answer "PASS" on a line by itself when every section is tight. Otherwise answer "FAIL" on the
-first line, then one "- " bullet per offending section — a single specific fix each — covering
-EVERY issue you find, not just the worst, so the author fixes them all in one pass.
+first line, then the "- " bullets above, covering EVERY issue so the author clears them in one pass.
 
 --- CONTENT ---
 ${content}
@@ -267,7 +276,7 @@ jq -n --arg r "$reason" '{
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",
-    permissionDecisionReason: ("Terse-writing gate — fix every item below, then retry (see le-skills:terse-writing):\n" + $r)
+    permissionDecisionReason: ("Terse-writing gate (see le-skills:terse-writing) — fix ALL items below in one pass; an item that says \"every\" / \"whole draft\" means sweep the entire draft for that pattern, not just the cited examples, then retry:\n" + $r)
   }
 }'
 exit 0

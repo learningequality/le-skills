@@ -19,6 +19,13 @@ These rules govern the ARTIFACT that ships, NOT chat with the user.
 
 Trim until removing more would remove information.
 
+## Before you present: two whole-document sweeps
+
+The cut pass above works line by line. Two failures are properties of the whole draft — invisible line by line, so sweep for them explicitly. Skip this and the reader (and the gate) hits them one instance at a time.
+
+- **Every bullet — and every sentence — holds one idea.** Read each alone: if it joins two ideas with a semicolon, an "and", or a comma-splice, or crams a "X, Y, and Z" list onto one line, split it. Run-on prose sentences hide these as readily as bullets. Fix all of them this pass, not the first you notice.
+- **No section restates another.** Read each section against the others: a fact or motivation stated once stays once. Where two carry the same point, cut it from the weaker.
+
 ## The reader acts only on what changes
 
 You will misjudge "is this terse?" — a draft can feel tight to you and still be padded. So don't judge terseness; test each line for membership in the cut set. A line stays only if the reader must act on it. Two leaks dominate — cut both on sight:
