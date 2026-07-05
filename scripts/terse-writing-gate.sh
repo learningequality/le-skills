@@ -83,6 +83,7 @@ inline_value() {
 # --- Extract the human-prose content for this tool call -----------------------
 content=""
 target=""
+artifact=""
 case "$tool" in
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
@@ -93,6 +94,13 @@ case "$tool" in
     if printf '%s' "$cmd" | grep -qP 'gh\s+(pr|issue|release)\s+(create|edit|comment|review)(\s|$)'; then
       # gh pr/issue/release body or notes.
       target="GitHub $(printf '%s' "$cmd" | grep -oP 'gh\s+\K(pr|issue|release)') body"
+      # Per-artifact discriminator so the retry counter is scoped to THIS issue/PR/release,
+      # not shared across every "GitHub issue body" in the session. Edit → its number;
+      # release → its tag; create → its (stable-across-rewrites) title. Empty → falls back
+      # to type-level keying.
+      artifact=$(printf '%s' "$cmd" | grep -oP 'gh\s+(?:pr|issue)\s+edit\s+\K[0-9]+' | head -1)
+      [ -n "$artifact" ] || artifact=$(printf '%s' "$cmd" | grep -oP "gh\s+release\s+(?:edit|create)\s+\K[^ \"']+" | head -1)
+      [ -n "$artifact" ] || artifact=$(inline_value "$cmd" '--title')
       content=$(heredoc_body "$cmd")
       [ -n "$content" ] || content=$(flag_file "$cmd" '--body-file|--notes-file' "$cwd")
       [ -n "$content" ] || content=$(inline_value "$cmd" '--body|--notes')
@@ -100,6 +108,7 @@ case "$tool" in
       # gh api PR review: JSON payload via heredoc to --input -, or --input <file>.
       # Judge the review summary (.body) and each inline comment (.comments[].body).
       target="GitHub PR review"
+      artifact=$(printf '%s' "$cmd" | grep -oP 'pulls/\K[^ /]+' | head -1)
       json=$(heredoc_body "$cmd")
       [ -n "$json" ] || json=$(flag_file "$cmd" '--input' "$cwd")
       content=$(printf '%s' "$json" | jq -r '[.body // empty, (.comments[]?.body // empty)] | join("\n\n")' 2>/dev/null)
@@ -254,15 +263,17 @@ fi
 # --- Bounded retries --------------------------------------------------------
 # The judge is a non-deterministic LLM: it can FAIL an already-terse draft and
 # contradict its own prior fix, which (re-run on each retry) traps the author in
-# an unwinnable deny loop. The terseness win is captured by the first one or two
-# denies — the author rewrites — so cap consecutive denies per (session, target)
-# and then allow. The first-pass bar stays hard; only the spiral is cut.
-# Autonomous runs get a higher cap: no human to free, and the agent can iterate to terse.
-cap=${TERSE_GATE_MAX_DENIES:-2}
+# an unwinnable deny loop. The terseness win is captured by the FIRST deny — the
+# author rewrites once — so cap denies per (session, target, artifact) and then
+# allow. Interactive default is 1: one deny, one rewrite, ship — no single
+# artifact is ever rewritten more than once. The first-pass bar stays hard; only
+# the repeat on the same artifact is cut. Autonomous runs get a higher cap: no
+# human to free, and the agent can iterate to terse.
+cap=${TERSE_GATE_MAX_DENIES:-1}
 [ "$autonomous" = "1" ] && cap=${TERSE_GATE_MAX_DENIES_AUTONOMOUS:-5}
 session=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
 state_dir="${XDG_CACHE_HOME:-$HOME/.cache}/le-skills-terse-gate"
-key=$(printf '%s\037%s' "$session" "$target" | sha1sum 2>/dev/null | cut -d' ' -f1)
+key=$(printf '%s\037%s\037%s' "$session" "$target" "$artifact" | sha1sum 2>/dev/null | cut -d' ' -f1)
 state_file="$state_dir/$key"
 
 if [ -z "$reason" ]; then
@@ -271,9 +282,13 @@ if [ -z "$reason" ]; then
   exit 0
 fi
 
-# Stale state (>15 min) means a new artifact, not the same spiral — reset.
+# The key is now per-artifact, so a lingering counter can only belong to THIS same
+# artifact — no need for a short window to tell artifacts apart. Keep it across a working
+# session: retries in bulk work are many minutes apart, and the old 15-min window expired
+# mid-session, handing the same issue a fresh deny round. Expire only after it is certainly
+# a different sitting.
 count=0
-if [ -n "$key" ] && [ -n "$(find "$state_file" -mmin -15 2>/dev/null)" ]; then
+if [ -n "$key" ] && [ -n "$(find "$state_file" -mmin -720 2>/dev/null)" ]; then
   count=$(cat "$state_file" 2>/dev/null)
   case "$count" in ''|*[!0-9]*) count=0 ;; esac
 fi
