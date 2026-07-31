@@ -1,0 +1,20 @@
+# Calibrated against two real populations on learningequality/kolibri:
+# 34 merged human-authored PRs (H1 2026, before heavy LLM use) and 16
+# consecutive autonomous bot PRs.
+#
+#   human prose words: 3 – 336   (median ~111)
+#   bot   prose words: 196 – 1374 (median ~476)
+#
+# The ranges overlap, so length alone cannot separate them perfectly. 350 is
+# the lowest threshold with ZERO false positives on human PRs; it still flags
+# 10/16 bot PRs. A deny blocks real work, so a missed padded body costs less
+# than a blocked good one — ExtraSection catches the shorter bot PRs anyway.
+#
+# Vale's `words` counts parsed prose, not code blocks, tables or <details>,
+# so a body dominated by a screenshot table is not punished for it.
+extends: metric
+message: "Body runs %s prose words — well past what this needs. Cut restatement and padding."
+level: error
+formula: |
+  words
+condition: "> 350.0"

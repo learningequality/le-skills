@@ -22,6 +22,15 @@ GitHub workflow skills for Claude Code by Learning Equality.
 - `gh` CLI (GitHub CLI) authenticated
 - Python 3 (for drive-browser.py)
 - Playwright (for browser testing/screenshots)
+- [Vale](https://vale.sh) (optional, for the terse-writing gate)
+
+Without Vale the terse-writing gate allows everything silently — it never
+blocks a session, but it also stops checking outbound PR and review prose.
+
+```bash
+brew install vale        # or: scoop install vale, apt install vale,
+                         #     go install github.com/errata-ai/vale/v3@latest
+```
 
 ## Environment Variables
 

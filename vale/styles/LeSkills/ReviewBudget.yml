@@ -1,0 +1,19 @@
+# A PR review submission — summary body plus every inline comment — measured
+# against two real populations on learningequality/kolibri:
+#
+#   human reviewers (19): 9 – 148 prose words
+#   autonomous bot  (18): 274 – 1519 prose words
+#
+# The populations do not overlap. 200 sits in the empty gap: zero false
+# positives on human reviews, and it flags 18/18 bot reviews. This is a
+# cleaner separation than PR bodies show, because a human reviewer writes to
+# the point and the bot narrates its whole analysis.
+#
+# Reviews only, via vale/review.vale.ini — a PR *body* gets BodyBudget (350)
+# instead, since a body legitimately carries more setup than a review does.
+extends: metric
+message: "Review runs %s prose words — a reviewer writes to the point. Cut analysis narration; state the finding, the evidence, and the fix."
+level: error
+formula: |
+  words
+condition: "> 200.0"

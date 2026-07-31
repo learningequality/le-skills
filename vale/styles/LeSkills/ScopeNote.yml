@@ -1,0 +1,13 @@
+# Deferred work has no home in the artifact — it lives in the tracker.
+#
+# Anchored to a line-leading "Follow-up:" / "Out of scope:" label so a
+# reference like "Follow-up to PR #201" is not caught. No false positives
+# across the 24 labeled bodies, but only one seeded true positive — weaker
+# evidence than BodyBudget and UnchangedNote.
+extends: existence
+message: "'%s' — deferred work belongs in the tracker, not the artifact."
+level: error
+ignorecase: true
+nonword: true
+raw:
+  - '(?m)^\s*(?:[-*]\s*)?(?:\*\*)?(?:Follow[- ]up|Out of scope|Deferred|Future work|Not in scope)(?:\*\*)?\s*:'

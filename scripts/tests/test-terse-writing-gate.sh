@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# A fake `claude` on PATH records the judge prompt and returns a configurable
-# PASS/FAIL verdict. Assertions cover what reaches the judge and how the gate
-# acts on it, not model judgment.
+# A fake `vale` on PATH records the content it was handed and returns a
+# configurable alert payload. Assertions cover what reaches the linter and how
+# the gate acts on its verdict — not Vale's own rule accuracy, which is
+# measured separately (see test-vale-rules.sh).
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -19,143 +20,35 @@ GATE="$REPO_ROOT/scripts/terse-writing-gate.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-cat > "$WORK/claude" <<EOF
+cat > "$WORK/vale" <<EOF
 #!/usr/bin/env bash
-cat > "$WORK/prompt.txt"
-echo "\${TERSE_FAKE_VERDICT:-PASS}"
+cat > "$WORK/content.txt"
+echo "\${VALE_FAKE_JSON:-{\}}"
 EOF
-chmod +x "$WORK/claude"
+chmod +x "$WORK/vale"
 
-# Autonomous-detection vars are neutralized by default so the host environment can't
-# flip a test. Set TERSE_TEST_AUTONOMOUS=1 to exercise the autonomous path.
+# Autonomous-detection vars are neutralized by default so the host environment
+# can't flip a test. Set TERSE_TEST_AUTONOMOUS=1 to exercise the autonomous path.
 gate_env() {
   local auto=""
   [ "${TERSE_TEST_AUTONOMOUS:-}" = "1" ] && auto="1"
-  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
+  PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
     LE_TERSE_GATE_AUTONOMOUS="$auto" GITHUB_AGENT_WORKSPACE="" \
     bash "$GATE"
 }
 
 run_gate() {
-  : > "$WORK/prompt.txt"
+  : > "$WORK/content.txt"
   gate_env >/dev/null 2>&1
 }
 
-# Like run_gate but returns the gate's stdout (the deny JSON, or empty on allow).
 run_gate_capture() {
+  : > "$WORK/content.txt"
   gate_env 2>/dev/null
 }
 
-# A `gh issue create` payload with a session_id, keying retry-cap state.
-mk_issue_input() {
-  printf '%s' "$1" | jq -Rs --arg sid "$2" \
-    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue create --title x --body " + (.|@sh))}}'
-}
-
-# A `gh issue edit <N>` payload: $1=body, $2=session, $3=issue number — the number
-# is the per-artifact key discriminator.
-mk_issue_edit() {
-  printf '%s' "$1" | jq -Rs --arg sid "$2" --arg n "$3" \
-    '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue edit " + $n + " --body " + (.|@sh))}}'
-}
-
-# A raw Bash payload: $1=command, $2=session (optional), $3=cwd (optional).
-mk_bash() {
-  jq -n --arg c "$1" --arg s "${2:-}" --arg w "${3:-}" \
-    '{tool_name:"Bash", tool_input:{command:$c}}
-     + (if $s != "" then {session_id:$s} else {} end)
-     + (if $w != "" then {cwd:$w} else {} end)'
-}
-
-test_provenance_stripped() {
-  body='Refactor the widget loader to stream chunks lazily instead of buffering the whole payload in memory before parsing it.
-
-Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_abc'
-  mk_body "$body" | run_gate
-
-  if grep -q 'Co-Authored-By' "$WORK/prompt.txt"; then
-    fail "provenance 'Co-Authored-By' line reached the judge (should be stripped)"
-  fi
-  if grep -q 'Claude-Session' "$WORK/prompt.txt"; then
-    fail "provenance 'Claude-Session' line reached the judge (should be stripped)"
-  fi
-  if ! grep -q 'stream chunks lazily' "$WORK/prompt.txt"; then
-    fail "PR body prose did not reach the judge"
-  fi
-  pass "provenance trailers stripped, body prose forwarded"
-}
-
-test_edit_not_judged() {
-  : > "$WORK/prompt.txt"
-  jq -n '{tool_name:"Edit",tool_input:{file_path:"x.md",new_string:"A verbose freshly added prose paragraph with plenty of words to exceed the threshold easily."}}' \
-    | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an Edit (narrowed gate should skip local writes)"
-  pass "Edit is not judged"
-}
-
-test_write_not_judged() {
-  : > "$WORK/prompt.txt"
-  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nA verbose prose body with plenty of words that the old gate would have judged."}}' \
-    | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a Write (narrowed gate should skip local writes)"
-  pass "Write is not judged"
-}
-
-test_git_commit_not_judged() {
-  : > "$WORK/prompt.txt"
-  printf '%s' 'This commit message is deliberately wordy and verbose enough that the old gate would judge it.' \
-    | jq -Rs '{tool_name:"Bash",tool_input:{command:("git commit -m " + (.|@sh))}}' \
-    | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a git commit message (narrowed gate should skip)"
-  pass "git commit message is not judged"
-}
-
-test_only_provenance_skipped() {
-  body='Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_abc'
-  : > "$WORK/prompt.txt"
-  mk_body "$body" | run_gate
-  if [ -s "$WORK/prompt.txt" ]; then
-    fail "judge was invoked on a provenance-only body (should be skipped)"
-  fi
-  pass "provenance-only body skipped without judging"
-}
-
-test_calibration_in_prompt() {
-  mk_body "$SUMMARY_BODY" | run_gate
-  if ! grep -q 'THRESHOLD — judge strictly' "$WORK/prompt.txt"; then
-    fail "strict-threshold calibration missing from judge prompt"
-  fi
-  pass "judge prompt has strict-threshold calibration"
-}
-
-test_ai_usage_protected_in_prompt() {
-  mk_body "$SUMMARY_BODY" | run_gate
-  if ! grep -q 'REQUIRED DISCLOSURE' "$WORK/prompt.txt"; then
-    fail "AI-usage disclosure protection missing from judge prompt"
-  fi
-  pass "judge prompt forbids trimming the AI usage section away"
-}
-
-# PR bodies accompany a code change → the disclosure MUST carry a verification sentence.
-test_ai_usage_pr_requires_verification() {
-  mk_body "$SUMMARY_BODY" | run_gate
-  grep -q 'verification methods' "$WORK/prompt.txt" \
-    || fail "pr body: AI-usage note should require a verification sentence"
-  grep -q 'never require a second sentence' "$WORK/prompt.txt" \
-    && fail "pr body: issue-only optional-verification phrasing leaked into the PR note"
-  pass "pr body: AI-usage note requires verification"
-}
-
-# Issue/release bodies have nothing to verify → tool+role alone is complete; the gate must
-# not demand a verification sentence (regression: honest role-only disclosures were denied).
-test_ai_usage_issue_verification_optional() {
-  mk_issue_input "$VERBOSE_MSG" issue-aiu | run_gate
-  grep -q 'never require a second sentence' "$WORK/prompt.txt" \
-    || fail "issue body: AI-usage note should make the verification sentence optional"
-  pass "issue body: AI-usage verification sentence is optional"
-}
+# A vale JSON payload with one alert, in Vale's real output shape.
+ALERT_JSON='{"stdin.md":[{"Check":"LeSkills.BodyBudget","Message":"Body runs 400 words — over the section budget (~150).","Line":1,"Severity":"error"}]}'
 
 # A `gh pr create` payload whose body is carried in a quoted heredoc.
 mk_body() {
@@ -163,9 +56,18 @@ mk_body() {
 $1
 EOF
 )\""
-  jq -n --arg c "$cmd" --arg s "${2:-}" \
+  jq -n --arg c "$cmd" '{tool_name:"Bash", tool_input:{command:$c}}'
+}
+
+mk_issue_input() {
+  printf '%s' "$1" | jq -Rs \
+    '{tool_name:"Bash", tool_input:{command:("gh issue create --title x --body " + (.|@sh))}}'
+}
+
+mk_bash() {
+  jq -n --arg c "$1" --arg w "${2:-}" \
     '{tool_name:"Bash", tool_input:{command:$c}}
-     + (if $s != "" then {session_id:$s} else {} end)'
+     + (if $w != "" then {cwd:$w} else {} end)'
 }
 
 SUMMARY_BODY='## Summary
@@ -176,137 +78,208 @@ Adds a circuit breaker around the upstream fetch so one slow dependency cannot s
 
 - The breaker opens after five consecutive timeouts and half-opens after thirty seconds.'
 
-test_summary_read_only_context_interactive() {
-  mk_body "$SUMMARY_BODY" | run_gate
-  grep -q 'AUTHOR SUMMARY (context only)' "$WORK/prompt.txt" \
-    || fail "interactive: Summary not passed as read-only context"
-  grep -q 'circuit breaker around the upstream fetch' "$WORK/prompt.txt" \
-    || fail "interactive: Summary text missing from context"
-  grep -q 'breaker opens after five' "$WORK/prompt.txt" \
-    || fail "interactive: non-Summary section not forwarded for judging"
-  pass "interactive: Summary is read-only context, other sections judged"
-}
-
-test_summary_judged_inline_autonomous() {
-  mk_body "$SUMMARY_BODY" | TERSE_TEST_AUTONOMOUS=1 run_gate
-  grep -q 'AUTHOR SUMMARY (context only)' "$WORK/prompt.txt" \
-    && fail "autonomous: Summary wrongly held back as context (should be judged)"
-  grep -q 'circuit breaker around the upstream fetch' "$WORK/prompt.txt" \
-    || fail "autonomous: Summary text not forwarded for judging"
-  pass "autonomous: Summary judged inline like any section"
-}
-
-test_autonomous_raises_deny_cap() {
-  rm -rf "$WORK/cache"
-  for _ in 1 2 3; do
-    out=$(mk_body "$SUMMARY_BODY" sess-auto \
-      | TERSE_TEST_AUTONOMOUS=1 TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  done
-  echo "$out" | grep -q deny \
-    || fail "autonomous 3rd FAIL released — cap not raised above the interactive 1"
-  pass "autonomous run keeps denying past the interactive 1-deny cap"
-}
-
-test_enumerated_issues_all_reach_deny() {
-  rm -rf "$WORK/cache"
-  verdict=$'FAIL\n- First: cut the restated motivation.\n- Second: split the bundled bullet.'
-  out=$(mk_body "$SUMMARY_BODY" | TERSE_FAKE_VERDICT="$verdict" run_gate_capture)
-  echo "$out" | grep -q '"deny"' || fail "multi-issue FAIL was not denied"
-  echo "$out" | grep -q 'First: cut the restated' || fail "first enumerated issue missing from deny reason"
-  echo "$out" | grep -q 'Second: split the bundled' || fail "second enumerated issue missing from deny reason"
-  pass "every enumerated issue reaches the deny reason"
-}
-
-# --- retry cap: a non-deterministic judge must not trap the author forever -----
 VERBOSE_MSG='This issue body is deliberately wordy and verbose enough that the terse gate will judge it.'
 
-test_retry_cap_allows_after_one_deny() {
-  rm -rf "$WORK/cache"
-  out1=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  out2=$(mk_issue_input "$VERBOSE_MSG" sess-cap | TERSE_FAKE_VERDICT='FAIL: trim it' run_gate_capture)
-  echo "$out1" | grep -q '"permissionDecision": "deny"' || fail "1st FAIL was not denied"
-  echo "$out2" | grep -q deny && fail "2nd FAIL still denied — interactive cap should release after one deny"
-  pass "interactive retry cap allows the 2nd attempt after one deny"
+# --- what reaches the linter --------------------------------------------------
+
+test_provenance_stripped() {
+  body='Refactor the widget loader to stream chunks lazily instead of buffering the whole payload in memory before parsing it.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_abc'
+  mk_body "$body" | run_gate
+
+  grep -q 'Co-Authored-By' "$WORK/content.txt" \
+    && fail "provenance 'Co-Authored-By' line reached the linter (should be stripped)"
+  grep -q 'Claude-Session' "$WORK/content.txt" \
+    && fail "provenance 'Claude-Session' line reached the linter (should be stripped)"
+  grep -q 'stream chunks lazily' "$WORK/content.txt" \
+    || fail "PR body prose did not reach the linter"
+  pass "provenance trailers stripped, body prose forwarded"
 }
 
-test_pass_resets_counter() {
-  rm -rf "$WORK/cache"
-  mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture >/dev/null
-  mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='PASS' run_gate_capture >/dev/null
-  out1=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  out2=$(mk_issue_input "$VERBOSE_MSG" sess-reset | TERSE_FAKE_VERDICT='FAIL: trim' run_gate_capture)
-  echo "$out1" | grep -q deny || fail "post-reset 1st FAIL not denied — PASS should have cleared the counter"
-  echo "$out2" | grep -q deny && fail "post-reset 2nd FAIL still denied — cap should release one deny after the reset"
-  pass "a PASS verdict resets the deny counter"
-}
-
-test_retry_cap_isolated_per_target() {
-  rm -rf "$WORK/cache"
-  mk_issue_input "$VERBOSE_MSG" sess-iso | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture >/dev/null
-  out=$(mk_body "$SUMMARY_BODY" sess-iso | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
-  echo "$out" | grep -q deny || fail "a different target shared the issue counter — cap not keyed per target"
-  pass "retry cap is keyed per target, not just per session"
-}
-
-# The fix: the counter is keyed by the CONCRETE artifact (issue number), so denying one
-# issue never spends another issue's budget — the bug that let a bulk session rewrite every
-# issue repeatedly when their per-type counter kept resetting.
-test_retry_cap_keyed_per_artifact() {
-  rm -rf "$WORK/cache"
-  a1=$(mk_issue_edit "$VERBOSE_MSG" sess-art 101 | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture)
-  a2=$(mk_issue_edit "$VERBOSE_MSG" sess-art 101 | TERSE_FAKE_VERDICT='FAIL: x' run_gate_capture)
-  b1=$(mk_issue_edit "$VERBOSE_MSG" sess-art 202 | TERSE_FAKE_VERDICT='FAIL: y' run_gate_capture)
-  echo "$a1" | grep -q deny || fail "issue #101 1st FAIL not denied"
-  echo "$a2" | grep -q deny && fail "issue #101 2nd FAIL still denied — cap should release per artifact"
-  echo "$b1" | grep -q deny || fail "issue #202 shared #101's counter — cap not keyed per artifact"
-  pass "retry cap is keyed per artifact, not per artifact-type"
+test_only_provenance_skipped() {
+  body='Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_abc'
+  mk_body "$body" | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a provenance-only body (should be skipped)"
+  pass "provenance-only body skipped without linting"
 }
 
 test_review_body_and_comments_forwarded() {
-  json='{"body":"This review summary restates the diff at length and pads with hedging filler.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"**blocking:** the inline comment prose that the gate must also forward to the judge"}]}'
+  json='{"body":"This review summary restates the diff at length and pads with hedging filler.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"**blocking:** the inline comment prose that the gate must also forward to the linter"}]}'
   cmd=$(printf 'gh api repos/o/r/pulls/7/reviews --method POST --input - <<'"'"'EOF'"'"'\n%s\nEOF' "$json")
-  jq -n --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}' | run_gate
+  mk_bash "$cmd" | run_gate
 
-  if ! grep -q 'restates the diff at length' "$WORK/prompt.txt"; then
-    fail "review .body prose did not reach the judge"
-  fi
-  if ! grep -q 'inline comment prose that the gate must also forward' "$WORK/prompt.txt"; then
-    fail "review .comments[].body prose did not reach the judge"
-  fi
-  if ! grep -q 'GitHub PR review' "$WORK/prompt.txt"; then
-    fail "review target label not passed to the judge"
-  fi
-  pass "gh api review body and comments forwarded to judge"
+  grep -q 'restates the diff at length' "$WORK/content.txt" \
+    || fail "review .body prose did not reach the linter"
+  grep -q 'inline comment prose that the gate must also forward' "$WORK/content.txt" \
+    || fail "review .comments[].body prose did not reach the linter"
+  pass "gh api review body and comments forwarded to linter"
 }
 
-# --- allow paths: content the gate cannot reliably read -----------------------
-test_gh_body_var_allows() {
-  : > "$WORK/prompt.txt"
-  mk_bash 'gh pr create --title x --body "$BODY"' | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a --body value containing a variable (should allow)"
-  pass "gh --body with a variable allows without judging a pre-expansion fragment"
+# The human's Summary is not the agent's to trim, so its words must not count
+# toward the body budget interactively — but must count autonomously.
+test_summary_excluded_interactive() {
+  mk_body "$SUMMARY_BODY" | run_gate
+  grep -q 'circuit breaker around the upstream fetch' "$WORK/content.txt" \
+    && fail "interactive: human Summary was measured (should be excluded)"
+  grep -q 'breaker opens after five' "$WORK/content.txt" \
+    || fail "interactive: non-Summary section was not forwarded"
+  pass "interactive: human Summary excluded from measurement"
 }
 
-test_gh_body_file_var_path_allows() {
-  : > "$WORK/prompt.txt"
-  mk_bash 'gh pr create --title x --body-file "$BODYFILE"' | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on an unresolvable \$VAR --body-file path (should allow)"
-  pass "gh --body-file \"\$VAR\" allows without judging an unreadable path"
+test_summary_measured_autonomous() {
+  mk_body "$SUMMARY_BODY" | TERSE_TEST_AUTONOMOUS=1 run_gate
+  grep -q 'circuit breaker around the upstream fetch' "$WORK/content.txt" \
+    || fail "autonomous: Summary not forwarded (Claude wrote it, so it counts)"
+  pass "autonomous: Summary measured like any section"
 }
 
-# --- bug fix: gh --body-file resolves (incl. relative-to-cwd) ------------------
-test_gh_body_file_relative_resolved() {
-  mkdir -p "$WORK/repo"
-  printf '%s\n' 'This PR description rambles on at considerable length about a change in far too many words.' > "$WORK/repo/body.md"
-  mk_bash "gh pr create --title x --body-file body.md" "" "$WORK/repo" | run_gate
-  grep -q 'rambles on at considerable length' "$WORK/prompt.txt" \
-    || fail "relative --body-file was not resolved against the hook cwd"
-  pass "gh --body-file resolves relative paths against the hook cwd"
+# --- acting on the verdict ----------------------------------------------------
+
+test_alert_denies() {
+  out=$(mk_issue_input "$VERBOSE_MSG" | VALE_FAKE_JSON="$ALERT_JSON" run_gate_capture)
+  echo "$out" | grep -q '"permissionDecision": "deny"' || fail "an alert did not produce a deny"
+  echo "$out" | grep -q 'over the section budget' || fail "alert message missing from deny reason"
+  pass "a Vale alert denies, carrying the rule message"
 }
 
-# --- narrowed scope: local prose files are no longer gated --------------------
+test_clean_allows() {
+  out=$(mk_issue_input "$VERBOSE_MSG" | VALE_FAKE_JSON='{}' run_gate_capture)
+  [ -z "$out" ] && pass "no alerts allows" || fail "clean content was denied: $out"
+}
+
+# Deterministic verdict: the same padded content denies every time. The old
+# LLM judge needed a retry cap because it could contradict itself; releasing
+# after N tries here would just let padded bodies through.
+test_deny_repeats_for_same_content() {
+  for i in 1 2 3; do
+    out=$(mk_issue_input "$VERBOSE_MSG" | VALE_FAKE_JSON="$ALERT_JSON" run_gate_capture)
+    echo "$out" | grep -q deny || fail "attempt $i was allowed — verdict must not decay with retries"
+  done
+  pass "deny repeats for unchanged content (no retry cap)"
+}
+
+# --- surface routing ----------------------------------------------------------
+# Each surface has its own config and its own budget, so the wrong route means
+# the wrong threshold. `gh pr review` is the trap: it matches "gh pr <verb>"
+# and was previously classified as a PR *body*, giving it the 350-word body
+# budget instead of the 200-word review budget.
+#
+# Uses the REAL vale + configs, not the fake, since the point is which config
+# ran. The body below is over both budgets; the rule name in the message is
+# what identifies the route.
+route_of() {
+  local out
+  out=$(jq -n --arg c "$1" '{tool_name:"Bash", tool_input:{command:$c}}' \
+    | CLAUDE_PLUGIN_ROOT="$REPO_ROOT" LE_TERSE_GATE_AUTONOMOUS=1 GITHUB_AGENT_WORKSPACE="" \
+      bash "$GATE" 2>/dev/null)
+  case "$out" in
+    *ReviewBudget*|*"Review runs"*) echo review ;;
+    *"Body runs"*)                  echo body ;;
+    "")                             echo allow ;;
+    *)                              echo other ;;
+  esac
+}
+
+test_surface_routing() {
+  command -v vale >/dev/null 2>&1 || { pass "surface routing (skipped: no vale)"; return; }
+  local long cmd
+  long=$(for _ in $(seq 1 60); do
+    printf 'This sentence exists purely to push the body well past every configured budget so the route shows up. '
+  done)
+
+  cmd="gh pr review 7 --comment --body '$long'"
+  [ "$(route_of "$cmd")" = "review" ] \
+    || fail "gh pr review routed to the PR-body config (wrong budget: 350 instead of 200)"
+
+  cmd="gh api repos/o/r/pulls/7/reviews --method POST --input - <<'EOF'
+{\"body\":\"$long\"}
+EOF"
+  [ "$(route_of "$cmd")" = "review" ] || fail "gh api reviews did not route to the review config"
+
+  cmd="gh pr create --draft --body '$long'"
+  [ "$(route_of "$cmd")" = "body" ] || fail "gh pr create did not route to the PR-body config"
+
+  # No rule is calibrated for issue bodies or standalone comments, so both must
+  # fall through to the non-blocking default config.
+  cmd="gh issue create --title x --body '$long'"
+  [ "$(route_of "$cmd")" = "allow" ] || fail "issue body was denied — the default config must not block"
+
+  cmd="gh pr comment 7 --body '$long'"
+  [ "$(route_of "$cmd")" = "allow" ] || fail "standalone comment was denied — no calibrated rule for comments"
+
+  pass "each surface routes to its own config (review/body/default)"
+}
+
+# Vale is an external binary and a plugin manifest cannot require one, so the
+# gate must never block when it is absent — but it must say so once, or a user
+# would believe their prose was being checked when it was not.
+no_vale() {  # $1 = session id
+  printf '%s' "$VERBOSE_MSG" \
+    | jq -Rs --arg sid "$1" '{session_id:$sid, tool_name:"Bash", tool_input:{command:("gh issue create --title x --body " + (.|@sh))}}' \
+    | PATH="/usr/bin:/bin" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
+      LE_TERSE_GATE_AUTONOMOUS="" GITHUB_AGENT_WORKSPACE="" bash "$GATE" 2>/dev/null
+}
+
+test_missing_vale_never_blocks() {
+  out=$(no_vale sess-novale-1)
+  printf '%s' "$out" | grep -q '"deny"' && fail "gate denied with vale absent — it must never block"
+  pass "missing vale never blocks"
+}
+
+test_missing_vale_notifies_once() {
+  rm -rf "$WORK/cache"
+  first=$(no_vale sess-novale-2)
+  second=$(no_vale sess-novale-2)
+  printf '%s' "$first" | grep -q 'vale is not installed' \
+    || fail "no notice on the first judgeable command with vale absent"
+  printf '%s' "$first" | grep -q '"defer"' \
+    || fail "notice did not defer to the normal permission flow"
+  [ -n "$second" ] && fail "notice repeated within the same session"
+  # A different session gets its own notice.
+  other=$(no_vale sess-novale-3)
+  printf '%s' "$other" | grep -q 'vale is not installed' \
+    || fail "a new session did not get its own notice"
+  pass "missing vale notifies once per session, deferring not blocking"
+}
+
+# A session that never writes GitHub prose should stay silent.
+test_missing_vale_quiet_when_nothing_to_judge() {
+  rm -rf "$WORK/cache"
+  out=$(mk_bash 'git status' \
+    | PATH="/usr/bin:/bin" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache" \
+      bash "$GATE" 2>/dev/null)
+  [ -n "$out" ] && fail "notice fired on a command carrying no judgeable prose"
+  pass "no notice when there was nothing to judge"
+}
+
+# --- scope: local writes are not gated ----------------------------------------
+
+test_edit_not_judged() {
+  jq -n '{tool_name:"Edit",tool_input:{file_path:"x.md",new_string:"A verbose freshly added prose paragraph with plenty of words to exceed the threshold easily."}}' \
+    | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on an Edit (narrowed gate should skip local writes)"
+  pass "Edit is not judged"
+}
+
+test_write_not_judged() {
+  jq -n '{tool_name:"Write",tool_input:{file_path:"x.md",content:"# Title\n\nA verbose prose body with plenty of words that the old gate would have judged."}}' \
+    | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a Write (narrowed gate should skip local writes)"
+  pass "Write is not judged"
+}
+
+test_git_commit_not_judged() {
+  printf '%s' 'This commit message is deliberately wordy and verbose enough that the old gate would judge it.' \
+    | jq -Rs '{tool_name:"Bash",tool_input:{command:("git commit -m " + (.|@sh))}}' \
+    | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a git commit message (narrowed gate should skip)"
+  pass "git commit message is not judged"
+}
+
 test_md_redirect_not_judged() {
-  : > "$WORK/prompt.txt"
   cmd=$(cat <<'CMD'
 cat > NOTES.md <<'EOF'
 This release note paragraph is wordy and verbose but the narrowed gate does not
@@ -315,32 +288,111 @@ EOF
 CMD
 )
   mk_bash "$cmd" | run_gate
-  [ -s "$WORK/prompt.txt" ] && fail "judge ran on a local .md heredoc (narrowed gate should skip)"
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a local .md heredoc (narrowed gate should skip)"
   pass "heredoc redirected to a local .md file is not judged"
 }
 
+# --- allow paths: content the gate cannot reliably read -----------------------
+
+# An inline "$VAR" body resolves from its assignment in the same command, for
+# the same reason as --body-file: shell state does not survive between calls.
+test_gh_body_var_resolved() {
+  mk_bash 'BODY="This inline body was carried in a shell variable and must still reach the linter for judging."
+gh pr create --title x --body "$BODY"' | run_gate
+  grep -q 'carried in a shell variable' "$WORK/content.txt" \
+    || fail "an inline --body \$VAR assigned in the same command was not resolved"
+  pass "gh --body \"\$VAR\" resolves from an assignment in the same command"
+}
+
+test_gh_body_unassigned_var_allows() {
+  mk_bash 'gh pr create --title x --body "$BODY"' | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a --body \$VAR with no visible assignment"
+  pass "gh --body with an unassigned variable allows"
+}
+
+# The regression this guard exists for: a heredoc reaching inline_value must
+# never be judged as a mid-sentence fragment.
+test_gh_body_command_substitution_allows() {
+  mk_bash 'gh pr create --title x --body "$(generate_body --from-diff)"' | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a command-substitution --body value"
+  pass "gh --body \"\$(...)\" allows without judging a pre-expansion fragment"
+}
+
+# Shell state does not persist between Bash tool calls, so a variable a gh
+# command uses must be assigned in that same command — which means the gate
+# can resolve it from the text rather than giving up.
+test_gh_body_file_var_resolved() {
+  mkdir -p "$WORK/repo2"
+  printf '%s\n' 'This PR description rambles on at considerable length about a change in far too many words.' > "$WORK/repo2/body.md"
+  mk_bash "BODYFILE=$WORK/repo2/body.md
+gh pr create --title x --body-file \"\$BODYFILE\"" | run_gate
+  grep -q 'rambles on at considerable length' "$WORK/content.txt" \
+    || fail "a \$VAR --body-file path assigned in the same command was not resolved"
+  pass "gh --body-file \"\$VAR\" resolves from an assignment in the same command"
+}
+
+# ${VAR} form, and the last assignment winning, as the shell would do.
+test_gh_body_file_var_braced_and_reassigned() {
+  mkdir -p "$WORK/repo3"
+  printf '%s\n' 'The second assignment is the one the shell would actually use here.' > "$WORK/repo3/second.md"
+  printf '%s\n' 'stale first value that must not be read' > "$WORK/repo3/first.md"
+  mk_bash "F=$WORK/repo3/first.md
+F=$WORK/repo3/second.md
+gh pr create --title x --body-file \"\${F}\"" | run_gate
+  grep -q 'second assignment is the one' "$WORK/content.txt" \
+    || fail "\${VAR} form or last-assignment-wins not honored"
+  grep -q 'stale first value' "$WORK/content.txt" \
+    && fail "read the superseded first assignment"
+  pass "\${VAR} resolves, and the last assignment wins"
+}
+
+# A path the gate genuinely cannot know still falls through to allow.
+test_gh_body_file_dynamic_path_allows() {
+  mk_bash 'BODYFILE="$(mktemp)"
+gh pr create --title x --body-file "$BODYFILE"' | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a command-substitution path (should allow)"
+  pass "a \$(...) path allows without judging an unreadable file"
+}
+
+test_gh_body_file_unassigned_var_allows() {
+  mk_bash 'gh pr create --title x --body-file "$BODYFILE"' | run_gate
+  [ -s "$WORK/content.txt" ] && fail "linter ran on a \$VAR with no assignment in the command"
+  pass "an unassigned \$VAR path allows"
+}
+
+test_gh_body_file_relative_resolved() {
+  mkdir -p "$WORK/repo"
+  printf '%s\n' 'This PR description rambles on at considerable length about a change in far too many words.' > "$WORK/repo/body.md"
+  mk_bash "gh pr create --title x --body-file body.md" "$WORK/repo" | run_gate
+  grep -q 'rambles on at considerable length' "$WORK/content.txt" \
+    || fail "relative --body-file was not resolved against the hook cwd"
+  pass "gh --body-file resolves relative paths against the hook cwd"
+}
+
 test_provenance_stripped
+test_only_provenance_skipped
 test_review_body_and_comments_forwarded
+test_summary_excluded_interactive
+test_summary_measured_autonomous
+test_alert_denies
+test_clean_allows
+test_deny_repeats_for_same_content
+test_surface_routing
+test_missing_vale_never_blocks
+test_missing_vale_notifies_once
+test_missing_vale_quiet_when_nothing_to_judge
 test_edit_not_judged
 test_write_not_judged
 test_git_commit_not_judged
-test_only_provenance_skipped
-test_calibration_in_prompt
-test_ai_usage_protected_in_prompt
-test_ai_usage_pr_requires_verification
-test_ai_usage_issue_verification_optional
-test_summary_read_only_context_interactive
-test_summary_judged_inline_autonomous
-test_autonomous_raises_deny_cap
-test_enumerated_issues_all_reach_deny
-test_retry_cap_allows_after_one_deny
-test_pass_resets_counter
-test_retry_cap_isolated_per_target
-test_retry_cap_keyed_per_artifact
-test_gh_body_var_allows
-test_gh_body_file_var_path_allows
-test_gh_body_file_relative_resolved
 test_md_redirect_not_judged
+test_gh_body_var_resolved
+test_gh_body_unassigned_var_allows
+test_gh_body_command_substitution_allows
+test_gh_body_file_var_resolved
+test_gh_body_file_var_braced_and_reassigned
+test_gh_body_file_dynamic_path_allows
+test_gh_body_file_unassigned_var_allows
+test_gh_body_file_relative_resolved
 
 echo ""
 echo -e "${GREEN}All tests passed!${NC}"

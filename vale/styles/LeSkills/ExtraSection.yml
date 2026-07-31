@@ -1,0 +1,19 @@
+# The LE org PR template defines exactly four sections: Summary, References,
+# Reviewer guidance, AI usage. A heading outside that set is invented
+# structure — terse-writing's "a header/section per point reads cleaner"
+# red flag — and usually duplicates a template section's purpose. The template
+# already assigns "manual verification steps you have performed" to Reviewer
+# guidance, and acceptance criteria live on the issue, not the PR.
+#
+# Observed across 16 consecutive autonomous PRs: "Deviations from the issue
+# spec" in 10, "Acceptance criteria" in 5, "Manual verification" in 2.
+#
+# PR bodies only — enabled via vale/pr.vale.ini. An ISSUE body legitimately
+# carries "## Acceptance criteria".
+extends: existence
+message: "'%s' is not a template section — fold it into Summary, References, Reviewer guidance, or AI usage."
+level: error
+scope: heading
+nonword: true
+raw:
+  - '(?i)^\s*(?:Deviations?\b[^\n]*|Acceptance criteria|Manual (?:verification|QA|testing)|Reviewer testing|Testing|Measurements?|How it works|Other behaviou?ral changes|Open questions?)\s*$'
