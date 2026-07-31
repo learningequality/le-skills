@@ -5,6 +5,13 @@ and adapted for le-skills (cross-references repointed to le-skills equivalents,
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
 verbosity adjusted, brainstorming's visual companion retired pending redesign).
 
+Dropped: `writing-plans/plan-document-reviewer-prompt.md` and
+`brainstorming/spec-document-reviewer-prompt.md`. Both dispatch a subagent to
+review a document you just wrote, and upstream replaced that with an inline
+checklist ("This is a checklist you run yourself — not a subagent dispatch")
+without deleting the files — so they are unreferenced upstream too. Do not
+restore them on the next vendor sync.
+
 `subagent-driven-development` further diverges: it never commits or stages.
 Each task's work is captured as an incremental patch in `<git-dir>/.scratch/`
 (via `scripts/review-package`), which is both the durable progress record and
