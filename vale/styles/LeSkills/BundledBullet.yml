@@ -1,0 +1,18 @@
+# One idea per bullet.
+#
+# WARNING, not error: regex cannot separate a list of independent clauses
+# ("confirm A, B advances, and C re-enables") from an ordinary noun list
+# ("wrote the guard, the tests, and this description"). Measured on 24 labeled
+# PR bodies it produced one false positive and zero true positives. Doing this
+# properly needs the part-of-speech data in Vale's `sequence` extension.
+#
+# A semicolon is deliberately NOT a trigger: github-pull-requests' own
+# at-budget exemplar uses one to attach a check to its context.
+extends: existence
+message: "Bullet may bundle several checks — one idea per bullet."
+level: warning
+scope: list
+ignorecase: true
+raw:
+  - '(?:,\s+(?:the|it|they|we|you|a|an)\s+\w+(?:s|ed|es)\b[^,]*,\s+and\s+)'
+  - '|(?:\b(?:confirm|verify|check|ensure)\b[^,]*,[^,]*,\s+and\s+)'

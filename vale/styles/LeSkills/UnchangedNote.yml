@@ -1,0 +1,13 @@
+# "The reader acts only on what changes" — describing what did NOT change
+# gives them nothing to do.
+#
+# Measured on 24 labeled PR bodies: 6/12 padded, 0/12 terse.
+extends: existence
+message: "'%s' — describe only what changes; the reader acts only on what changed."
+level: error
+ignorecase: true
+raw:
+  - '\b(?:is|are|was|were|remains?|stays?)\s+(?:the\s+same|unchanged)\b'
+  - '|\bunchanged\s+(?:for|in|by)\b'
+  - '|\bre-?use[sd]?\s+\S+\s+as[- ]is\b'
+  - '|\bno\s+changes?\s+to\b'

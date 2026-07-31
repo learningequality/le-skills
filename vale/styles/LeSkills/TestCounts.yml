@@ -1,0 +1,14 @@
+# Verification names methods, not counts or timings.
+#
+# WARNING, not error: measured on 24 labeled PR bodies it fired on 5/12 padded
+# but 10/12 terse ones. A tight AI-usage line ("Verified by pytest (3 passed)")
+# trips it while a padded body that never states a count does not, so blocking
+# on it would deny the best drafts.
+extends: existence
+message: "'%s' — name verification methods, not counts or timings."
+level: warning
+ignorecase: true
+raw:
+  - '\b\d+\s*(?:/\s*\d+\s*)?(?:tests?|assertions?|checks?)\s+(?:passed|passing|failed|failing)\b'
+  - '|\b\d+\s+(?:passed|failed),\s*\d+\s+(?:passed|failed)\b'
+  - '|\(\s*\d+\s+passed[^)]*\)'
