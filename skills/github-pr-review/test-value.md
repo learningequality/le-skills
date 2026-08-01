@@ -1,0 +1,59 @@
+# Test Value Lens
+
+Shared fragment for diffs that touch tests, appended to whichever dimension
+lens is running. Language-agnostic.
+
+## Before flagging
+
+The missing-test rules in `backend-review.md` and `frontend-review.md` stand.
+This adds the opposite direction; both are live at once.
+
+- **Fails when the behavior breaks, passes when it works** — a test that earns
+  its keep this way is not a finding, however small the behavior. Behavior is
+  logic that could be wrong in more than one way; restating a literal value is
+  not behavior, and the rules below still reach it.
+
+## Prefer
+
+Integration-level tests that exercise the real call chain and assert observable
+behavior, over unit tests that isolate internal pieces: create a plugin, then
+assert it can be enabled and fully imports (kolibri#14986). Guidance only:
+it shapes suggestions once a rule below fires, never the sole basis for one.
+
+## Rules
+
+- **Asserts the framework, not our code** — the assertion would hold for any
+  caller of that library, or the wrapper under test adds no logic of its own.
+- **Asserts the fixture** — the fixture is input to the code under test, yet the
+  assertions target its own shape and never reach the code's output. Not a
+  finding where the fixture or helper is itself the subject.
+- **Pins internals a public surface already exposes** — assertions reach a
+  private helper, module-internal shape, or internal registry when the same
+  guarantee is observable publicly, so a storage refactor breaks the test with
+  behavior intact. Where nothing public exposes it, the private reach is the
+  only way to test it. A *component's* internals are
+  [frontend-review.md](frontend-review.md)'s rule.
+- **Duplicates coverage that exists at a better level** — the test reaches no
+  code path the covering test doesn't. Cite that test by `file:line`, or don't
+  flag. A test that reaches a branch the cited test never enters is not a
+  duplicate, however similar the setup looks.
+- **Asserts only the mock, not an effect** — `assert_called_with` and the
+  like, with no observation of the real outcome, so a refactor reaching the
+  same end state a different way still fails it. Mocking past the boundary
+  is [backend-review.md](backend-review.md) *Tests* /
+  [frontend-review.md](frontend-review.md) *Testing*'s catch; this is the
+  case they miss.
+- **Tests a self-evident or trivial change** — a string revert, a constant
+  rename, an assertion mirroring a declaration.
+- **Tests behavior the PR deliberately deferred** — the PR description, a
+  linked issue, or a code comment says it's out of scope, and a test asserts
+  that behavior anyway. Can't point to where it was deferred? Don't flag.
+- **Heavy platform-API mocking** — wx, native shells, OS APIs, where the mock
+  surface exceeds the code under test. Say what it catches that manual QA would
+  not; if that can't be said, it's a finding.
+
+## Severity
+
+- `suggestion`, never `blocking` — this argues about value, and value is the
+  author's to defend.
+- Pinned internals is the one to press: every refactor becomes a test rewrite.
