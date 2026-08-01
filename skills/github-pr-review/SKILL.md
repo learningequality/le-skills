@@ -137,6 +137,13 @@ nl -ba path/to/file
 
 Never infer line numbers from diff output. Always use `nl -ba`.
 
+### Dimension Lenses
+
+Each lens below is a focused pass over the files it matches, run in addition to the Phase 2 checklist rather than merged into it — keyed off the classification above:
+- Python files, tests included: apply [backend-review.md](backend-review.md)
+- Vue/JS frontend files, tests included: apply [frontend-review.md](frontend-review.md)
+- Any file in the **Test files** class: apply [test-value.md](test-value.md) alongside whichever dimension lens ran; if no dimension lens matches (e.g. a shell test, a non-Vue JS test), apply it on its own
+
 ### Scope Verification
 
 If the PR has linked issues (from Phase 1), verify scope in two dimensions:
@@ -204,6 +211,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Are mocks limited to hard boundaries (network, filesystem, external services), not used to isolate internal modules?
 - Are unit tests achieving accurate coverage (not hacking to make tests pass)?
 - Were any existing tests modified, weakened, or deleted? If so, was the underlying behavior intentionally changed, or were tests loosened to accommodate the new code?
+- A test can pass every check above and still not be worth its cost — see [test-value.md](test-value.md).
 
 **Principles:**
 - DRY - Can anything be consolidated? But identical code is only duplication if it changes for the same reason — don't extract shared code that merely looks similar.

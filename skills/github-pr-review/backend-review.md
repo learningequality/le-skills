@@ -165,6 +165,9 @@ Consumers import them; they are not redefined or hardcoded.
 - **Existing tests weakened or deleted** to make new code pass — flag unless the
   tested behavior was intentionally changed.
 
+The rules above ask whether a test is missing or malformed;
+[test-value.md](test-value.md) asks whether a well-formed test earns its keep.
+
 ## Output discipline
 
 - Before raising an ordering/uniqueness/correctness finding, read the

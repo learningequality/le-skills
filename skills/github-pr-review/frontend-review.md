@@ -167,6 +167,9 @@ null-branch style bindings as overriding hover/computed classes.
   changes to logic-bearing components as `important` when no test was touched.
   Every suite should have a "renders without throwing" smoke test.
 
+Those rules cover how a test is written; [test-value.md](test-value.md) covers
+whether it was worth writing.
+
 ## Output discipline
 
 - Findings on conventions you cannot verify in THIS repo are `suggestion` at
