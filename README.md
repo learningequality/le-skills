@@ -5,6 +5,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 ## Skills Included
 
 - **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
+- **building-accessible-ui** - Build and review UI to WCAG 2.2 AA: names and roles, keyboard and focus, contrast, live regions
 - **creating-pull-requests** - Create PRs with template discovery and CI monitoring
 - **github-pr-review** - Review PRs with full context from linked issues
 - **planning-iteration** - Visualize iteration work as a Gantt-style markdown table with dependency analysis
