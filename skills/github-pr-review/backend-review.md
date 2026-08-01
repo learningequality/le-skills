@@ -79,7 +79,7 @@ ad-hoc role checks scattered through views (one concern, one layer).
 
 ## Querysets, ordering, N+1 *(Django apps)*
 
-- **Paginated/sliced queryset with no deterministic ordering** — `important`.
+- **Paginated/sliced queryset with no deterministic ordering** — `suggestion`.
   Pagination is nondeterministic unless the model sets `Meta.ordering` OR the
   queryset sets explicit `.order_by()`. FIRST check `Meta.ordering` and
   manager-level defaults — a queryset is not unordered just because
@@ -151,9 +151,10 @@ Consumers import them; they are not redefined or hardcoded.
 ## Tests *(all Python repos)*
 
 - **New endpoint / serializer / model method / permission / validator / task /
-  handler with no test** — `important` (nearly all Python changes are testable).
+  handler with no test** — `suggestion` (nearly all Python changes are testable).
   Permission logic needs both positive AND negative cases (admin *can*, learner
-  *cannot*).
+  *cannot*). Where the issue's acceptance criteria call for the test, it is
+  `blocking` per `SKILL.md` — an unmet criterion, not a preference.
 - **Wrong base class:** Django/ORM/API code → `TestCase` / DRF `APITestCase`;
   pure-Python utilities → plain pytest (no needless DB setup).
 - **API test with hardcoded URL strings** — use `reverse(...)`.

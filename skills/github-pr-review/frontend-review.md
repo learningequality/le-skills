@@ -164,8 +164,10 @@ null-branch style bindings as overriding hover/computed classes.
 - **Stubbing child components** (`stubs: { KTable: … }`) — render real
   components; stubs are a last resort (e.g. content renderers).
 - **Behavior change in a component with no test update** — flag production-only
-  changes to logic-bearing components as `important` when no test was touched.
-  Every suite should have a "renders without throwing" smoke test.
+  changes to logic-bearing components as `suggestion` when no test was touched.
+  Where the issue's acceptance criteria call for the test, it is `blocking` per
+  `SKILL.md` — an unmet criterion, not a preference. Every suite should have a
+  "renders without throwing" smoke test.
 
 Those rules cover how a test is written; [test-value.md](test-value.md) covers
 whether it was worth writing.
