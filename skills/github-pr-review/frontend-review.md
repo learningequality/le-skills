@@ -88,6 +88,41 @@ Flag each (frontend conventions doc):
 - **Hard-coded sizes** where the core theme exposes a variable.
 - Prefer deleting code over adding new rules to patch a style issue.
 
+## Accessibility
+
+Target is **WCAG 2.2 AA**. This pass settles what the markup can settle; the
+rendered audit belongs to the QA pass (`manual-qa.md`). Full checklist and
+per-component patterns: `le-skills:building-accessible-ui`.
+
+- **New interactive element with no accessible name** — a control labelled only
+  by an icon, a glyph, or placeholder text. It needs visible text, or a
+  programmatic name (`aria-label` / `aria-labelledby`) that starts with the
+  visible text where there is one.
+- **`<div>`/`<span>` given a click handler** — use the native element
+  (`<button>`, `<a href>`, `<input>`). Native brings role, focus, and
+  Enter/Space; an ARIA role on a `div` brings only the role.
+- **Mouse path with no keyboard path** — reachable by Tab in DOM-sensible order,
+  operable by Enter/Space (arrows inside a composite widget), dismissible by
+  Escape. Hover-only or pointer-only affordances are findings.
+- **Focus not handled across a state change** — opening a dialog/menu/drawer
+  moves focus into it and keeps it there; closing returns focus to the trigger;
+  removing the focused node must place focus deliberately, not on `<body>`.
+  `outline: none` with no visible replacement is `blocking`.
+- **Form control without a programmatic label** — a placeholder, adjacent text,
+  or `title` is not a label; use `<label for>` (or a wrapping label). Help and
+  error text link via `aria-describedby`, which is a *list* — appending the
+  error must not drop the help ids. Grouped controls (radios, checkbox sets)
+  need a group name (`fieldset`/`legend` or equivalent).
+- **Meaning carried by color alone** — validation state, status, required
+  fields, series identity. Add text, an icon, or a shape. New color pairs need a
+  checked ratio (4.5:1 body text, 3:1 large text and UI boundaries) against the
+  theme's values, not an eyeballed hex.
+- **Dynamic update announced to nobody** — async results, validation summaries,
+  toasts, "N results" counts. Route them through a live region already in the
+  DOM before the text lands, or move focus to the new content. The inverse is
+  also a finding: a live region on content that already announces (a dialog, a
+  focus move) double-speaks.
+
 ## RTL support
 
 Kolibri ships RTL languages (Arabic, Hebrew); directional CSS must flip. This is
