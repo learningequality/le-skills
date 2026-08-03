@@ -1,6 +1,6 @@
 ---
 name: building-accessible-ui
-description: Use when building or changing anything a user sees — Vue components, `K*`/KDS components, templates, markup, styles, forms, modals, tables, navigation — in Kolibri, Kolibri Studio, or any other UI surface; when making a component accessible; and when reviewing UI code for accessibility, keyboard operability, screen reader support, contrast, or WCAG 2.2 AA conformance.
+description: Use when building or changing anything a user sees — Vue components, `K*`/KDS components, templates, markup, styles, forms, inputs, buttons, modals, dropdowns, menus, tables and sortable columns, cards, banners, toasts and snackbars, sidebars, panels, tabs, navigation, icons, hover/selected/focus/error states, responsive and small-screen layout — in Kolibri, Kolibri Studio, or any other UI surface. Applies even when the request never says "accessibility" — adding a dismiss button, making the selected item stand out, and showing a confirmation all count. Also use when making a component accessible, and when reviewing UI code for accessibility, keyboard operability, screen reader support, contrast, or WCAG 2.2 AA conformance.
 ---
 
 # building-accessible-ui
