@@ -11,6 +11,8 @@ Start by understanding the current project context, then ask questions one at a 
 
 <HARD-GATE>
 Do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.
+
+Constraint skills are not implementation skills. When the request touches something a user sees, load `le-skills:building-accessible-ui` up front — see step 2.
 </HARD-GATE>
 
 ## Anti-Pattern: "This Is Too Simple To Need A Design"
@@ -22,13 +24,14 @@ Every project goes through this process. A todo list, a single-function utility,
 You MUST create a task for each of these items and complete them in order:
 
 1. **Explore project context** — check files, docs, recent commits
-2. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
-3. **Propose 2-3 approaches** — with trade-offs and your recommendation
-4. **Present design** — in sections scaled to their complexity, get user approval after each section (for visual questions, use the Visual Companion — see below)
-5. **Write design doc** — save to `.specs/YYYY-MM-DD-<topic>-design.md` (untracked scratch; do not commit)
-6. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see below)
-7. **Review gate** — auto-launch `le-skills:requesting-markdown-edit` so the user edits the spec directly (see below)
-8. **Transition to implementation** — invoke le-skills:writing-plans skill to create implementation plan
+2. **Load UI constraints** — if the request touches anything a user sees (component, screen, markup, styles, states, navigation), invoke `le-skills:building-accessible-ui` **in this same turn, before you ask your first question**. Its implementation priority (existing/KDS component first) and personas change which questions are worth asking and which approaches are viable — loading it after the question loop is too late. Skip only for work with no user-visible surface.
+3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
+4. **Propose 2-3 approaches** — with trade-offs and your recommendation
+5. **Present design** — in sections scaled to their complexity, get user approval after each section (for visual questions, use the Visual Companion — see below)
+6. **Write design doc** — save to `.specs/YYYY-MM-DD-<topic>-design.md` (untracked scratch; do not commit)
+7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see below)
+8. **Review gate** — auto-launch `le-skills:requesting-markdown-edit` so the user edits the spec directly (see below)
+9. **Transition to implementation** — invoke le-skills:writing-plans skill to create implementation plan
 
 > **Visual support:** for questions where seeing beats reading (layouts, mockups, comparisons, polish), use the **Visual Companion** (see below) — live, in-repo prototypes rendered via `le-skills:driving-a-browser`. Decided per question; conceptual/scope questions stay in the terminal.
 
@@ -38,6 +41,8 @@ You MUST create a task for each of these items and complete them in order:
 digraph brainstorming {
     "Explore project context" [shape=box];
     "Ask clarifying questions" [shape=box];
+    "Design touches UI?" [shape=diamond];
+    "Invoke le-skills:building-accessible-ui" [shape=box];
     "Propose 2-3 approaches" [shape=box];
     "Present design sections" [shape=box];
     "User approves design?" [shape=diamond];
@@ -47,7 +52,10 @@ digraph brainstorming {
     "User approves spec?" [shape=diamond];
     "Invoke le-skills:writing-plans skill" [shape=doublecircle];
 
-    "Explore project context" -> "Ask clarifying questions";
+    "Explore project context" -> "Design touches UI?";
+    "Design touches UI?" -> "Invoke le-skills:building-accessible-ui" [label="yes"];
+    "Design touches UI?" -> "Ask clarifying questions" [label="no"];
+    "Invoke le-skills:building-accessible-ui" -> "Ask clarifying questions";
     "Ask clarifying questions" -> "Propose 2-3 approaches";
     "Propose 2-3 approaches" -> "Present design sections";
     "Present design sections" -> "User approves design?";
@@ -61,7 +69,7 @@ digraph brainstorming {
 }
 ```
 
-**The terminal state is invoking le-skills:writing-plans.** Do NOT invoke frontend-design, mcp-builder, or any other implementation skill. The ONLY skill you invoke after brainstorming is le-skills:writing-plans.
+**The terminal state is invoking le-skills:writing-plans.** Do NOT invoke frontend-design, mcp-builder, or any other implementation skill. The ONLY skill you invoke *after* brainstorming is le-skills:writing-plans — `le-skills:building-accessible-ui` is loaded *during* design (step 2) and is not an exception to this.
 
 ## The Process
 
