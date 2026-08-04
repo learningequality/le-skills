@@ -46,9 +46,16 @@ scratch() {
 # out — so drop it. requesting-markdown-edit suggests adding .edits/ to
 # .gitignore, which is exactly how a user reaches this state.
 exclude_pathspecs() {
-  local d
+  local root d
+  root=$(git rev-parse --show-toplevel)
   for d in .sdd .plans .specs .edits .reviews; do
-    git check-ignore -q "$d" 2>/dev/null || printf '%s\n' ":(exclude,top)$d"
+    # Resolve against the repo root, not cwd. The pathspecs are ,top-anchored,
+    # so a cwd-relative check tests the wrong path when run from a
+    # subdirectory — it misses the ignore, keeps the exclusion, and `git add`
+    # then fails on the root-level path.
+    [ -e "$root/$d" ] || continue
+    git check-ignore -q "$root/$d" 2>/dev/null && continue
+    printf '%s\n' ":(exclude,top)$d"
   done
 }
 
