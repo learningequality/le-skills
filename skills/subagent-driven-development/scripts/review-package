@@ -40,18 +40,46 @@ scratch() {
 # unignored, so a plain `git add -A` would sweep them into every task patch.
 # `,top` anchors each to the repo root regardless of cwd. docs/plans is a real
 # tracked location and is intentionally NOT excluded.
+# An :(exclude) pathspec naming an already-gitignored path makes `git add`
+# exit non-zero with "The following paths are ignored by one of your .gitignore
+# files". The exclusion is redundant there — gitignore already keeps the path
+# out — so drop it. requesting-markdown-edit suggests adding .edits/ to
+# .gitignore, which is exactly how a user reaches this state.
+exclude_pathspecs() {
+  local d
+  for d in .sdd .plans .specs .edits .reviews; do
+    git check-ignore -q "$d" 2>/dev/null || printf '%s\n' ":(exclude,top)$d"
+  done
+}
+
+# `git add -A` aborts if a file vanishes mid-walk, which is routine in a live
+# repo (editor autosave, dev server, the agent harness rewriting its own
+# settings). `set -e` does NOT abort this function in the
+# `new_tree=$(snapshot_tree)` context, so without an explicit status check
+# `git write-tree` runs against a partially populated index and emits a
+# valid-looking but incomplete tree — yielding a patch with files missing, or a
+# wrong stored baseline, and exit 0. Retry the transient case, fail loudly
+# otherwise.
 snapshot_tree() {
   local idx
+  local -a excludes
+  mapfile -t excludes < <(exclude_pathspecs)
   idx=$(mktemp)
-  GIT_INDEX_FILE="$idx" git read-tree HEAD
-  GIT_INDEX_FILE="$idx" git add -A -- :/ \
-    ':(exclude,top).sdd' \
-    ':(exclude,top).plans' \
-    ':(exclude,top).specs' \
-    ':(exclude,top).edits' \
-    ':(exclude,top).reviews'
-  GIT_INDEX_FILE="$idx" git write-tree
+  for _ in 1 2 3; do
+    if ! GIT_INDEX_FILE="$idx" git read-tree HEAD; then
+      rm -f "$idx"
+      return 1
+    fi
+    if GIT_INDEX_FILE="$idx" git add -A -- :/ "${excludes[@]}"; then
+      GIT_INDEX_FILE="$idx" git write-tree
+      rm -f "$idx"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "snapshot_tree: git add failed after 3 attempts — the working tree is changing underneath us" >&2
   rm -f "$idx"
+  return 1
 }
 
 git rev-parse --verify --quiet HEAD >/dev/null || {
@@ -77,7 +105,7 @@ if [ "$mode" != final ] && ! [[ "$n" =~ ^[0-9]+$ ]]; then
   exit 2
 fi
 
-new_tree=$(snapshot_tree)
+new_tree=$(snapshot_tree) || exit 1
 
 if [ "$mode" = final ]; then
   base=$head_tree
