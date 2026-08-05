@@ -219,11 +219,19 @@ This prevents the failure mode where an agent, unfamiliar with a repo's tooling 
 Before moving to the next comment, verify the current change doesn't break anything.
 
 ```bash
-# If the project uses pre-commit or prek, run that first — it covers most checks
-pre-commit run --all-files  # or: prek
+# If the project uses pre-commit or prek, run that first — it covers most checks.
+# For prek, substitute `prek run` for `pre-commit run`.
+
+# Uncommitted edits:
+pre-commit run --files <paths you edited>
+
+# Already committed:
+pre-commit run --from-ref origin/<baseRefName> --to-ref HEAD
 
 # Then run the project's test suite (scoped if possible)
 ```
+
+**Not `--all-files`.** It feeds every tracked file to each hook's `files:` filter instead of your diff, so hooks unrelated to your change run across the whole tree. On a large repo that can OOM the host. A scoped run still runs every hook your change touches, reporting the unrelated ones as `(no files to check) Skipped`. Use `--all-files` only when you changed hook configuration itself.
 
 Discover the project's check commands from:
 - `pre-commit` config (`.pre-commit-config.yaml`) or `prek` config (`prek.toml`) — these supersede most individual linting/formatting/type checks
@@ -360,12 +368,13 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
 # Check for pre-commit or prek
 ls .pre-commit-config.yaml prek.toml 2>/dev/null
 
-# If pre-commit is configured:
-pre-commit run --all-files
-
-# If prek is configured:
-prek
+# Run whichever is configured, scoped to the PR's diff
+pre-commit run --from-ref origin/<baseRefName> --to-ref HEAD
+# or:
+prek run --from-ref origin/<baseRefName> --to-ref HEAD
 ```
+
+Not `--all-files` — see **After Each Change: Run Checks** above.
 
 If neither is available, read the project's CI configuration to identify the exact commands CI runs:
 
