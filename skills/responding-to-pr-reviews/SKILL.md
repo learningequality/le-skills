@@ -231,7 +231,7 @@ pre-commit run --from-ref origin/<baseRefName> --to-ref HEAD
 # Then run the project's test suite (scoped if possible)
 ```
 
-**Not `--all-files`.** It feeds every tracked file to each hook's `files:` filter instead of your diff, so hooks unrelated to your change run across the whole tree. On a large repo that can OOM the host. A scoped run still runs every hook your change touches, reporting the unrelated ones as `(no files to check) Skipped`. Use `--all-files` only when you changed hook configuration itself.
+**Not `--all-files`.** It feeds every tracked file to each hook's `files:` filter instead of your diff, so hooks unrelated to your change run across the whole tree. On a large repo that can OOM the host. A scoped run still runs every hook your change touches — plus any hook marked `always_run` — and reports the rest as `(no files to check) Skipped`. Use `--all-files` only when you changed hook configuration itself.
 
 Discover the project's check commands from:
 - `pre-commit` config (`.pre-commit-config.yaml`) or `prek` config (`prek.toml`) — these supersede most individual linting/formatting/type checks
