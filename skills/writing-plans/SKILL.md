@@ -76,12 +76,40 @@ independently testable deliverable.
 ## Bite-Sized Task Granularity
 
 **Each step is one action (2-5 minutes):**
+- "Create the skeleton — signature and return type, no logic" - step *(new code only)*
 - "Write the failing test" - step
-- "Run it to make sure it fails" - step
+- "Run it to make sure it fails on its assertion" - step
 - "Implement the minimal code to make the test pass" - step
 - "Run the tests and make sure they pass" - step
 
 Group the steps of a logically complete change under one task, and mark a **checkpoint** at the end of it (see below).
+
+This is the shape for a task that adds behavior. It is not a shape to fill in regardless — see *Which Tasks Get Test Steps*.
+
+## Which Tasks Get Test Steps
+
+REQUIRED SUB-SKILL for the reasoning behind this section: le-skills:test-driven-development.
+
+Before writing a task's Step 1, answer: **what wrong implementation would this test catch?**
+
+- **A real answer** → write the RED/GREEN steps, and say in Step 1 what behavior is asserted.
+- **"It would catch the literal not being typed yet"** → there is no test here. Write `**Test:** none — <reason>` in the Files block and give the task verification steps only (run the existing suite, confirm no regressions).
+
+Changes with no behavior to assert: static prompt or copy text, a constant's value, a config entry, a rename. A test that asserts a static string contains the words the same task just wrote into it fails at RED, passes at GREEN, and thereafter fails only when someone deliberately edits it. Mandating one in a plan manufactures a test the reviewer will flag as a defect.
+
+Assertions on rendered strings earn their place only where construction is **conditional** and the assertion measures which branch was taken. Say so in the step, so the implementer knows why this one differs.
+
+### Ordering: every RED before any implementation
+
+Where a task has both a fast test and a slower real check — a live run, a model's behavior, a screenshot baseline, manual QA — the slow one's baseline must be captured **before** the implementation step, and its output saved.
+
+A plan that puts "validate against a live run on the pre-change code" at Step 7, after Step 3 changed that code, is asking the implementer to revert their work to obtain a baseline. It also strands the guard: "if the baseline doesn't reproduce, stop" has nothing left to stop by Step 7.
+
+Order it: fast RED → **slow RED, output saved** → implement → fast GREEN → slow GREEN compared against the saved artifact.
+
+### No "not defined" expectations
+
+`Expected: FAIL — function not defined` is a broken step. A missing name means nothing ran. For new code, add a skeleton step first (real signature, no logic), so the test fails on its assertion. Every `Expected: FAIL` line in the plan states an **assertion** failure.
 
 ## Commits Are User-Gated
 
@@ -123,6 +151,7 @@ Describe each change and cite exact `file:line` locations. Include a code block 
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py:123-145`
 - Test: `tests/exact/path/to/test.py`
+  (or `Test: none — <why this change has no behavior to assert>`)
 
 **Interfaces:**
 - Consumes: [what this task uses from earlier tasks — exact signatures]
@@ -130,7 +159,9 @@ Describe each change and cite exact `file:line` locations. Include a code block 
   and return types. A task's implementer sees only their own task; this
   block is how they learn the names and types neighboring tasks use.]
 
-- [ ] **Step 1: Write the failing test** — assert that `function(input)` returns `expected`. Show the assertion only if the expected shape is non-obvious:
+- [ ] **Step 1: Create the skeleton** in `src/path/file.py` — `def function(arg: T) -> R` returning an empty `R`, no logic. New code only; skip when extending something that exists.
+
+- [ ] **Step 2: Write the failing test** — assert that `function(input)` returns `expected`. Show the assertion only if the expected shape is non-obvious:
 
 ```python
 def test_specific_behavior():
@@ -138,14 +169,14 @@ def test_specific_behavior():
     assert result == expected
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 3: Run test to verify it fails**
 
 Run: `pytest tests/path/test.py::test_name -v`
-Expected: FAIL with "function not defined"
+Expected: FAIL — `assert None == expected`. An unresolved-name or import error is not a satisfied RED; fix the skeleton.
 
-- [ ] **Step 3: Write minimal implementation** in `src/path/file.py` — [describe the change; include code only if the logic is novel/tricky].
+- [ ] **Step 4: Write minimal implementation** in `src/path/file.py` — [describe the change; include code only if the logic is novel/tricky].
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 5: Run test to verify it passes**
 
 Run: `pytest tests/path/test.py::test_name -v`
 Expected: PASS
@@ -164,11 +195,40 @@ Every step must give the engineer enough to act. These are **plan failures** —
 
 Describing a change in precise prose with `file:line` references is fine and preferred; an empty gesture toward work that still has to be figured out is not.
 
+## Every Plan Ends With a Code Self-Review Task
+
+The last task in every plan reviews what the plan produced. Verbosity accumulates task by task and is invisible from inside any single one — only a pass over the assembled diff catches it. Write it out; do not leave it implied.
+
+````markdown
+### Task N: Self-review the produced code
+
+**Files:** every file created or modified above.
+**Test:** none — this task changes no behavior. The suite must stay green.
+
+- [ ] **Step 1: Comment pass.** Read every comment and docstring added across the branch. Apply le-skills:terse-writing: delete anything explaining *what* the code does — that is a signal to rename or extract instead. Keep only *why*: constraints, traps, ordering requirements, reasons the obvious approach fails. Delete change narration ("now also handles", "updated to"), banner comments, and commented-out code. Structured `:param`/`Args:`/`@returns` annotation stays; prose restating the signature goes.
+
+- [ ] **Step 2: Test-value pass.** For each test added, name the wrong implementation it catches. Delete any whose only failure mode is a literal not being typed yet.
+
+- [ ] **Step 3: Dead scaffolding.** Remove skeleton stubs never filled in, unused helpers, and imports left behind.
+
+- [ ] **Step 4: Run the full suite**
+
+Run: `<project test command>`
+Expected: PASS.
+
+- [ ] **Checkpoint:** review boundary covering the whole branch. Marker only — do not commit or prompt to commit.
+````
+
 ## Remember
 - Exact file paths and `file:line` references always
 - Describe the change; show code only when the logic is novel or tricky
 - Exact commands with expected output
 - DRY, YAGNI, TDD
+- No test step without a wrong implementation it would catch
+- Every `Expected: FAIL` is an assertion failure, never a missing name
+- Slow/live/manual baselines captured before the implementation step
+- Comments in plan code blocks: *why* only — they get copied verbatim
+- Last task is always the code self-review
 - Checkpoints are markers — never auto-commit
 
 ## Self-Review
@@ -181,7 +241,14 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
 
-**4. Terseness:** Apply le-skills:terse-writing across the whole plan — terse bullets, no restated context, cut hard.
+**4. Test value and ordering.** Per task:
+
+- For each test step, name the wrong implementation it catches. If the only answer is "the literal isn't typed yet," delete the step and set `Test: none — <reason>`.
+- Grep your own plan for `not defined`, `module not found`, `NameError`, `ImportError` in `Expected:` lines. Each is a missing skeleton step.
+- Any live run, manual QA, screenshot, or model-behavior check: is it above the implementation step? If not, move it up and add "save the output".
+- Any assertion on a rendered string: is construction conditional there? If not, cut it. If so, say in the step that it is an outcome measure over branching logic.
+
+**5. Terseness:** Apply le-skills:terse-writing across the whole plan — terse bullets, no restated context, cut hard. This covers the plan's prose **and every code block in it**: a comment you write into a snippet gets copied into the codebase verbatim, so hold it to the same bar — *why* only, nothing restating what the code does.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 

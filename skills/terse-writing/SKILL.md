@@ -1,6 +1,6 @@
 ---
 name: terse-writing
-description: Use when composing any artifact a human will read and re-read — PR body, issue, commit message, release notes, code review comment, plan, design doc, docstring — before presenting the draft. Symptoms you need it: padding to look thorough, restating the diff, prose where bullets fit, hedging.
+description: Use when composing any artifact a human will read and re-read — PR body, issue, commit message, release notes, code review comment, plan, design doc, docstring, code comments — before presenting the draft. Symptoms you need it: padding to look thorough, restating the diff, prose where bullets fit, hedging.
 ---
 
 # Terse Writing
@@ -38,6 +38,28 @@ You will misjudge "is this terse?" — a draft can feel tight to you and still b
 Also out, by the same test: a blocker or dependency ("blocked by", "depends on" — these live in the tracker, not prose); restating the diff, the linked issue, or an earlier section; hedging.
 
 Your own process ("I traced…", "I ran it 200×…") has exactly one home: the artifact's disclosure section (e.g. "## AI usage"), where the reader weighs how the work was done. Everywhere else, process lines are cut. The disclosure section itself always ships at its shape — one sentence naming the tool and its role, one sentence naming each verification method — no matter how hard the rest of the artifact is trimmed. Tightening it means reshaping to those two sentences; counts, timings, and play-by-play narration inside it are still padding, but the two sentences are never cut, merged away, or left as a heading with nothing under it.
+
+## Code comments
+
+**Default: no comment.** Comments have the most re-readers and the least tolerance for padding, and unlike every other artifact they rot silently — the code moves, the comment stays, and the reader now has two sources that disagree.
+
+A comment is justified **only** to explain *why*: a non-obvious constraint, a trap, an ordering requirement, a reason the obvious approach fails, a link to the issue that forced the shape. Nothing else clears the bar.
+
+**Wanting to explain *what* the code does is a defect report against the code.** The fix is in the code — rename the variable, extract the block into a named function, split the expression — not a comment papering over it. Every "what" comment is an admission the reader couldn't follow the line, shipped instead of the fix.
+
+- ❌ `# increment the counter` — says what; delete it
+- ❌ `# loop through the users and filter inactive ones` — says what; the fix is `active_users = [u for u in users if u.active]`
+- ✅ `# patch-id emits newest-first; callers need oldest-first`
+- ✅ `# gh's /events endpoint overwrites body with an empty string — post body and event together`
+
+Also out:
+
+- **Change narration** — "now also handles X", "updated to use Y", "previously we did Z", "added for the retry work". The diff and history carry it; the comment outlives both.
+- **Decorative structure** — banner comments, `# --- helpers ---` dividers, a header restating the function's own name.
+- **Commented-out code.** Version control holds it.
+- **Narrative that restates the signature.** Structured annotation is fine and often expected — `:param`/`Args:`/`@param`/`@returns` entries describing each parameter and the return value, in the project's convention. What's out is prose doing the same job: "This function takes a user id and a timeout and returns the parsed record." Put the constraints callers can't infer — units, ownership, what a `None` return means, which exceptions escape — in those fields.
+
+**Match the surrounding density.** A file with no comments is stating its convention — adding the first one needs the same justification as any other.
 
 ## Red flags — you are padding
 
