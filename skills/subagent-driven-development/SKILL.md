@@ -90,6 +90,16 @@ Before dispatching Task 1, scan the plan once for conflicts:
 - tasks that contradict each other or the plan's Global Constraints
 - anything the plan explicitly mandates that the review rubric treats as a
   defect (a test that asserts nothing, verbatim duplication of a logic block)
+- test steps failing le-skills:test-driven-development's *Red Flags — STOP and
+  Rewrite the Test*. Four are visible in plan text alone, and each is a defect
+  the implementer will otherwise faithfully reproduce:
+  - `Expected: FAIL` naming a missing symbol, module, or compile error rather
+    than an assertion — no skeleton step precedes it
+  - an assertion restating a literal, constant, or prompt string the same task
+    adds, where construction is not conditional
+  - a live run, manual QA, screenshot, or model-behavior check ordered *after*
+    the implementation step it is meant to baseline
+  - a behavioral claim resting only on a unit assertion that a string changed
 
 Present everything you find to your human partner as one batched question —
 each finding beside the plan text that mandates it, asking which governs —
