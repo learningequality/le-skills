@@ -77,11 +77,11 @@ Write a numbered list of scenarios, each with: navigation path, expected behavio
 Use the `driving-a-browser` skill's session workflow: start session → auth (if needed) → navigate using snapshots → screenshot key states → a11y audit → stop.
 
 For each scenario:
-- **Use the snapshot** from each interaction command to navigate and verify page structure
-- **Screenshot before and after** key interactions — read each screenshot to visually verify appearance
+- **Use the snapshot** from each interaction command to navigate and verify page structure — including to confirm an interaction did what it should (row gone, dialog open, field cleared, button now disabled). The snapshot answers structural questions; a screenshot is not needed for them.
+- **Screenshot when appearance is the question** — layout, spacing, styling, colour, visual state, or anything you must compare against a design spec. Capture before/after pairs for those, and read them. Reading a capture puts ~1,700 tokens into context that every later turn re-reads, so read the ones you need to *look* at, not every state you pass through.
 - **Verify against the design spec** — when a Design Checklist or design mockups exist (Step 1), verify each captured state against them. With a checklist, work item by item — this is `le-skills:ui-design-verification` in checklist mode; DOM-inspect actual values where the checklist specifies exact measurements (spacing, color, size). With mockups only, compare each screenshot for missing elements, wrong layout, incorrect spacing, color mismatches, and missing states. Any discrepancy is a finding.
 - **Record video** when the scenario involves animations, transitions, or multi-step interactions — use the `driving-a-browser` skill's `video` command
-- **Check console output** in screenshot JSON for errors/warnings
+- **Check console output** with `drive-browser.py console` after each significant interaction — it drains the same messages a screenshot would, without the image. Only read it from screenshot JSON when you were taking that screenshot anyway (both drain the buffer; don't call both)
 - **Run `a11y` audit** after reaching each significant UI state
 
 **Visual judgment is the point of manual QA.** Don't just confirm "the page loads." Critically evaluate what you see against the LE QA Dimensions above: Does it match what the PR claims and the design mockup? Are elements aligned and spaced per KDS? Is text readable, and does it survive an RTL locale? Are interactive states (hover, focus, active, disabled) handled? If something looks off, that's a finding — even if you can't pinpoint the exact CSS property responsible.
@@ -144,6 +144,8 @@ Expected (from mockup): <what the mockup shows>. Actual: <what was rendered>.
 ### Evidence Requirements
 
 **Always post QA screenshots as a PR comment** — even when no issues are found. This is the audit trail that proves manual QA was actually executed, not just claimed. Use the same table format as Phase 3 screenshots.
+
+Evidence captures go to disk and straight to the upload — **capturing is not a reason to `Read` them back.** The audit trail is for a human reading the PR; you only need to look at a capture yourself when your own judgement of the appearance depends on it.
 
 If design mockups were available, post a side-by-side comparison (mockup vs actual) regardless of whether there are discrepancies. This lets the PR author and other reviewers verify the visual match themselves.
 

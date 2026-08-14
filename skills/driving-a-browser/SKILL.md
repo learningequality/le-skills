@@ -14,10 +14,11 @@ Drive a browser using Playwright via persistent sessions. A session is a long-li
 
 Every interaction command (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
 
-The `screenshot` command returns both a screenshot AND console output as JSON, giving you two complementary feedback channels:
+Three independent feedback channels, each with its own command — reach for the narrowest one that answers your question:
 
-1. **Visual inspection** - Read the screenshot file to see exactly what the user would see. You are a multimodal model and can analyze screenshots directly.
-2. **Console diagnostics** - Parse console errors, warnings, and logs from the JSON output to identify runtime issues invisible to the eye.
+1. **Structure** - the page snapshot above, free with every interaction. Answers "did the click work", "is the row gone", "is the button disabled".
+2. **Console diagnostics** - `console` drains errors, warnings and logs to identify runtime issues invisible to the eye. `screenshot` returns the same array, so use that instead when you were capturing anyway.
+3. **Visual inspection** - Read a `screenshot` file to see exactly what the user would see. You are a multimodal model and can analyze screenshots directly. This is the expensive channel; use it when *appearance* is the question.
 
 This makes the skill useful for:
 - **Rapid page navigation** - Use the snapshot to identify elements and selectors, only taking screenshots when you need visual verification
@@ -69,10 +70,25 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
 - **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
 - **screenshot** returns JSON with path, URL, title, and accumulated console messages (drained on each call).
+- **console** drains the same messages with no image. Use it for every console check that isn't paired with a visual one — a JS error is not a visual question, and routing the check through `screenshot` costs a PNG you then have to read.
+
+## Console Output
+
+Console messages accumulate as the page runs. Both `console` and `screenshot` return them and drain the buffer:
+
+```json
+{"url": "http://localhost:8000/page", "console": [{"type": "error", "text": "...", "location": {...}}]}
+```
+
+`console --keep` leaves the buffer intact for a later drain.
+
+**Check the console after each significant interaction.** Console errors in your own code are bugs — investigate them before moving to the next page. Don't rationalize errors as "pre-existing" or "dev environment" without evidence; check whether the error references code you changed. Unexamined console errors are unverified work.
+
+Reach for `console`, not `screenshot`, unless you also need to look at the page. Both drain the buffer, so a `screenshot` you were taking anyway already answers the question — don't call both.
 
 ## Screenshot Output
 
-`screenshot` returns JSON with the screenshot path, page info, and console messages:
+`screenshot` returns the same console array plus the capture:
 ```json
 {
   "screenshot": "capture_20240122_120000.png",
@@ -82,9 +98,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 }
 ```
 
-Console messages accumulate between screenshots and are drained on each `screenshot` call.
-
-**After every screenshot, check the `console` array.** Console errors in your own code are bugs — investigate them before moving to the next page. Don't rationalize errors as "pre-existing" or "dev environment" without evidence; check whether the error references code you changed. A screenshot with unexamined console errors is unverified work.
+**Taking a screenshot is cheap; reading one into context is not.** A capture is ~1,700 tokens that every later turn re-reads. Capture freely for the audit trail, but only `Read` the ones whose *appearance* you need to judge — layout, styling, spacing, colour, state. To confirm that a click worked or a row disappeared, use the snapshot below.
 
 ## Page Snapshot
 
@@ -178,7 +192,9 @@ drive-browser.py stop --session demo
 
 You are a multimodal model. Use the snapshot to understand page structure and navigate, and take screenshots when you need visual verification (layout, colors, spacing). When you capture a screenshot, **read the image file** to see what the page looks like. Combined with console output and the snapshot, this gives you full feedback on the state of the UI without needing a human to describe what they see.
 
-**Taking a screenshot without reading it is not verification.** The snapshot confirms DOM structure; the screenshot confirms visual appearance — these are different things. A page can have correct DOM structure but broken CSS (overlapping columns, invisible text, zero-height elements, white-on-white). Always read every screenshot you take.
+**A screenshot you took to verify appearance, and did not read, has verified nothing.** The snapshot confirms DOM structure; the screenshot confirms visual appearance — these are different things. A page can have correct DOM structure but broken CSS (overlapping columns, invisible text, zero-height elements, white-on-white). If appearance is the question, read the capture.
+
+The rule binds the *purpose*, not the file: a capture taken as evidence for a human — a PR audit trail, a before/after for the description — is doing its job on disk and does not need reading back. Claiming visual verification you didn't perform is the failure here; reading every PNG you happen to produce is not the fix, and it is expensive (~1,700 tokens each, re-read on every later turn).
 
 ### The Core Loop
 
