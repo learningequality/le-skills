@@ -21,6 +21,7 @@ Navigation & interaction:
 
 Inspection & capture:
     ./drive-browser.py screenshot --session ID [--output PATH] [--full-page]
+    ./drive-browser.py console --session ID [--keep]
     ./drive-browser.py text --session ID SELECTOR
     ./drive-browser.py html --session ID [SELECTOR]
     ./drive-browser.py js --session ID EXPRESSION
@@ -804,6 +805,20 @@ class SessionServer(http.server.HTTPServer):
             "console": console,
         }
 
+    def cmd_console(self, keep: bool = False) -> dict:
+        """Drain accumulated console messages without capturing an image.
+
+        Console access used to be reachable only through `screenshot`, which
+        drains the buffer as a side effect. Checking for JS errors is not a
+        visual question, so that coupling made every console check cost a PNG
+        the agent then read into context — measured at 331 screenshots across
+        one week of QA runs, 268 of them read back (80%).
+        """
+        messages = list(self.console_messages)
+        if not keep:
+            self.console_messages.clear()
+        return {"url": self.page.url, "console": messages}
+
     def cmd_text(self, selector: str) -> dict:
         """Get text content of an element."""
         text = self.page.locator(selector).text_content()
@@ -1328,6 +1343,12 @@ def main():
     screenshot_parser.add_argument("--output", "-o", help="Output file path")
     screenshot_parser.add_argument("--full-page", action="store_true", help="Capture full page")
 
+    console_parser = subparsers.add_parser("console", help="Drain console messages without a screenshot")
+    _add_session_arg(console_parser)
+    console_parser.add_argument(
+        "--keep", action="store_true", help="Leave messages in the buffer instead of draining them"
+    )
+
     text_parser = subparsers.add_parser("text", help="Get text content of an element")
     _add_session_arg(text_parser)
     text_parser.add_argument("selector", help="CSS/text selector")
@@ -1433,6 +1454,7 @@ def main():
                     "positional": [],
                     "flags": {"--output": ("output", str), "--full-page": ("full_page", None)},
                 },
+                "console": {"positional": [], "flags": {"--keep": ("keep", None)}},
                 "text": {"positional": ["selector"], "flags": {}},
                 "html": {"positional": [], "flags": {}},
                 "js": {"positional": ["expression"], "flags": {}},
@@ -1546,6 +1568,11 @@ def main():
         elif args.command == "screenshot":
             sid = _get_session_id(args)
             result = _send_command(sid, "screenshot", output=args.output, full_page=args.full_page)
+            print(json.dumps(result, indent=2))
+
+        elif args.command == "console":
+            sid = _get_session_id(args)
+            result = _send_command(sid, "console", keep=args.keep)
             print(json.dumps(result, indent=2))
 
         elif args.command == "text":
