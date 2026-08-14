@@ -96,6 +96,10 @@ Four shapes are load-bearing — match them exactly:
   - ✅ "1. Device > Channels — import by token, then by a mistyped token. The second shows an inline error."
   - ❌ "Verified the mistyped-token path handles the 404." — only you can assert that; it is process narration.
   - **Running it yourself does not disqualify it.** Manual QA you performed is exactly what the steps are: the reviewer re-runs them. State the expected outcome, not that you confirmed it.
+- Steps are grounded or they are not steps.
+  - Write the path you actually took, or one you can point at in the code you changed.
+  - ❌ Inventing a navigation path you never loaded. A step that dead-ends costs the reviewer more than an absent section, and they cannot tell which kind they have.
+  - If the change has not been exercised yet and something later will exercise it, leave the steps to whatever does. Say what is unverified in prose instead.
 
 Before presenting or creating anything, run two checks on the assembled body; fix and re-check on any hit:
 
