@@ -52,11 +52,11 @@ The description gives reviewers what they cannot get from the diff. Every fact a
 |---------|-----------|--------|
 | Summary | The failure or need in behavior terms (1-2 sentences), then what the change does in behavior terms (1-2 sentences). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 sentences |
 | References | The single home for every identifier: the issue, the observed failure (task/incident id, live PR), prior PRs, docs. Bare links or `repo#N` with a two-word tag ("First seen:") — no prose around them. | 1-3 lines |
-| Reviewer guidance | Open checks the reviewer performs: an invariant the diff must preserve, a risk, an interaction with code outside the diff. One check per bullet, anchored with `file:line`. A bullet asks; it does not answer itself. Checks you already closed during implementation are not checks — they don't appear. | 2-3 bullets |
+| Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet asks; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | steps, then 0-3 bullets |
 | AI usage | REQUIRED wherever the template has it — never drop it when tightening. Exactly this shape: "Used <tool> to <role in the change>. Verified with <method names>." Method names are things like "the full test suite", "ruff", "manual QA in a browser" — never counts, timings, or a narration of the TDD cycle. | 2 sentences |
 | Screenshots / evidence | Captured evidence in the table formats below. | tables only |
 
-For template sections not listed here, map by purpose ("Description" -> Summary; "Testing" / "How to test" -> Reviewer guidance) — the mapped section inherits the target's shape, including one check per bullet. A section with nothing to carry stays empty — the template heading alone, no filler.
+For template sections not listed here, map by purpose ("Description" -> Summary; "Testing" / "How to test" -> Reviewer guidance) — the mapped section inherits the target's shape. Where the repo's own template says what it wants in a section, that wins over the shape above. A section with nothing to carry stays empty — the template heading alone, no filler.
 
 A body at budget looks like this (different change, same shape):
 
@@ -68,8 +68,11 @@ Sync requests against a stale channel cache returned 404 for channels imported a
 Fixes #4102. First seen: `org/deploy#88`.
 
 ## Reviewer guidance
-- `sync/handlers.py:61` — the cache re-read happens per request; check it cannot race a concurrent import.
-- `content/import.py:203` — invalidation fires on partial imports too; confirm that is safe for resumed imports.
+1. Import a channel, then request a sync for it without restarting — the channel resolves instead of 404ing.
+2. Interrupt an import partway, then sync — the resumed import still completes.
+
+Open risk:
+- `sync/handlers.py:61` — the cache re-read happens per request; I could not make it race a concurrent import, but nothing serialises them.
 
 ## AI usage
 Used Claude Code to diagnose the stale cache from server logs and write the fix. Verified with the full test suite and manual QA against a local server.
@@ -89,6 +92,14 @@ Four shapes are load-bearing — match them exactly:
 - A check is one verifiable action.
   - ✅ "Tap download twice quickly — exactly one task is queued."
   - ❌ "Tap download twice quickly and confirm one task is queued, the ring advances, and the button re-enables on completion."
+- A step belongs if the reviewer can re-run it. A bullet belongs if the question is still open.
+  - ✅ "1. Device > Channels — import by token, then by a mistyped token. The second shows an inline error."
+  - ❌ "Verified the mistyped-token path handles the 404." — only you can assert that; it is process narration.
+  - **Running it yourself does not disqualify it.** Manual QA you performed is exactly what the steps are: the reviewer re-runs them. State the expected outcome, not that you confirmed it.
+- Steps are grounded or they are not steps.
+  - Write the path you actually took, or one you can point at in the code you changed.
+  - ❌ Inventing a navigation path you never loaded. A step that dead-ends costs the reviewer more than an absent section, and they cannot tell which kind they have.
+  - If the change has not been exercised yet and something later will exercise it, leave the steps to whatever does. Say what is unverified in prose instead.
 
 Before presenting or creating anything, run two checks on the assembled body; fix and re-check on any hit:
 
@@ -277,7 +288,7 @@ Scan the diff and flag areas needing extra review attention:
 | Concurrency/async code | Race conditions | "Async handling in X" |
 | Input validation | Security, edge cases | "Validation logic in X" |
 
-**In "Reviewer guidance" section:** List 2-3 specific areas from the diff that warrant careful review, with file:line references.
+**In "Reviewer guidance" section:** after the verification steps, flag any of the above whose risk is still open — what could go wrong and why you could not close it. Anchor with `file:line` only where the reviewer would not otherwise find it. A change you tested and are confident in is a step, not a flag; nothing to flag means no bullets.
 
 ## Creating the PR
 
@@ -356,6 +367,8 @@ gh-ci wait
 - Skipping screenshot capture because "headless session can't render a browser" (Playwright runs headless)
 - Not flagging risky areas (auth, migrations, API changes)
 - Describing what's obvious from the diff instead of why
+- Reviewer guidance that gives no way to run the change — `file:line` bullets where steps belong
+- Dropping manual QA you performed because you already ran it
 - Creating PR without `--draft` flag
 - Summary that explains implementation details (algorithms, data structures, code flow)
 - Verification details in the Summary instead of Reviewer guidance
