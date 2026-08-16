@@ -52,7 +52,7 @@ The description gives reviewers what they cannot get from the diff. Every fact a
 |---------|-----------|--------|
 | Summary | The failure or need in behavior terms (1-2 sentences), then what the change does in behavior terms (1-2 sentences). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 sentences |
 | References | The single home for every identifier: the issue, the observed failure (task/incident id, live PR), prior PRs, docs. Bare links or `repo#N` with a two-word tag ("First seen:") — no prose around them. | 1-3 lines |
-| Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet asks; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | steps, then 0-3 bullets |
+| Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Numbered steps are for what CI cannot run — manual QA, UI walkthroughs, data setup. Where CI already exercises the change, the whole section is one line naming the check ("JS tests pass on CI.") and steps would be padding. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet asks; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | one line, or steps + 0-3 bullets |
 | AI usage | REQUIRED wherever the template has it — never drop it when tightening. Exactly this shape: "Used <tool> to <role in the change>. Verified with <method names>." Method names are things like "the full test suite", "ruff", "manual QA in a browser" — never counts, timings, or a narration of the TDD cycle. | 2 sentences |
 | Screenshots / evidence | Captured evidence in the table formats below. | tables only |
 
@@ -72,14 +72,21 @@ Fixes #4102. First seen: `org/deploy#88`.
 2. Interrupt an import partway, then sync — the resumed import still completes.
 
 Open risk:
-- `sync/handlers.py:61` — the cache re-read happens per request; I could not make it race a concurrent import, but nothing serialises them.
+- Nothing serialises the per-request cache re-read against a concurrent import (`sync/handlers.py:61`); I could not make it race.
 
 ## AI usage
 Used Claude Code to diagnose the stale cache from server logs and write the fix. Verified with the full test suite and manual QA against a local server.
 ```
 
-Four shapes are load-bearing — match them exactly:
+These shapes are load-bearing — match them exactly:
 
+- A fact is one sentence. State it and stop.
+  - ✅ "Pending PyPI publishers needed for the two newly-listed plugins."
+  - ❌ "Both newly-listed plugins first-publish on the next develop push touching a `python_packages/*/pyproject.toml` — not on merging this. Pending PyPI publishers need registering before then."
+  - The shape to catch in your own draft: assert, then justify, then pre-empt a misreading, then state the consequence. Only the assertion survives.
+- A flag names the risk, not the place. The reviewer is already reading the code — say what could go wrong and when; the `file:line` anchor is optional context, never the content.
+  - ✅ "Nothing serialises the cache re-read against a concurrent import."
+  - ❌ "`sync/handlers.py:61` — worth a close look at the cache re-read."
 - Verification names methods, nothing else.
   - ✅ "Verified with the full test suite and ruff."
   - ❌ "Verified with the full test suite (203 passed, 0 failed, 38s) and `ruff check`/`ruff format` — clean."
@@ -101,13 +108,16 @@ Four shapes are load-bearing — match them exactly:
   - ❌ Inventing a navigation path you never loaded. A step that dead-ends costs the reviewer more than an absent section, and they cannot tell which kind they have.
   - If the change has not been exercised yet and something later will exercise it, leave the steps to whatever does. Say what is unverified in prose instead.
 
-Before presenting or creating anything, run two checks on the assembled body; fix and re-check on any hit:
+Before presenting or creating anything, run these checks on the assembled body; fix and re-check on any hit:
 
 1. Search the body for each identifier (`#N`, task id, PR link). Each appears exactly once, in References.
 2. Look at the verification sentence. It is method names only — any digit in it is a hit.
 3. Take each fact and measurement in turn: it appears in exactly one section — a second statement of it anywhere is a hit.
+4. Count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
 
 **The membership test for every line:** the reviewer acts on it, or it is not in the body. Your process — hypotheses ruled out, approaches considered, TDD order, tool runs — is session history, not body content; it appears only as the method names in AI usage's second sentence.
+
+The membership test governs the flag bullets, not just the steps. A named risk — what could go wrong, under what conditions, and why you could not close it — stays. An author-facing to-do ("someone must register X before merge") does not, however important it is, and least of all when you have already said it in chat.
 
 ## Authoring the body
 
@@ -368,6 +378,10 @@ gh-ci wait
 - Not flagging risky areas (auth, migrations, API changes)
 - Describing what's obvious from the diff instead of why
 - Reviewer guidance that gives no way to run the change — `file:line` bullets where steps belong
+- Numbered steps for a change CI already exercises, where one line naming the check is the whole section
+- Flag bullets that point at code instead of naming what could go wrong
+- Author to-dos ("register X before merge") in Reviewer guidance, especially ones already said in chat
+- Sections that assert a fact and then justify it, guard it, and draw its consequence
 - Dropping manual QA you performed because you already ran it
 - Creating PR without `--draft` flag
 - Summary that explains implementation details (algorithms, data structures, code flow)
