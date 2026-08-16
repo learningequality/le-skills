@@ -1,6 +1,7 @@
 ---
 name: composing-commit-history
 description: Use when composing OR cleaning up commit history before review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill staged work without committing), or cleaning up messy history (squashing TDD red/green pairs, folding in fixup/lint/cleanup commits, splitting mixed concerns) into logical review units. The user invoking this skill is the explicit go-ahead to commit.
+allowed-tools: Bash(git add:*), Bash(git commit:*), Bash(git reset:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git reflog:*)
 ---
 
 # Composing & Cleaning Up Commit History
@@ -75,7 +76,7 @@ git diff <base>..HEAD > /tmp/after-history.patch
 diff /tmp/before-history.patch /tmp/after-history.patch
 ```
 
-**Diffs must be identical.** If not, abort: `git reflog` shows the pre-reset HEAD — `git reset --hard <sha>` restores it. (If you started with no commits, recovery is simpler: your changes are never lost by `reset --soft`/`reset HEAD` — only staging state changes.)
+**Diffs must be identical.** If not, abort: `git reflog` shows the pre-reset HEAD — `git reset --soft <sha>` restores it. (If you started with no commits, recovery is simpler: your changes are never lost by `reset --soft`/`reset HEAD` — only staging state changes.)
 
 ## Grouping Heuristics
 
@@ -108,10 +109,12 @@ If verification fails or anything goes wrong:
 git reflog
 
 # Restore it
-git reset --hard <sha-before-soft-reset>
+git reset --soft <sha-before-soft-reset>
 ```
 
 The reflog is your safety net. `git reset --soft` is safe precisely because the reflog preserves the original HEAD. When starting from uncommitted work, there's nothing to restore — the file changes are untouched by reset.
+
+Recover with `--soft`, never `--hard`: nothing here edits file contents, so restoring HEAD is the whole job. Never `git stash` — the pile stays in the working tree throughout.
 
 ## Red Flags
 
