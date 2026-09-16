@@ -62,9 +62,9 @@ class TestMarkdownImages:
         ]
 
     def test_inside_table(self):
-        body = "| Screenshot |\n|------------|\n| ![Feature](https://imgur.com/abc123.png) |"
+        body = "| Screenshot |\n|------------|\n| ![Feature](https://example.com/abc123.png) |"
         result = extract_media_urls(body)
-        assert urls(result) == ["https://imgur.com/abc123.png"]
+        assert urls(result) == ["https://example.com/abc123.png"]
 
     def test_url_with_parentheses(self):
         body = "![alt](https://example.com/img(1).png)"
@@ -291,7 +291,7 @@ Added a new settings panel for user preferences.
 
 | Before | After |
 |--------|-------|
-| ![Before](https://imgur.com/old.png) | ![After](https://imgur.com/new.png) |
+| ![Before](https://example.com/old.png) | ![After](https://example.com/new.png) |
 
 ## Recording
 
@@ -302,8 +302,8 @@ Also uploaded here: https://github.com/user-attachments/assets/11111111-2222-333
         result = extract_media_urls(body)
         assert len(result) == 4
         assert urls(result) == [
-            "https://imgur.com/old.png",
-            "https://imgur.com/new.png",
+            "https://example.com/old.png",
+            "https://example.com/new.png",
             "https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555",
             "https://www.loom.com/share/abc123",
         ]
@@ -506,12 +506,12 @@ class TestDownload:
         assert dest.read_bytes() == data
 
     def test_sends_user_agent_header(self, tmp_path):
-        """download() must send a User-Agent header to avoid 429s from CDNs like Imgur."""
+        """download() must send a User-Agent header to avoid 429s from media CDNs."""
         dest = tmp_path / "out.bin"
         mock_resp = _make_streaming_response(b"data")
 
         with patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
-            mod.download("https://i.imgur.com/abc.png", str(dest))
+            mod.download("https://cdn.example.com/abc.png", str(dest))
 
         # urlopen should receive a Request object, not a bare URL string
         call_arg = mock_open.call_args[0][0]
