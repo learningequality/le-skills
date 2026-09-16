@@ -27,8 +27,15 @@ differs from interactive use:
 - **Output goes to the findings JSON file** specified in your prompt, not to
   GitHub. Do not post review comments; the harness submits one consolidated
   review.
-- Upload screenshots with `upload-to-imgur` and embed the URLs in finding
-  bodies so they survive into the submitted review.
+- A review body cannot carry attachments (`gh pr review` has no `--attach`).
+  Post the screenshots as one evidence comment, read back the rewritten asset
+  URLs, and embed those in the finding bodies so they survive into the
+  submitted review:
+
+  ```bash
+  gh pr comment <pr-number> --attach '/tmp/qa-1.png#Empty state' --attach '/tmp/qa-2.png#Error state'
+  gh pr view <pr-number> --json comments --jq '.comments[-1].body'
+  ```
 
 ## When to Run
 
@@ -145,23 +152,23 @@ Expected (from mockup): <what the mockup shows>. Actual: <what was rendered>.
 
 **Always post QA screenshots as a PR comment** — even when no issues are found. This is the audit trail that proves manual QA was actually executed, not just claimed. Use the same table format as Phase 3 screenshots.
 
-Evidence captures go to disk and straight to the upload — **capturing is not a reason to `Read` them back.** The audit trail is for a human reading the PR; you only need to look at a capture yourself when your own judgement of the appearance depends on it.
+Evidence captures go to disk and straight to `--attach` — **capturing is not a reason to `Read` them back.** The audit trail is for a human reading the PR; you only need to look at a capture yourself when your own judgement of the appearance depends on it.
 
 If design mockups were available, post a side-by-side comparison (mockup vs actual) regardless of whether there are discrepancies. This lets the PR author and other reviewers verify the visual match themselves.
 
-```
-gh pr comment <pr-number> --body '## Manual QA Evidence
+```bash
+gh pr comment <pr-number> --attach '/tmp/qa-actual.png#Filter bar as built' --body '## Manual QA Evidence
 
 | Design Mockup | Actual (captured) |
 |---------------|-------------------|
-| ![Mockup](mockup_url) | ![Actual](screenshot_url) |
+| ![Mockup](mockup_url) | ![Actual](/tmp/qa-actual.png) |
 
 Manual QA: N scenarios tested. [Issues found / no issues found.]
 
 *Captured during code review using driving-a-browser.*'
 ```
 
-Upload evidence with `upload-to-imgur`.
+`--attach` uploads each local capture and rewrites the body reference to the uploaded asset. A mockup that already lives at a URL (issue, design tool) stays a URL — only local files get attached.
 
 ## Limitations
 

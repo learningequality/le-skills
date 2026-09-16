@@ -36,7 +36,7 @@ Screenshots serve two purposes; the first is unconditional.
 
 1. Establish the surface; build the prototype as above.
 2. **Render headless, screenshot, and read the screenshots yourself.** Even with no human watching, looking at the rendered prototype grounds your reasoning — you're a multimodal model, and seeing the result catches layout/render issues that reasoning over code alone misses. Same self-verification `driving-a-browser` requires after any UI change.
-3. **If a delivery channel exists** (`IMGUR_CLIENT_ID` set AND an issue/PR to post to): `upload-to-imgur` the screenshots and post them (`gh issue comment` / `gh pr comment`) for async human feedback.
+3. **If a delivery channel exists** (an issue or PR to post to): post the screenshots with `gh issue comment --attach` / `gh pr comment --attach` for async human feedback.
 4. **If not:** continue — the screenshots still informed your own work; note that human visual feedback couldn't be delivered.
 5. Teardown as above.
 
@@ -44,7 +44,7 @@ Screenshots serve two purposes; the first is unconditional.
 
 - **No dev server and none startable** → fall back to textual; report why.
 - **Remote/displayless interactive session** (headful can't open) → degrade to screenshot-and-send in the terminal, else textual.
-- **No `IMGUR_CLIENT_ID` / no issue/PR in autonomous mode** → still render + screenshot for your own self-verification; skip only the upload/post.
+- **No issue/PR in autonomous mode** → still render + screenshot for your own self-verification; skip only the post.
 - **Scratch-route cleanup is mandatory** — never leave throwaway routes/components committed or lingering.
 
 ## Disciplines — the two most-skipped steps
@@ -64,4 +64,4 @@ Screenshots serve two purposes; the first is unconditional.
 | "The code looks right, I don't need to look" | That's the exact failure mode — render/layout bugs hide behind correct-looking code. |
 | "No human is watching, so the screenshot has no value" | It grounds YOUR reasoning; that value is unconditional. |
 
-See `le-skills:driving-a-browser` for all browser commands (sessions, screenshot, resize, a11y, record, `upload-to-imgur`).
+See `le-skills:driving-a-browser` for all browser commands (sessions, screenshot, resize, a11y, record) and for attaching captures to GitHub.

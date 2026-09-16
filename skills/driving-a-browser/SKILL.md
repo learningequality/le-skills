@@ -138,7 +138,7 @@ If a page redirects to login after `open`:
 
 ## Uploading to GitHub
 
-GitHub's PR comment API doesn't support file uploads. Use imgur via `upload-to-imgur` (requires `IMGUR_CLIENT_ID` environment variable):
+`gh` uploads images and videos itself via `--attach`. Write the body with the local path and `gh` rewrites that reference to the uploaded asset URL.
 
 ```bash
 drive-browser.py start --session pr
@@ -146,11 +146,16 @@ drive-browser.py open --session pr "http://localhost:8000/page"
 drive-browser.py screenshot --session pr --output change.png
 drive-browser.py stop --session pr
 
-url=$(upload-to-imgur change.png)
-gh pr comment 19 --body "![Screenshot]($url)"
+gh pr comment 19 --body '![Screenshot](./change.png)' \
+  --attach './change.png#Settings page after the change'
 ```
 
-**Limitations:** Images 20MB, Videos 200MB/60s. Longer recordings require manual upload.
+- Available on `gh pr create`, `pr edit`, `pr comment`, `issue create`, `issue edit`, `issue comment`. Not on `gh pr review` — post evidence as a separate `pr comment --attach`.
+- Alt text follows the path after `#`. A reference already in the body keeps the alt text written there. Videos take no alt text.
+- An attached file the body doesn't reference is appended to the end.
+- Repeat `--attach` per file, up to 50 per command; the same file can't be attached twice.
+- A video renders as a player only when its `![](./demo.webm)` reference is the only content in its paragraph — inside a table cell it renders as a link.
+- Limits: images/GIFs 10MB, videos 10MB (100MB on paid plans). Video formats: MP4, MOV, WebM.
 
 ## Navigation Planning
 
