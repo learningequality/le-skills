@@ -187,9 +187,8 @@ Detect UI changes by scanning diff for:
 3. If server needs data, search for seed/fixture commands before giving up: management commands (e.g., `manage.py generateuserdata`, `manage.py loaddata`), `fixtures/` directories, test factories, README/docs dev setup instructions, Makefile targets
 4. Use `driving-a-browser` skill to navigate to affected pages and capture screenshots
 5. **Capture whatever renders** — even an empty state or fallback UI is valuable evidence (proves the page loads without errors). Don't skip capture just because the ideal data isn't present.
-6. Upload screenshots via `upload-to-imgur`
-7. Run `a11y` audit via `driving-a-browser` skill on each captured page — this is not optional
-8. Include both screenshots and a11y summary in PR description using table format (see below)
+6. Run `a11y` audit via `driving-a-browser` skill on each captured page — this is not optional
+7. Reference the captured files by local path in the PR body (table format, see below) and pass each one to `gh pr create --attach`; include the a11y summary alongside
 
 **Only skip if you hit a concrete, specific blocker AND you attempted to resolve it.** If you genuinely cannot capture, state in the PR body: (1) the exact error, (2) what resolution you attempted and its output, and (3) why the blocker is unresolvable. A vague "manual verification recommended" is never acceptable.
 
@@ -221,6 +220,22 @@ If you catch yourself thinking any of these, STOP — you are rationalizing:
 | "The dev server served stale assets" | Stale screenshots are worse than no screenshots — they actively mislead reviewers. Hard-refresh, clear caches, restart the server, rebuild. If assets are still stale, that's a bug to report, not a screenshot to upload. |
 | "I'm running autonomously so I'll skip screenshots to save time" | Autonomous execution does not exempt you from screenshots. The screenshot requirement is about reviewer experience, not user confirmation. Reviewers still need visual evidence regardless of who created the PR. |
 
+### Attaching Screenshots and Recordings
+
+`gh` uploads the files. Reference each capture by its local path in the body, then pass the same path to `--attach`; `gh` rewrites the reference to the uploaded asset URL.
+
+```bash
+gh pr create --title "..." --body-file /tmp/pr-body.md \
+  --attach './before.png#List view before the change' \
+  --attach './after.png#List view with the new filter bar'
+```
+
+- Repeat `--attach` per file, up to 50 per command; the same file can't be attached twice.
+- Alt text follows the path after `#`. An alt text already written in the body wins.
+- Anything attached but not referenced is appended to the end of the body — reference everything so the tables stay intact.
+- Limits: images/GIFs 10MB, videos 10MB (100MB on paid plans). Video formats: MP4, MOV, WebM.
+- Adding captures to an existing PR: `gh pr edit <n> --body-file ... --attach ...`.
+
 ### Screenshot Formatting
 
 Never include screenshots as raw images in the PR body — they render too large. Always use a table to constrain their size.
@@ -230,7 +245,7 @@ Never include screenshots as raw images in the PR body — they render too large
 ```markdown
 | Before | After |
 |--------|-------|
-| ![Before](url) | ![After](url) |
+| ![Before](./before.png) | ![After](./after.png) |
 ```
 
 **Updates with multiple states** (e.g. empty, loaded, error) — three-column table with description:
@@ -238,9 +253,9 @@ Never include screenshots as raw images in the PR body — they render too large
 ```markdown
 | State | Before | After |
 |-------|--------|-------|
-| Empty list | ![Before empty](url) | ![After empty](url) |
-| With items | ![Before items](url) | ![After items](url) |
-| Error | ![Before error](url) | ![After error](url) |
+| Empty list | ![Before empty](./before-empty.png) | ![After empty](./after-empty.png) |
+| With items | ![Before items](./before-items.png) | ![After items](./after-items.png) |
+| Error | ![Before error](./before-error.png) | ![After error](./after-error.png) |
 ```
 
 **Novel UI features** (no prior state to compare) — omit the Before column:
@@ -248,7 +263,7 @@ Never include screenshots as raw images in the PR body — they render too large
 ```markdown
 | Screenshot |
 |------------|
-| ![Feature](url) |
+| ![Feature](./feature.png) |
 ```
 
 Or with multiple states:
@@ -256,23 +271,33 @@ Or with multiple states:
 ```markdown
 | State | Screenshot |
 |-------|------------|
-| Default | ![Default](url) |
-| Active | ![Active](url) |
+| Default | ![Default](./default.png) |
+| Active | ![Active](./active.png) |
 ```
 
 ### Screen Recordings for Interactive Elements
 
 **You MUST record video** when the change involves animations, transitions, drag-and-drop, or multi-step interactions. Static screenshots cannot convey motion or interaction flow — a video is required, not optional. Capture a representative screenshot AND a video recording.
 
-Use the `driving-a-browser` skill's `video` command to record, then upload via `upload-to-imgur`.
+Use the `driving-a-browser` skill's `video` command to record, then attach the file like any screenshot.
 
-Include recordings as an embedded video alongside a representative screenshot:
+**A video renders as a player only when its reference is the only content in its paragraph.** Put it on its own line below the screenshot table — inside a table cell it degrades to a plain link.
 
 ```markdown
-| Screenshot | Recording |
-|------------|-----------|
-| ![Feature](screenshot_url) | <video src="video_url" controls width="400"></video> |
+| Screenshot |
+|------------|
+| ![Feature](./feature.png) |
+
+![](./feature-demo.webm)
 ```
+
+```bash
+gh pr create --title "..." --body-file /tmp/pr-body.md \
+  --attach './feature.png#Filter bar in its default state' \
+  --attach ./feature-demo.webm
+```
+
+Videos take no alt text, so `--attach` for a recording carries no `#` suffix.
 
 #### Screen Recording Rationalization Red Flags
 
@@ -310,6 +335,8 @@ gh pr create --draft --base <base-branch> --title "Short descriptive title" --bo
 EOF
 )"
 ```
+
+Add `--attach <path>#<alt text>` for every screenshot or recording the body references (see Attaching Screenshots and Recordings). If some attachments fail to upload the PR is still created with the rest, and `gh` exits non-zero while still printing the PR URL — check the body before reporting done.
 
 ## CI Monitoring
 

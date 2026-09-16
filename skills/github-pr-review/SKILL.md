@@ -338,40 +338,45 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 
 **3. If generation succeeds:**
 - Read the generated screenshots with the Read tool for visual inspection (same checklist as Path A)
-- Upload them:
-  ```bash
-  url=$(upload-to-imgur /tmp/ui-review-1.png)
-  ```
-- Post as a **separate PR comment** (not part of the review) using table formatting:
+- Post as a **separate PR comment** (not part of the review) using table formatting. `gh pr comment --attach` uploads each file and rewrites the matching body reference; `gh pr review` has no `--attach`, which is why the evidence goes in a comment.
 
   For a single screenshot:
-  ```markdown
-  gh pr comment <pr-number> --body '| Screenshot |
+  ```bash
+  gh pr comment <pr-number> --attach '/tmp/ui-review-1.png#Settings page' --body '| Screenshot |
   |------------|
-  | ![Page]('"$url"') |
+  | ![Page](/tmp/ui-review-1.png) |
 
   *Screenshots generated during code review — no screenshots were included in the PR description.*'
   ```
 
   For multiple states:
-  ```markdown
-  gh pr comment <pr-number> --body '| State | Screenshot |
+  ```bash
+  gh pr comment <pr-number> \
+    --attach '/tmp/ui-review-1.png#Default state' \
+    --attach '/tmp/ui-review-2.png#Active state' \
+    --body '| State | Screenshot |
   |-------|------------|
-  | Default | ![Default]('"$url1"') |
-  | Active | ![Active]('"$url2"') |
+  | Default | ![Default](/tmp/ui-review-1.png) |
+  | Active | ![Active](/tmp/ui-review-2.png) |
 
   *Screenshots generated during code review — no screenshots were included in the PR description.*'
   ```
 
-  For screenshots with a video recording:
-  ```markdown
-  gh pr comment <pr-number> --body '| Screenshot | Recording |
-  |------------|-----------|
-  | ![Feature]('"$screenshot_url"') | <video src="'"$video_url"'" controls width="400"></video> |
+  For screenshots with a video recording — the video reference must stand alone in its own paragraph to render as a player, so keep it out of the table:
+  ```bash
+  gh pr comment <pr-number> \
+    --attach '/tmp/ui-review-1.png#Feature after the change' \
+    --attach /tmp/ui-review.webm \
+    --body '| Screenshot |
+  |------------|
+  | ![Feature](/tmp/ui-review-1.png) |
+
+  ![](/tmp/ui-review.webm)
 
   *Screenshots generated during code review — no screenshots were included in the PR description.*'
   ```
 
+- Limits: images/GIFs 10MB, videos 10MB (100MB on paid plans); 50 attachments per command; the same file can't be attached twice.
 - Use visual findings to inform the review — add inline comments with severity labels
 
 **4. If generation fails:**
@@ -381,7 +386,7 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 | No dev server URL detectable | **blocking** finding: request author add screenshots |
 | Dev server not reachable | **blocking** finding: request author add screenshots |
 | Playwright not installed | **blocking** finding: request author add screenshots |
-| `IMGUR_CLIENT_ID` not set | Generate and inspect locally, note inability to upload, **blocking** finding requesting author add screenshots |
+| Upload rejected (over size limit, unsupported format) | Inspect locally, note the rejection in the review, **blocking** finding requesting author add screenshots |
 | Auth required for pages | Check for test credentials in codebase; if not found, **blocking** finding |
 | Many UI files changed (10+) | Prioritize user-facing pages over internal components, note partial coverage |
 

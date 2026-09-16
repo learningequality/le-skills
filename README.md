@@ -20,7 +20,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 
 ## Requirements
 
-- `gh` CLI (GitHub CLI) authenticated
+- `gh` CLI (GitHub CLI) 2.99.0+, authenticated — `--attach` uploads screenshots and recordings to issues and PRs, and is unavailable on GitHub Enterprise Server
 - Python 3 (for drive-browser.py)
 - Playwright (for browser testing/screenshots)
 - [Vale](https://vale.sh) (optional, for the terse-writing gate)
@@ -41,7 +41,6 @@ Add to your `~/.claude/settings.json`:
 {
   "env": {
     "GITHUB_TOKEN": "fine_grained_permissions_token",
-    "IMGUR_CLIENT_ID": "your_imgur_client_id",
   }
 }
 ```
@@ -61,14 +60,11 @@ Repository:
 
 Preferably select "selected repositories" to limit access only to repositories that you will be directly working on.
 
-**Note:** Imgur no longer allows new client ID registrations. You must already have an existing Client ID for the screenshot upload feature to work.
-
 ## Scripts
 
 This plugin includes helper scripts. Each skill looks for these scripts in the plugin's `scripts/` directory.
 
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
-- `upload-to-imgur` - Image hosting for PR screenshots
 - `gh-get-issue-template` - Fetch issue template body by name
 - `gh-ci {status,wait,failures,logs}` - CI monitoring
 - `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-complexity` - Issue management
