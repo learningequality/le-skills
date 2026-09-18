@@ -74,7 +74,7 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Final approval** —
-    1. **Cut cross-section repetition.** Read the assembled body end-to-end and cut points repeated across sections, context restated across sections, and AC items that re-describe the problem instead of naming an outcome. Present only the deduplicated body; the gate judges it at `gh issue create`.
+    1. **Run the six checks in What Ships In The Body** — every heading bears on the issue, evidence linked or omitted, one owning section per fact, every reference resolved, one actor/name/mood per sentence, provenance without doubt. Present the body that passes them; the gate judges it at `gh issue create`.
     2. Ask the user how to proceed via `AskUserQuestion`:
         - **Confirm and create issue** — proceed to step 6.
         - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
@@ -248,12 +248,153 @@ Going straight to issue creation without structured decomposition produces "plau
 
 **What it does NOT change:**
 - Section-by-section building (still required — prevents autopilot)
+- The six checks in What Ships In The Body (still required — there is no reviewer to catch an empty heading, a video you described instead of linked, or a surface you named by feature area; a missing URL and an unwritable bullet go back to whoever dispatched the work rather than into the body)
 - Acceptance criteria (still mandatory and must be specific)
 - Labels from repo only (still required)
 - Relationships via scripts (still required)
 - No prescriptive implementation steps (still forbidden)
 
 For a complete dialogue example showing this workflow end-to-end, see `examples/iterative-building-example.md`.
+
+## What Ships In The Body
+
+Six checks. Run them on the assembled body before presenting it.
+
+### A heading earns its place by bearing on this issue
+
+A template heading is an offer, not an obligation. It ships when it has content *and* that
+content bears on this issue.
+
+- ❌ `## Errors and logs` followed by `Not captured.`
+- ❌ `**Target branch:** _TBD_`
+- ❌ a browser and OS matrix on a bug in stored data — fillable, and it tells the reader
+  nothing about this fault
+
+Where an absence is itself the work — no expected behaviour has been agreed yet, and settling
+it is the first task — it belongs in the section that owns that decision, as an acceptance
+criterion a reader can act on.
+
+### Evidence ships as a link, or not at all
+
+A video, log, screenshot, build or file named in the source goes into the body as its URL.
+
+- ❌ "The tester recorded a video of the error."
+- ❌ "`UserCreatePage.vue` in the facility plugin is a working example"
+- ❌ `- [ ] The reporter's screen recording is attached to this issue`
+- ✅ `https://github.com/user-attachments/assets/…`
+- ✅ a permalink to the file at a commit, with the line range
+
+Describing evidence you have not linked tells the reader the one thing they want exists, then
+makes them hunt for it. Promising it in a criterion is the same failure moved into the
+checklist. So when the source names evidence you have no URL for, ask for the URL. Where
+there is no one to ask, leave it out of the body and raise the missing attachment with
+whoever dispatched the work.
+
+Two things carry through from the source the same way:
+
+- **A referenced PR or branch is a reproduction instruction**, not a citation. "Install the
+  build from `#12228`", not "follow-up to `#12228`".
+- **Name who reported it, with a link to the report.** A reader who has a question needs
+  someone to ask and the original wording to ask about. A name on its own is a dead end.
+
+### Each fact has one owning section
+
+Name the section that owns each fact in the body. A fact appears there and nowhere else.
+
+| Fact | Owning section |
+|---|---|
+| what happens now | Observed / Current behavior |
+| what should happen instead | Expected / Desired behavior |
+| how a reviewer confirms it | Acceptance Criteria |
+| what is deliberately excluded | Out of scope |
+
+An acceptance criterion names a check, not the change. "Deleting a user removes their class
+assignments for every class they were assigned to" is a check. Restating the desired
+behaviour under a third heading is not.
+
+**When the check and the desired behaviour are the same fact, the acceptance criterion owns
+it and the Expected / Desired section does not restate it.** On a small change they usually
+are the same fact, and the body is then two lines plus the criteria. Resist filling the
+middle section to make the issue look complete.
+
+- ❌ Desired behavior: "Dismiss should be the primary action." → Acceptance Criteria: `- [ ] Dismiss is the primary action: blue, right-aligned.`
+- ✅ Acceptance Criteria alone: `- [ ] In every side panel undo modal, Dismiss is the primary action: blue and right-aligned.`
+
+Two more ways a criterion earns its line:
+
+- **It is checkable now.** A criterion that cannot be evaluated until an earlier, undecided
+  criterion is settled tells the reader nothing. Where a decision is the blocker, that
+  decision is the only criterion until it is made.
+- **A qualifier stays with what it qualifies.** "A brand new quiz assigned the same way
+  assigns correctly" belongs beside the observation it narrows, not three bullets later —
+  split apart, it reads as a different bug.
+- **An undecided question is not a checkbox.** "Decided whether to remove the bold text"
+  gives a reader nothing to tick. Name the decision and who owns it, once.
+
+### Every reference resolves
+
+The reader should be able to act on each line without looking up something the body could
+have named. Four references carry a specific obligation:
+
+| Reference | What the body names |
+|---|---|
+| a surface | the screen or route the reader opens, not the feature area |
+| a version | the build or commit to reproduce on; when the reported version and the repro build differ, which one to use |
+| a design | the node the requirement lives on, not the file root |
+| a symptom | its text — the error string, the log line, the label as it appears |
+
+- ❌ "View the class's assigned users." → ✅ "Open **Facility > Classes > \<class\> > Coaches**."
+- ❌ "An unhandled error appears instead." → ✅ the error as printed, in a code block.
+- ❌ `figma.com/design/aJIh0.../HTML5-rendering-support` → ✅ the same link with its `node-id`.
+
+Two lines that look like content and are not:
+
+- **A bullet that carries no fact the reader can act on does not ship.** "Some code-side
+  defaults make poor UX" names no default and no symptom. If the source says no more than
+  that, the bullet is not writable — ask, or leave the point out.
+- **A claim you have not checked is attributed *and* linked.** "The nested routes should
+  already cover it" reads as a finding the reader can rely on. Attribution alone — "the
+  maintainer's notes say…" — hands them a second-hand claim to go and verify. Either check it
+  and state it, or name the source with a link to it. The same goes for naming a reporter:
+  with a link to their report, or not at all.
+
+### One actor, one name, one mood
+
+Three mechanical checks on the sentences themselves. Each is visible; none is a matter of
+taste.
+
+**One actor.** A sentence's subject is the thing that acts, not an abstraction about the
+thing. When the subject is an abstract noun phrase of four words or more, the sentence is
+hiding its actor — find it and put it in front.
+
+- ❌ "The behaviour a signed-in imported user should get when their account is removed is
+  decided and recorded on this issue."
+- ✅ "We have not decided what happens to a signed-in user whose account is deleted."
+
+**One name.** Each thing in the issue has one name, and it is the name the source, the UI, or
+the code already uses. Introducing a synonym makes the reader prove the two are the same
+thing.
+
+- ❌ "empty cart" in one bullet and "working pool of resources" in another, for one object
+- ✅ whichever of the two the source used, everywhere
+
+**One mood.** A section does not mix reporting with instructing. What happened is past or
+present indicative. Steps are imperative. Criteria state the end state.
+
+- ❌ "Reproduce on Kolibri 0.18.1 with the build from #12228" inside the observed behaviour —
+  the reader cannot tell whether this is a finding or a job
+- ✅ observed: "This happened on 0.18.1." / steps: "Install the build from #12228."
+
+### The disclosure states provenance, not doubt
+
+Name the tool and its role, and stop. Confidence about the work belongs in the work.
+
+- ❌ "reproduction steps have not been independently confirmed"
+- ❌ "I have not reproduced the bug myself"
+
+A reader who is told the steps might not work trusts the whole body less before starting. If
+a step is genuinely unverified, either verify it or leave it out — do not ship it with a
+warning attached.
 
 ## Acceptance Criteria - ALWAYS Required
 
