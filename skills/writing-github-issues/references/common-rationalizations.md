@@ -29,3 +29,5 @@
 | "This template fits best" | Show ALL templates. User decides which fits. |
 | "This optional section isn't needed" | Ask about EVERY optional section. User decides. |
 | "I'll skip this optional section to save time" | Never skip without asking. Always offer the choice. |
+| "I built each section carefully, so the body is fine" | The six checks are defined over the assembled whole. Per-section care cannot catch a fact duplicated across sections, one thing under two names, or a reference that only reads as vague beside a precise one. |
+| "The gate will catch it at `gh issue create`" | It catches one of the six. The other five have no checker — they ship as you left them. |
