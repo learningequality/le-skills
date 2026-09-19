@@ -75,7 +75,7 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
 4. **ALWAYS add Acceptance Criteria** - Even if not in template, always ask for acceptance criteria
 5. **Final approval** — the approval message has three parts, in this order. It is not ready to send without all three.
     1. **The assembled body.**
-    2. **Six verdict lines, one per check in What Ships In The Body.** Each line is `pass`, or the hit and what you changed:
+    2. **A verdict line per check in What Ships In The Body.** Each line is `pass`, or the hit and what you changed:
 
         ```
         Headings bear on the issue — pass
@@ -83,10 +83,11 @@ Do NOT run any of these unprompted, under any conditions. Only run them if the u
         One owning section per fact — hit: the composable's location was in The Change and in AC; cut from AC
         Every reference resolves — hit: "the learner report pages" → named the two routes
         One actor, one name, one mood — hit: ProgressSummaryBar vs "progress bars"; used the code's name
+        Says the thing itself — hit: "moves review to a mechanical gate" → "enforces it automatically"
         Provenance without doubt — pass
         ```
 
-        Write the verdicts by running the checks, not from memory of having built the sections well. This step is the one that gets dropped, because unlike every other step in this workflow it produces nothing anyone can see — the six lines are what make it visible. Announcing that you will run them is not running them.
+        Write the verdicts by running the checks, not from memory of having built the sections well. This step is the one that gets dropped, because unlike every other step in this workflow it produces nothing anyone can see — the verdict lines are what make it visible. Announcing that you will run them is not running them.
     3. Ask the user how to proceed via `AskUserQuestion`:
         - **Confirm and create issue** — proceed to step 6.
         - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
@@ -260,7 +261,7 @@ Going straight to issue creation without structured decomposition produces "plau
 
 **What it does NOT change:**
 - Section-by-section building (still required — prevents autopilot)
-- The six checks in What Ships In The Body (still required — there is no reviewer to catch an empty heading, a video you described instead of linked, or a surface you named by feature area; a missing URL and an unwritable bullet go back to whoever dispatched the work rather than into the body)
+- The checks in What Ships In The Body, with their verdict lines (still required — there is no reviewer to catch an empty heading, a video you described instead of linked, or a surface you named by feature area; a missing URL and an unwritable bullet go back to whoever dispatched the work rather than into the body)
 - Acceptance criteria (still mandatory and must be specific)
 - Labels from repo only (still required)
 - Relationships via scripts (still required)
@@ -270,9 +271,9 @@ For a complete dialogue example showing this workflow end-to-end, see `examples/
 
 ## What Ships In The Body
 
-Six checks. Run them on the assembled body before presenting it.
+Seven checks. Run them on the assembled body before presenting it, and print a verdict for each.
 
-All six are properties of the assembled body, not of any one section — which is why building
+All seven are properties of the assembled body, not of any one section — which is why building
 each section to the Section contract does not stand in for running them. A fact that landed
 in two sections, one thing under two names, and a reference that only reads as vague beside
 a precise one are each invisible while a section is in front of you on its own.
@@ -402,6 +403,28 @@ present indicative. Steps are imperative. Criteria state the end state.
   the reader cannot tell whether this is a finding or a job
 - ✅ observed: "This happened on 0.18.1." / steps: "Install the build from #12228."
 
+### Say the thing, not a phrase about the thing
+
+Reach for a coined label, a metaphor, or a rhetorical shape and you are standing where a fact
+should be, usually a fact you already have. These are real cuts from one issue's Overview:
+
+| Drafted | Shipped |
+|---|---|
+| "they decay accordingly" | "`.format()` call sites went from 1086 in June to 1220 today" |
+| "moves these conventions from review-time vigilance to a mechanical gate" | "enforces these conventions automatically" |
+| "correctness rules — exception chaining, mutable class defaults, naive datetimes" | "correctness rules such as exception chaining and mutable class defaults" |
+| "the count has grown, not shrunk" | cut; the numbers already said it |
+
+What each one was: a metaphor doing a measurement's job; two invented labels with a rhetorical
+move between them; a list of three built for rhythm; a word negated to reposition the next one.
+The repaired versions are shorter and carry more.
+
+Two more that read as machine-written to the people who review these issues:
+
+- **Bold that carries nothing.** Either the bolded words say it by themselves, or the sentence
+  around them already does. Bolding the lead of every bullet is the common form.
+- **A heading built on a Wh-word.** "What we changed", "Why this matters" — name the content.
+
 ### The disclosure states provenance, not doubt
 
 Name the tool and its role, and stop. Confidence about the work belongs in the work.
@@ -412,6 +435,16 @@ Name the tool and its role, and stop. Confidence about the work belongs in the w
 A reader who is told the steps might not work trusts the whole body less before starting. If
 a step is genuinely unverified, either verify it or leave it out — do not ship it with a
 warning attached.
+
+**Record what the human did to steer the tool, not what the tool did.** A disclosure that
+narrates the model's own process — what it checked, what it re-verified, what it decided not
+to assert — is the model writing about itself. What a reader wants is how the person guided
+it and what they own: which decisions were theirs, what they supplied, what they rejected.
+
+- ❌ "I had it check the precedent rather than assert it from memory, including confirming
+  `lib/KModal.vue` is identical on both branches."
+- ✅ "I chose the scope and rejected a required prop; Claude Code checked the precedent and
+  drafted the sections."
 
 ## Acceptance Criteria - ALWAYS Required
 
@@ -632,8 +665,9 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - **Drafting content before asking clarifying questions**
 - **Inventing section content without user input**
 - **Ignoring context from earlier in the session**
-- **Presenting an assembled body with no verdict lines** — six lines, or the checks did not happen
-- **Saying you will run the checks instead of running them** — "next I'll run it against the six checks" is not a verdict
+- **Presenting an assembled body with no verdict lines** — a line per check, or the checks did not happen
+- **Saying you will run the checks instead of running them** — "next I'll run it against the checks" is not a verdict
+- **A coined label or a metaphor where a number or a name would do** — "they decay accordingly", "review-time vigilance"
 - Writing full issue with all sections at once
 - Missing Acceptance Criteria section (ALWAYS required)
 - **Running commands to discover/list templates** (`ls .github/ISSUE_TEMPLATE/`, `gh api`, filesystem checks) — the template list is already injected into this skill; treat it as the definitive result, not a fallback
