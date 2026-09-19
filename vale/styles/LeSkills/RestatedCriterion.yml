@@ -1,0 +1,111 @@
+# "Each fact has one owning section" — when the check and the desired
+# behaviour are the same fact, the acceptance criterion owns it and the
+# Expected / Desired / The Change section does not restate it.
+#
+# Only sections that own "what should happen" are compared against. The check
+# hands "what happens now" to Observed and evidence to References, so a
+# criterion reading as the inverse of an observation ("never lists a peer" vs
+# "lists the peer") is the division of labour working, not a fact stated twice
+# — comparing against those sections flagged three such bodies.
+#
+# Measured on learningequality/kolibri, the populations in
+# tests/issue-language-density/README.md's appendix:
+#
+#   issue_2025 human (255): 0 flagged
+#   anchors           (8):  0 flagged
+#   issue_bot        (13):  5 flagged, all five read as true positives
+#
+# Overlap is min-normalised, so a criterion that adds detail to the sentence it
+# restates still counts. 0.6 is the lowest threshold with zero human hits; 0.5
+# reaches 7/13 bot and costs 6 human bodies, which a deny may not.
+#
+# Twelve of the thirteen bot bodies predate the six checks (2026-09-17), so the
+# rule is measured against issues written without them.
+extends: script
+message: "'%s' restates the desired-behaviour section — the criterion owns the fact, so the other section should not state it too."
+level: error
+scope: raw
+script: |
+  text := import("text")
+
+  stop := {}
+  for w in text.split("a an the is are was were be been being this that these those it its of in on to for from with by as at and or but not no if then than so such should shall must will can may when where which who whom whose what how why does do did done has have had there their they them we our you your i", " ") {
+    stop[w] = true
+  }
+
+  content := func(s) {
+    words := {}
+    n := 0
+    for m in text.re_find("[a-zA-Z][a-zA-Z0-9_-]{2,}", text.to_lower(s), -1) {
+      w := m[0].text
+      if is_undefined(stop[w]) && is_undefined(words[w]) {
+        words[w] = true
+        n += 1
+      }
+    }
+    return [words, n]
+  }
+
+  overlap := func(a, an, b, bn) {
+    if an < 4 || bn < 4 { return 0.0 }
+    shared := 0
+    for w, _ in a {
+      if !is_undefined(b[w]) { shared += 1 }
+    }
+    small := an
+    if bn < an { small = bn }
+    return float(shared) / float(small)
+  }
+
+  ac := []
+  desired := []
+  section := ""
+  off := 0
+
+  for line in text.split(scope, "\n") {
+    trimmed := text.trim_space(line)
+    if text.has_prefix(trimmed, "#") {
+      heading := text.to_lower(trimmed)
+      if text.re_match("acceptance|criteria", heading) {
+        section = "ac"
+      } else if text.re_match("expected|desired|the change|proposal|solution|requirement|fix", heading) && !text.re_match("observed|current|actual|reproduc|steps|context|reference|link|log|error|traceback|screenshot|environment|scope|background", heading) {
+        section = "desired"
+      } else {
+        section = ""
+      }
+    } else if section == "ac" {
+      // No optional groups: an unmatched one makes Tengo's re_find slice with
+      // begin -1 and abort the run, so the checkbox comes off separately.
+      m := text.re_find("^\\s*[-*]\\s+(.+)$", line, 1)
+      if !is_undefined(m) {
+        start := m[0][1].begin
+        box := text.re_find("^\\[[ xX]\\]\\s*", m[0][1].text, 1)
+        if !is_undefined(box) {
+          start += box[0][0].end
+        }
+        body := text.re_replace("^\\[[ xX]\\]\\s*", m[0][1].text, "")
+        parts := content(body)
+        ac = append(ac, {w: parts[0], n: parts[1], b: off + start, e: off + m[0][1].end})
+      }
+    } else if section == "desired" && trimmed != "" {
+      for sentence in text.split(trimmed, ". ") {
+        parts := content(sentence)
+        desired = append(desired, {w: parts[0], n: parts[1]})
+      }
+    }
+    off += len(line) + 1
+  }
+
+  matches := []
+  for bullet in ac {
+    best := 0.0
+    for sentence in desired {
+      score := overlap(bullet.w, bullet.n, sentence.w, sentence.n)
+      if score > best {
+        best = score
+      }
+    }
+    if best >= 0.6 {
+      matches = append(matches, {begin: bullet.b, end: bullet.e})
+    }
+  }

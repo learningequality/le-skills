@@ -68,6 +68,18 @@ Clamp chunk ends to the next entry offset.
 
 - Non-overlap is enforced, not just observed.'
 
+# The criterion and the desired behaviour are the same fact, so the criterion
+# owns it. Shape taken from kolibri#15299, where the two sentences matched at
+# 1.00 overlap.
+assert_case "criterion restates the change (issue body)" "$INI" deny \
+'## The Change
+
+A wildcard bind host should not become the advertised host — Chrome maps `0.0.0.0` to a name that does not resolve on other devices.
+
+## Acceptance Criteria
+
+- [ ] A wildcard bind host (`0.0.0.0`, `::`, `[::]`) does not become the advertised host.'
+
 # --- must allow --------------------------------------------------------------
 
 # The github-pull-requests at-budget exemplar. This one is load-bearing: its
@@ -121,6 +133,30 @@ The password row opens the wrong modal.
 
 - [ ] The username sign-in page is visually unchanged in both orientations.
 - [ ] The existing "Change password" row behavior is unchanged.'
+
+# Observed owns "what happens now" and the criterion owns the check, so a
+# criterion that reads as the inverse of an observation is the division of
+# labour working. Shape from kolibri#15216, which an earlier form of
+# RestatedCriterion flagged.
+assert_case "criterion inverts an observation" "$INI" allow \
+'## Observed behavior
+
+A device on 0.19.4+ never lists a peer running an older Kolibri in any facility import flow.
+
+## Acceptance criteria
+
+- [ ] A peer running below 0.19.4 has its facilities listed by `networklocation_facilities`.'
+
+# A criterion may name the file a References section cites without that being
+# one fact in two places. Shape from kolibri#15108.
+assert_case "criterion names a cited file" "$INI" allow \
+'## References
+
+- `kolibri/core/sqlite/test/test_utils.py` — characterization tests from #15096.
+
+## Acceptance criteria
+
+- [ ] Tests cover a recoverable database and an unrecoverable one, replacing the characterization tests.'
 
 # Release notes are changelogs — human ones run to 3040 prose words. No
 # length budget applies, so the default config must not block them.
