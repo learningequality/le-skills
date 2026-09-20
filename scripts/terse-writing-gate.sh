@@ -185,6 +185,7 @@ deny() {
 
 # --- Extract the human-prose content for this tool call -----------------------
 content=""
+comment_b64=""
 target=""
 unreadable_payload=0
 case "$tool" in
@@ -221,24 +222,17 @@ case "$tool" in
       target="GitHub PR review"
       json=$(heredoc_body "$cmd")
       [ -n "$json" ] || json=$(flag_file "$cmd" '--input' "$cwd")
-      # Only the summary is judged. Inline comments used to be pooled into the
-      # same budget, which made anchoring a finding to its line cost summary
-      # words — so the cheapest way past this gate was to stop anchoring and
-      # fold the findings into the body, the opposite of a good review.
+      # The summary and each inline comment are judged separately, against
+      # their own configs. Pooling them into one budget made anchoring a
+      # finding to its line cost summary words, so the cheapest way past this
+      # gate was to stop anchoring and fold the findings into the body — the
+      # opposite of a good review. A comment is judged by the writing rules;
+      # only the summary carries a length budget (see review-comment.vale.ini).
       #
-      # They are not given a budget of their own either. Measured over 1,936
-      # inline comments on five learningequality repos (1,104 bot, 832 human),
-      # the two populations do not separate the way review bodies do:
-      #
-      #   human prose words per comment: median 19, p95 90, max 380
-      #   bot   prose words per comment: median 45, p95 136, max 257
-      #
-      # The lowest threshold with zero human false positives is above the bot's
-      # entire range, and every threshold that catches bot comments also denies
-      # real design discussion (bjester on morango#322, AlexVelezLl on
-      # kolibri#15040). Same verdict as `gh pr comment` below: no calibrated
-      # rule, so no denial.
+      # One base64 line per comment, so each is measured on its own and a
+      # multi-line body survives the loop intact.
       content=$(printf '%s' "$json" | jq -r '.body // empty' 2>/dev/null)
+      comment_b64=$(printf '%s' "$json" | jq -r '.comments[]?.body // empty | @base64' 2>/dev/null)
       # A submission whose payload the gate could not read is not "content we
       # cannot judge" — it is the one surface where that reliably means the
       # file was written by the same command, so the gate read the previous
@@ -258,7 +252,7 @@ case "$tool" in
     ;;
 esac
 
-[ -n "$content" ] || [ "$unreadable_payload" = "1" ] || exit 0
+[ -n "$content" ] || [ -n "$comment_b64" ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # Strip Claude provenance/boilerplate trailers (required by the PR
 # conventions) before judging. They are fixed boilerplate, not prose — judging
@@ -269,7 +263,7 @@ strip_boilerplate() {
     | strip_mandated_blocks
 }
 content=$(printf '%s' "$content" | strip_boilerplate)
-[ -n "$content" ] || [ "$unreadable_payload" = "1" ] || exit 0
+[ -n "$content" ] || [ -n "$comment_b64" ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # Interactively, the Summary is the human author's own words (the
 # github-pull-requests skill forbids Claude from writing it), so it is not the
@@ -286,9 +280,11 @@ if [ "$autonomous" != "1" ]; then
   esac
 fi
 
-# Skip trivially short content — it cannot be "verbose".
-words=$(printf '%s' "$content" | wc -w)
-[ "$words" -ge 10 ] || [ "$unreadable_payload" = "1" ] || exit 0
+# Skip trivially short content — it cannot be "verbose". Comments are sized
+# the same way after decoding, in the judging loop below.
+too_short() { [ "$(printf '%s' "$1" | wc -w)" -lt 10 ]; }
+too_short "$content" && content=""
+[ -n "$content" ] || [ -n "$comment_b64" ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # --- Judge ------------------------------------------------------------------
 # Vale is an external binary, and a plugin manifest cannot declare one — its
@@ -336,11 +332,31 @@ esac
 [ "$unreadable_payload" = "1" ] && deny "$target" \
   "- The gate cannot read this review payload, so it cannot judge it. Write the JSON to a literal relative path inside the worktree in one Bash call, then POST it with \`--input <that path>\` in a SEPARATE call. A file written by the same command is read before the command runs, so the gate would judge the wrong bytes."
 
-# --ext=.md so stdin is parsed as Markdown (scopes, headings, lists).
-alerts=$(printf '%s' "$content" \
-  | vale --config "$config" --ext=.md --output=JSON 2>/dev/null \
-  | jq -r '[.[][]?] | map("- \(.Message)") | unique | join("\n")' 2>/dev/null)
+# Each inline comment is judged on its own config: the writing rules, with no
+# length budget. Absent (an older plugin install), comments go unjudged
+# rather than falling back to the summary's budget.
+comment_config="${CLAUDE_PLUGIN_ROOT:-}/vale/review-comment.vale.ini"
 
+# --ext=.md so stdin is parsed as Markdown (scopes, headings, lists).
+judge() {  # $1 = config; content on stdin
+  vale --config "$1" --ext=.md --output=JSON 2>/dev/null \
+    | jq -r '[.[][]?] | map("- \(.Message)") | join("\n")' 2>/dev/null
+}
+
+alerts=""
+[ -n "$content" ] && alerts=$(printf '%s' "$content" | judge "$config")
+
+if [ -n "$comment_b64" ] && [ -f "$comment_config" ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    body=$(printf '%s' "$line" | base64 -d 2>/dev/null | strip_boilerplate)
+    too_short "$body" && continue
+    one=$(printf '%s' "$body" | judge "$comment_config")
+    [ -n "$one" ] && alerts=$(printf '%s\n%s' "$alerts" "$one")
+  done <<< "$comment_b64"
+fi
+
+alerts=$(printf '%s' "$alerts" | grep -v '^[[:space:]]*$' | sort -u)
 [ -n "$alerts" ] && [ "$alerts" != "null" ] || exit 0
 
 deny "$target" "$alerts"

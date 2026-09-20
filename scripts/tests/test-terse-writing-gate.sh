@@ -20,9 +20,16 @@ GATE="$REPO_ROOT/scripts/terse-writing-gate.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# Appends, and records which config each invocation ran under: a review
+# submission now calls vale once for the summary and once per inline comment,
+# each on its own config.
 cat > "$WORK/vale" <<EOF
 #!/usr/bin/env bash
-cat > "$WORK/content.txt"
+for a in "\$@"; do
+  case "\$prev" in --config) basename "\$a" >> "$WORK/configs.txt" ;; esac
+  prev="\$a"
+done
+cat >> "$WORK/content.txt"
 echo "\${VALE_FAKE_JSON:-{\}}"
 EOF
 chmod +x "$WORK/vale"
@@ -39,11 +46,13 @@ gate_env() {
 
 run_gate() {
   : > "$WORK/content.txt"
+  : > "$WORK/configs.txt"
   gate_env >/dev/null 2>&1
 }
 
 run_gate_capture() {
   : > "$WORK/content.txt"
+  : > "$WORK/configs.txt"
   gate_env 2>/dev/null
 }
 
@@ -106,20 +115,36 @@ Claude-Session: https://claude.ai/code/session_abc'
   pass "provenance-only body skipped without linting"
 }
 
-# Only the summary is budgeted. Pooling the inline comments into it made
-# anchoring a finding cost summary words, so the cheapest way past the gate
-# was to fold findings into the body instead of anchoring them —
-# kolibri#15036 R15 moved 10 of 14 that way.
-test_review_comments_not_judged() {
-  json='{"body":"This review summary restates the diff at length and pads with hedging filler.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"**blocking:** the inline comment prose that must NOT consume the summary budget"}]}'
+# The summary carries the length budget; a comment is judged by the writing
+# rules on its own config. Pooling them made anchoring a finding cost summary
+# words, so the cheapest way past the gate was to fold findings into the body
+# — kolibri#15036 R15 moved 10 of 14 that way.
+test_review_body_and_comments_judged_on_own_configs() {
+  json='{"body":"This review summary restates the diff at length and pads with hedging filler.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"**blocking:** the inline comment prose, judged by the writing rules and not against the summary budget"}]}'
   cmd=$(printf 'gh api repos/o/r/pulls/7/reviews --method POST --input - <<'"'"'EOF'"'"'\n%s\nEOF' "$json")
   mk_bash "$cmd" | run_gate
 
   grep -q 'restates the diff at length' "$WORK/content.txt" \
     || fail "review .body prose did not reach the linter"
-  grep -q 'must NOT consume the summary budget' "$WORK/content.txt" \
-    && fail "an inline comment was measured against the summary budget"
-  pass "gh api review: body judged, inline comments not"
+  grep -q 'judged by the writing rules' "$WORK/content.txt" \
+    || fail "an inline comment was not judged at all"
+  grep -qx 'review.vale.ini' "$WORK/configs.txt" \
+    || fail "the summary was not judged on the review config"
+  grep -qx 'review-comment.vale.ini' "$WORK/configs.txt" \
+    || fail "an inline comment was judged on the summary's config — that is the pooling that caused the fold"
+  pass "summary and each comment judged on their own config"
+}
+
+# One comment's prose must not be measured alongside another's, or the tenth
+# finding is the one that pays.
+test_each_comment_judged_separately() {
+  json='{"body":"Short summary line that still clears the ten-word floor for judging.","comments":[{"path":"a.py","line":4,"side":"RIGHT","body":"first inline comment with enough words in it to clear the short-content floor"},{"path":"b.py","line":9,"side":"RIGHT","body":"second inline comment with enough words in it to clear the short-content floor"}]}'
+  cmd=$(printf 'gh api repos/o/r/pulls/7/reviews --method POST --input - <<'"'"'EOF'"'"'\n%s\nEOF' "$json")
+  mk_bash "$cmd" | run_gate
+
+  [ "$(grep -cx 'review-comment.vale.ini' "$WORK/configs.txt")" = "2" ] \
+    || fail "two comments were not judged as two documents"
+  pass "each inline comment is judged on its own"
 }
 
 # Boilerplate the publishing pipeline mandates is not the author's to cut, so
@@ -466,7 +491,8 @@ test_gh_body_file_relative_resolved() {
 
 test_provenance_stripped
 test_only_provenance_skipped
-test_review_comments_not_judged
+test_review_body_and_comments_judged_on_own_configs
+test_each_comment_judged_separately
 test_mandated_disclosure_stripped
 test_prior_finding_ledger_stripped
 test_unreadable_review_payload_denies
