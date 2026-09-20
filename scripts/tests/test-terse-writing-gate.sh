@@ -193,6 +193,18 @@ test_unreadable_review_payload_denies() {
   pass "an unreadable review payload denies, with the fix in the message"
 }
 
+# The gate's standing contract is that a missing dependency never blocks. The
+# unreadable-payload deny is a verdict, so it waits until the gate is known to
+# be working — otherwise a host without vale could not submit a review at all.
+test_unreadable_review_payload_allows_with_no_vale() {
+  out=$(mk_bash 'python3 build.py > ./payload.json && gh api repos/o/r/pulls/7/reviews --method POST --input ./payload.json' "$WORK" \
+    | PATH="/usr/bin:/bin" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" XDG_CACHE_HOME="$WORK/cache-np" \
+      LE_TERSE_GATE_AUTONOMOUS=1 GITHUB_AGENT_WORKSPACE="" bash "$GATE" 2>/dev/null)
+  printf '%s' "$out" | grep -q '"deny"' \
+    && fail "denied an unreadable payload with vale absent — a broken gate must never block"
+  pass "unreadable payload does not block when the gate is inactive"
+}
+
 # Reading reviews is not submitting one. The branch matches any gh api call
 # carrying pulls/N/reviews, so a GET must not be dragged into the deny above.
 test_review_read_allows() {
@@ -458,6 +470,7 @@ test_review_comments_not_judged
 test_mandated_disclosure_stripped
 test_prior_finding_ledger_stripped
 test_unreadable_review_payload_denies
+test_unreadable_review_payload_allows_with_no_vale
 test_review_read_allows
 test_summary_excluded_interactive
 test_summary_measured_autonomous

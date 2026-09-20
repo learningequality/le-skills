@@ -186,6 +186,7 @@ deny() {
 # --- Extract the human-prose content for this tool call -----------------------
 content=""
 target=""
+unreadable_payload=0
 case "$tool" in
   Bash)
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
@@ -241,11 +242,12 @@ case "$tool" in
       # A submission whose payload the gate could not read is not "content we
       # cannot judge" — it is the one surface where that reliably means the
       # file was written by the same command, so the gate read the previous
-      # contents (or nothing) and the review ships unjudged. Half of all bot
+      # contents (or nothing) and the review ships unjudged. 40 of 84 bot
       # submissions took that path. Denying is recoverable in one step, and
-      # the message says which step.
+      # the message says which step. Deferred to the judging section: an
+      # unreadable payload must not block when the gate is inactive anyway.
       if [ -z "$json" ] && printf '%s' "$cmd" | grep -qP '(--method|-X)\s+POST|--input\b'; then
-        deny "$target" "- The gate cannot read this review payload, so it cannot judge it. Write the JSON to a literal relative path inside the worktree in one Bash call, then POST it with \`--input <that path>\` in a SEPARATE call. A file written by the same command is read before the command runs, so the gate would judge the wrong bytes."
+        unreadable_payload=1
       fi
     else
       exit 0
@@ -256,7 +258,7 @@ case "$tool" in
     ;;
 esac
 
-[ -n "$content" ] || exit 0
+[ -n "$content" ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # Strip Claude provenance/boilerplate trailers (required by the PR
 # conventions) before judging. They are fixed boilerplate, not prose — judging
@@ -267,7 +269,7 @@ strip_boilerplate() {
     | strip_mandated_blocks
 }
 content=$(printf '%s' "$content" | strip_boilerplate)
-[ -n "$content" ] || exit 0
+[ -n "$content" ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # Interactively, the Summary is the human author's own words (the
 # github-pull-requests skill forbids Claude from writing it), so it is not the
@@ -283,11 +285,10 @@ if [ "$autonomous" != "1" ]; then
       ;;
   esac
 fi
-[ -n "$content" ] || exit 0
 
 # Skip trivially short content — it cannot be "verbose".
 words=$(printf '%s' "$content" | wc -w)
-[ "$words" -ge 10 ] || exit 0
+[ "$words" -ge 10 ] || [ "$unreadable_payload" = "1" ] || exit 0
 
 # --- Judge ------------------------------------------------------------------
 # Vale is an external binary, and a plugin manifest cannot declare one — its
@@ -329,6 +330,11 @@ case "$target" in
 esac
 [ -f "$config" ] || notice_once \
   "le-skills terse-writing gate is inactive: its Vale config is missing from the plugin install, so outbound prose is not being checked. Nothing is blocked."
+
+# The gate is active from here, so an unjudgeable submission can be refused
+# without breaking the "a broken gate never blocks" contract above.
+[ "$unreadable_payload" = "1" ] && deny "$target" \
+  "- The gate cannot read this review payload, so it cannot judge it. Write the JSON to a literal relative path inside the worktree in one Bash call, then POST it with \`--input <that path>\` in a SEPARATE call. A file written by the same command is read before the command runs, so the gate would judge the wrong bytes."
 
 # --ext=.md so stdin is parsed as Markdown (scopes, headings, lists).
 alerts=$(printf '%s' "$content" \
