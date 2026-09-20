@@ -1,13 +1,14 @@
-# A PR review submission — summary body plus every inline comment — measured
-# against two real populations on learningequality/kolibri:
+# A PR review's SUMMARY BODY — not its inline comments, and not the blocks
+# the publishing pipeline mandates. Measured over 593 reviews with a body on
+# five learningequality repos:
 #
-#   human reviewers (19): 9 – 148 prose words
-#   autonomous bot  (18): 274 – 1519 prose words
+#   human (244): median 13, p95 81 prose words
+#   bot   (349): median 95, p95 283 prose words
 #
-# The populations do not overlap. 200 sits in the empty gap: zero false
-# positives on human reviews, and it flags 18/18 bot reviews. This is a
-# cleaner separation than PR bodies show, because a human reviewer writes to
-# the point and the bot narrates its whole analysis.
+# 200 denies 2.5% of human reviews and 15.2% of bot ones. The threshold is
+# unchanged from when this rule pooled the inline comments in; what changed
+# is what it is applied to, and that is what made it reachable. See
+# vale/review.vale.ini for the scope change and the failure that prompted it.
 #
 # Reviews only, via vale/review.vale.ini — a PR *body* gets BodyBudget (350)
 # instead, since a body legitimately carries more setup than a review does.
