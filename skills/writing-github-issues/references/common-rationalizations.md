@@ -22,7 +22,7 @@
 | "This could potentially affect X" | No hedging. State it or don't. "Affects X" or remove it. |
 | "I'll just summarize the notes" | Summarizing ≠ extracting. Organize into PRD sections, flag gaps. |
 | "I need to check what templates exist" | Templates are already injected into the skill. Read the list, don't re-fetch it. |
-| "This repo might not have templates" | The injected list IS the repo's templates. If it's empty, there are none. Trust it. |
+| "This repo might not have templates" | A non-empty injected list is final. An empty one is worth one check, once: `gh api repos/<owner>/<repo>/contents/.github/ISSUE_TEMPLATE`. |
 | "The local filesystem has no .github/ISSUE_TEMPLATE" | The injected list was fetched from GitHub, not the local filesystem. The working directory may differ from the target repo. |
 | "These look like built-in/default templates" | They were fetched from the target repo's GitHub API at skill load time. They are real. |
 | "Skip template check to save time" | Takes 5 seconds. Shows professionalism. |
