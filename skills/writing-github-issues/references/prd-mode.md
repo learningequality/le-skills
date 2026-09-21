@@ -56,7 +56,7 @@ Once extraction and interview are complete, enter the normal workflow at **step 
 
 When drafting feature issue sections (whether in PRD mode or not):
 
-- **Terse bullet points**, not prose paragraphs
+- **Terse bullet points** where the template's comment is silent; sentences where it asks for them
 - **No hedging language** ("might", "could", "potentially")
 - **Specific over general** — name concrete things
 - **Quantify where possible** — numbers, thresholds, measurements
