@@ -1,7 +1,98 @@
 #!/usr/bin/env bash
 # List all GitHub issue templates for the current repo
 # Output: formatted list of template names and descriptions
+# Exit: 0 listed or none found, 1 the GitHub call failed
 
 set -uo pipefail
 
-gh repo view --json issueTemplates --jq '.issueTemplates[] | "   - **" + .name + "** — " + .about' 2>/dev/null || echo "   No issue templates found."
+# Messages print to stdout, not stderr: SKILL.md injects this output with `!`
+# at skill-load time, and a message the model never sees reads as "no templates".
+cannot_list() {
+  echo "   Could not list issue templates — the GitHub call failed. Not the same as none; re-run before proceeding."
+  exit 1
+}
+
+repo_json=$(gh repo view --json nameWithOwner,issueTemplates 2>/dev/null) || cannot_list
+
+templates=$(jq -r '.issueTemplates[] | "   - **" + .name + "** — " + (.about // "")' \
+  <<< "$repo_json") || cannot_list
+if [ -n "$templates" ]; then
+  printf '%s\n' "$templates"
+  exit 0
+fi
+
+# `issueTemplates` never exposes YAML forms, so an empty list means "no markdown
+# templates", not "no templates".
+TREE_QUERY='
+  query($owner: String!, $repo: String!) {
+    repository(owner: $owner, name: $repo) {
+      dotgithub: object(expression: "HEAD:.github/ISSUE_TEMPLATE") { ...T }
+      root: object(expression: "HEAD:ISSUE_TEMPLATE") { ...T }
+      docs: object(expression: "HEAD:docs/ISSUE_TEMPLATE") { ...T }
+    }
+  }
+  fragment T on Tree { entries { name object { ... on Blob { text } } } }
+'
+
+FORM_PARSER=$(cat <<'PY'
+import json, re, sys
+try:
+    repo = json.load(sys.stdin)["data"]["repository"]
+except (ValueError, KeyError, TypeError):
+    sys.exit(1)
+# No directory, or no such repo: nothing to inherit, not a failure.
+trees = [t for t in (repo or {}).values() if t]
+if not trees:
+    sys.exit(5)
+
+
+def scalar(text, key):
+    m = re.search(rf'^{key}:\s*(.+?)\s*$', text, re.M)
+    return m.group(1).strip('"\'') if m else ""
+
+
+found = False
+for tree in trees:
+    for entry in tree["entries"]:
+        filename = entry["name"]
+        if not filename.endswith((".yml", ".yaml")) or filename in ("config.yml", "config.yaml"):
+            continue
+        # A subdirectory entry has no `text`; a form with no `name:` is not one GitHub offers.
+        text = (entry.get("object") or {}).get("text") or ""
+        name = scalar(text, "name")
+        if not name:
+            continue
+        found = True
+        print(f'   - **{name}** — {scalar(text, "description")} (form template: {filename})')
+sys.exit(0 if found else 4)
+PY
+)
+
+# 0 listed, 4 directory but no forms, 5 no directory — numbered clear of python's
+# own 1 and 2, so every other status is a failure, never "none found".
+form_templates() {
+  # `gh` exits non-zero on a GraphQL `errors` array but still prints the body,
+  # so the payload decides, not the status.
+  local json
+  json=$(gh api graphql -f query="$TREE_QUERY" -f owner="$1" -f repo="$2" 2>/dev/null)
+  python3 -c "$FORM_PARSER" <<< "$json"
+}
+
+nameWithOwner=$(jq -r '.nameWithOwner' <<< "$repo_json")
+owner="${nameWithOwner%%/*}"
+checked="$nameWithOwner"
+form_templates "$owner" "${nameWithOwner#*/}"
+status=$?
+# A repo with its own ISSUE_TEMPLATE directory does not inherit the org's; the
+# org's `.github` has no parent to inherit from.
+if [ "$status" -eq 5 ] && [ "$nameWithOwner" != "$owner/.github" ]; then
+  form_templates "$owner" ".github"
+  status=$?
+  checked+=" or $owner/.github"
+fi
+
+case "$status" in
+  0) exit 0 ;;
+  4 | 5) echo "   No issue templates found — GitHub registers none, and no YAML form templates in $checked." ;;
+  *) cannot_list ;;
+esac
