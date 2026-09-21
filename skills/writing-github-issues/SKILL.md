@@ -126,6 +126,8 @@ labels: [bug]
 
 **Parse template headers:** Look for `## Heading` patterns in the body to know which sections to build. Note which sections are marked as optional (usually indicated by "OPTIONAL" comments or "Delete if not needed").
 
+**Read each section's instruction comment for its form and length**, not just its optionality — "a few sentences", "3-5 sentences", "one sentence", a list. That instruction governs the draft (Section contract).
+
 **Don't use `--template` flag** - it conflicts with `--body`. Fetch template to guide writing, then create with composed body.
 
 ## Interrogative Section Building
@@ -136,7 +138,7 @@ For each section, **do not invent content**. Instead:
 1. **Ask clarifying questions** before drafting
 2. **Use context** from earlier in the session (previous issues discussed, materials provided)
 3. **Draft using their words**, not your assumptions
-4. **Draft to the Section contract** (below): bullets carrying only in-scope work and constraints; scope-outs and history set boundaries, they do not become lines.
+4. **Draft to the Section contract** (below): the form the template's comment asks for, carrying only in-scope work and constraints; scope-outs and history set boundaries, they do not become lines.
 5. **Confirm**, then move to next section
 
 **Why:** Drafting first tempts users to blindly accept. Asking first ensures the content reflects their actual intent.
@@ -180,7 +182,9 @@ Does this capture it?"
 
 **Section contract — every section you present matches it:**
 
-A presented section is 2-6 bullets (or checkboxes where the template uses them), one idea per bullet, in the user's words. Every bullet is one of exactly two things:
+**The template's instruction comment sets the section's form.** Where it asks for sentences — "Keep it brief - a few sentences", "3-5 sentences covering the what and why", "the workflow in one sentence" — the section ships as prose at that length, and a bullet list there is a hit. Bullets are the default only where the comment is silent or asks for a list. The form changes; the content rule below does not.
+
+A presented section is 2-6 bullets (or checkboxes where the template uses them), one idea per bullet, in the user's words — or, where the template asked for sentences, that many sentences, one idea each. Every bullet or sentence is one of exactly two things:
 
 1. Work this issue does.
 2. A constraint the implementer must honor — platforms, compatibility, a number the user gave (targets, limits, versions stay verbatim).
@@ -198,12 +202,21 @@ A drafted section at contract, from a user answer full of boundary-setting (diff
 - Restored results must render in under 1 second on low-end Android devices.
 ```
 
+The same answer under a heading whose comment asks for a few sentences:
+
+```markdown
+## Overview
+Filter selections are lost when navigating back to search results, generating support tickets. Back-navigation should restore the previous filter state, and restored results should render in under 1 second on the low-end Android devices most users have.
+```
+
+Prose is not licence to pad. The sentences carry the facts the bullets would; running past the length the template asked for is a hit, not thoroughness.
+
 The load-bearing shape — match it exactly:
 - ✅ The section lists only in-scope work and constraints.
 - ❌ "**Out of scope:** filter UI redesign, saved searches (follow-up)."
 - ❌ "Search was rewritten in 2023 and works well; this issue is about filters."
 
-Before presenting, one check: re-read the draft — any line naming work this issue will NOT do, or restating history the user told you, is a hit; fix and re-check. See le-skills:terse-writing for the floor rules.
+Before presenting, one check: re-read the draft against the template's comment for that section — a form other than the one it asked for, a line naming work this issue will NOT do, or history the user told you restated, is a hit; fix and re-check. See le-skills:terse-writing for the floor rules.
 
 **NEVER WRITE FULL ISSUE AT ONCE. NO EXCEPTIONS.**
 
@@ -661,7 +674,8 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 ## Red Flags - STOP Immediately
 
 - **Skipping extraction when raw materials are provided** — parse first, don't jump to sections
-- **Writing prose paragraphs instead of terse bullets** in feature issues
+- **Bulleting a section whose template comment asked for sentences** — an Overview asking for "a few sentences" ships as those sentences
+- **Writing prose paragraphs where the template comment is silent or asks for a list** — bullets are the default form
 - **Using hedging language** ("might", "could", "potentially") in feature issues
 - **Drafting content before asking clarifying questions**
 - **Inventing section content without user input**
