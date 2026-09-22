@@ -560,7 +560,7 @@ class TestSessionLifecycleCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "foo"]),
         ):
             main()
-        mock_start.assert_called_once_with("foo", port=None, width=1280, height=720, headful=False)
+        mock_start.assert_called_once_with("foo", port=None, width=1280, height=720, headful=False, cdp_port=None)
 
     def test_stop_calls_session_stop(self):
         with (
@@ -584,7 +584,15 @@ class TestSessionLifecycleCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--port", "5555"]),
         ):
             main()
-        mock_start.assert_called_once_with("x", port=5555, width=1280, height=720, headful=False)
+        mock_start.assert_called_once_with("x", port=5555, width=1280, height=720, headful=False, cdp_port=None)
+
+    def test_start_with_cdp_port(self):
+        with (
+            patch.object(mod, "session_start") as mock_start,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--cdp-port", "9333"]),
+        ):
+            main()
+        mock_start.assert_called_once_with("x", port=None, width=1280, height=720, headful=False, cdp_port=9333)
 
 
 class TestSendCommand:
@@ -755,6 +763,101 @@ class TestSessionCommands:
             )
         mock_auth.assert_called_once_with(page, "http://localhost/login", "admin", "secret")
         assert result["authenticated"] == "http://localhost/login"
+
+
+class TestFrames:
+    """--frame targeting, frames listing, and js --all-frames."""
+
+    def _make_server(self):
+        page = MagicMock()
+        page.url = "http://localhost:8000/main"
+        main_frame = MagicMock(url="http://localhost:8000/main", parent_frame=None)
+        main_frame.name = ""
+        sandbox = MagicMock(url="http://127.0.0.1:8000/sandbox", parent_frame=main_frame)
+        sandbox.name = "sandbox"
+        content = MagicMock(url="http://localhost:8000/content", parent_frame=sandbox)
+        content.name = "content"
+        page.frames = [main_frame, sandbox, content]
+        server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), page, (1280, 720))
+        return server, page, main_frame, sandbox, content
+
+    def test_frames_lists_name_url_parent(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("frames", {})
+        assert result["frames"] == [
+            {"index": 0, "name": "", "url": "http://localhost:8000/main", "parent": None},
+            {"index": 1, "name": "sandbox", "url": "http://127.0.0.1:8000/sandbox", "parent": 0},
+            {"index": 2, "name": "content", "url": "http://localhost:8000/content", "parent": 1},
+        ]
+
+    def test_frame_by_name(self):
+        server, page, _, sandbox, _ = self._make_server()
+        sandbox.evaluate.return_value = True
+        result = server.dispatch("js", {"expression": "!!window.API", "frame": "sandbox"})
+        sandbox.evaluate.assert_called_once_with("!!window.API")
+        page.evaluate.assert_not_called()
+        assert result["result"] is True
+
+    def test_frame_by_url_substring(self):
+        server, _, _, _, content = self._make_server()
+        content.locator.return_value.text_content.return_value = "hi"
+        result = server.dispatch("text", {"selector": "#b", "frame": "/content"})
+        content.locator.assert_called_once_with("#b")
+        assert result["text"] == "hi"
+
+    def test_name_match_beats_url_match(self):
+        server, _, _, sandbox, content = self._make_server()
+        content.url = "http://localhost:8000/sandbox-content"
+        server.dispatch("js", {"expression": "1", "frame": "sandbox"})
+        sandbox.evaluate.assert_called_once_with("1")
+        content.evaluate.assert_not_called()
+
+    def test_ambiguous_frame_errors(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("js", {"expression": "1", "frame": "localhost"})
+        assert "ambiguous" in result["error"]
+
+    def test_unknown_frame_errors(self):
+        server, *_ = self._make_server()
+        result = server.dispatch("js", {"expression": "1", "frame": "nope"})
+        assert "No frame matches" in result["error"]
+
+    def test_click_in_frame_snapshots_that_frame(self):
+        server, page, _, _, content = self._make_server()
+        content.evaluate.return_value = "[button] hi"
+        result = server.dispatch("click", {"selector": "#b", "frame": "content"})
+        content.locator.return_value.evaluate.assert_called_once()
+        page.locator.assert_not_called()
+        assert result["snapshot"] == "[button] hi"
+
+    def test_fill_in_frame(self):
+        server, page, _, _, content = self._make_server()
+        server.dispatch("fill", {"selector": "#q", "value": "x", "frame": "content"})
+        content.fill.assert_called_once_with("#q", "x")
+        page.fill.assert_not_called()
+
+    def test_wait_in_frame(self):
+        server, _, _, _, content = self._make_server()
+        server.dispatch("wait", {"selector": ".ready", "frame": "content"})
+        content.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=30000)
+
+    def test_html_full_frame(self):
+        server, _, _, _, content = self._make_server()
+        content.content.return_value = "<html>c</html>"
+        result = server.dispatch("html", {"frame": "content"})
+        assert result["html"] == "<html>c</html>"
+
+    def test_js_all_frames_reports_value_or_error(self):
+        server, _, main_frame, sandbox, content = self._make_server()
+        main_frame.evaluate.return_value = False
+        sandbox.evaluate.return_value = True
+        content.evaluate.side_effect = RuntimeError("detached")
+        result = server.dispatch("js", {"expression": "!!window.API", "all_frames": True})
+        assert result["result"] == [
+            {"name": "", "url": "http://localhost:8000/main", "value": False},
+            {"name": "sandbox", "url": "http://127.0.0.1:8000/sandbox", "value": True},
+            {"name": "content", "url": "http://localhost:8000/content", "error": "detached"},
+        ]
 
 
 class TestA11yCommand:
@@ -953,7 +1056,7 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "#btn"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=False)
+        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=False, frame=None)
 
     def test_click_native_routes_correctly(self):
         with (
@@ -961,7 +1064,7 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "--native", "#btn"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=True)
+        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=True, frame=None)
 
     def test_fill_routes_to_send_command(self):
         with (
@@ -969,7 +1072,7 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "fill", "--session", "s1", "#input", "hello"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "fill", selector="#input", value="hello")
+        mock_send.assert_called_once_with("s1", "fill", selector="#input", value="hello", frame=None)
 
     def test_screenshot_routes_to_send_command(self):
         with (
@@ -1026,7 +1129,33 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "js", "--session", "s1", "1+1"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "js", expression="1+1")
+        mock_send.assert_called_once_with("s1", "js", expression="1+1", frame=None, all_frames=False)
+
+    def test_js_frame_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"result": 42}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "js", "--session", "s1", "--frame", "content", "1+1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "js", expression="1+1", frame="content", all_frames=False)
+
+    def test_js_frame_and_all_frames_are_exclusive(self):
+        with (
+            patch.object(
+                mod.sys, "argv", ["drive-browser.py", "js", "--session", "s1", "--frame", "a", "--all-frames", "1"]
+            ),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 2
+
+    def test_frames_routes_to_send_command(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"frames": []}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "frames", "--session", "s1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "frames")
 
     def test_start_recording_routes_to_send_command(self):
         with (
@@ -1455,7 +1584,9 @@ class TestEnhancedScrollCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "scroll", container=".wrapper", top=1600, by=None, selector=None)
+        mock_send.assert_called_once_with(
+            "s1", "scroll", container=".wrapper", top=1600, by=None, selector=None, frame=None
+        )
 
     def test_scroll_container_by_routes_correctly(self):
         with (
@@ -1467,7 +1598,9 @@ class TestEnhancedScrollCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "scroll", container=".wrapper", top=None, by=500, selector=None)
+        mock_send.assert_called_once_with(
+            "s1", "scroll", container=".wrapper", top=None, by=500, selector=None, frame=None
+        )
 
     def test_scroll_element_routes_correctly(self):
         with (
@@ -1475,7 +1608,9 @@ class TestEnhancedScrollCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "scroll", "--session", "s1", "#footer"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "scroll", container=None, top=None, by=None, selector="#footer")
+        mock_send.assert_called_once_with(
+            "s1", "scroll", container=None, top=None, by=None, selector="#footer", frame=None
+        )
 
 
 class TestOpenTimeout:
@@ -1627,3 +1762,20 @@ class TestBatchCommand:
             main()
 
         mock_send.assert_called_once_with("s1", "fill", selector="#search", value="hello world")
+
+    def test_batch_frame_flags(self):
+        input_lines = "scroll #footer --frame content\njs --all-frames window.API\nframes\n"
+        import io
+
+        with (
+            patch.object(mod, "_send_command", return_value={}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        assert mock_send.call_args_list == [
+            (("s1", "scroll"), {"selector": "#footer", "frame": "content"}),
+            (("s1", "js"), {"all_frames": True, "expression": "window.API"}),
+            (("s1", "frames"), {}),
+        ]

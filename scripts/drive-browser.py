@@ -3,28 +3,29 @@
 Drive a browser using Playwright via persistent sessions.
 
 Session lifecycle:
-    ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful]
+    ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
     ./drive-browser.py stop --session ID
     ./drive-browser.py status [--session ID]
 
-Navigation & interaction:
+Navigation & interaction (FRAME = frame name or URL substring, see `frames`):
     ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
-    ./drive-browser.py click --session ID SELECTOR [--native]
-    ./drive-browser.py fill --session ID SELECTOR VALUE
-    ./drive-browser.py hover --session ID SELECTOR
+    ./drive-browser.py click --session ID SELECTOR [--native] [--frame FRAME]
+    ./drive-browser.py fill --session ID SELECTOR VALUE [--frame FRAME]
+    ./drive-browser.py hover --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py press --session ID KEY
-    ./drive-browser.py scroll --session ID SELECTOR
-    ./drive-browser.py scroll --session ID --container SEL --top PX
+    ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
+    ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
-    ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS]
+    ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
     ./drive-browser.py auth --session ID --auth-url URL --username U --password P
 
 Inspection & capture:
     ./drive-browser.py screenshot --session ID [--output PATH] [--full-page]
     ./drive-browser.py console --session ID [--keep]
-    ./drive-browser.py text --session ID SELECTOR
-    ./drive-browser.py html --session ID [SELECTOR]
-    ./drive-browser.py js --session ID EXPRESSION
+    ./drive-browser.py frames --session ID
+    ./drive-browser.py text --session ID SELECTOR [--frame FRAME]
+    ./drive-browser.py html --session ID [SELECTOR] [--frame FRAME]
+    ./drive-browser.py js --session ID EXPRESSION [--frame FRAME | --all-frames]
 
 Accessibility:
     ./drive-browser.py a11y --session ID [--level A|AA|AAA] [--severity critical|serious|moderate|minor] [--verbose]
@@ -513,9 +514,11 @@ def detect_servers(ports: list[int] = None) -> list[dict]:
 # --- Session infrastructure ---
 
 SESSIONS_DIR = Path.home() / ".drive-browser" / "sessions"
+# Covers the daemon's first-run Chromium download (~115 MB).
+STARTUP_TIMEOUT = 180
 
 
-def _save_state(session_id: str, pid: int, port: int) -> Path:
+def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None) -> Path:
     """Write session state to disk."""
     session_dir = SESSIONS_DIR / session_id
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -523,6 +526,7 @@ def _save_state(session_id: str, pid: int, port: int) -> Path:
         "session_id": session_id,
         "pid": pid,
         "port": port,
+        "cdp_port": cdp_port,
         "started_at": datetime.now().isoformat(),
     }
     state_file = session_dir / "state.json"
@@ -697,9 +701,21 @@ class SessionServer(http.server.HTTPServer):
             lambda msg: self.console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
         )
 
-    def _page_snapshot(self) -> str:
+    def _page_snapshot(self, target=None) -> str:
         """Return a compact text representation of visible on-screen elements."""
-        return self.page.evaluate(PAGE_SNAPSHOT_JS)
+        return (target or self.page).evaluate(PAGE_SNAPSHOT_JS)
+
+    def _target(self, frame: str | None):
+        """Resolve a frame by exact name, else by URL substring; the page itself when frame is None."""
+        if frame is None:
+            return self.page
+        frames = self.page.frames
+        matches = [f for f in frames if f.name == frame] or [f for f in frames if frame in f.url]
+        if len(matches) == 1:
+            return matches[0]
+        if not matches:
+            raise ValueError(f"No frame matches {frame!r}. Frames: {[f.url for f in frames]}")
+        raise ValueError(f"Frame {frame!r} is ambiguous: {[f.url for f in matches]}")
 
     def dispatch(self, command: str, args: dict) -> dict:
         handler = getattr(self, f"cmd_{command}", None)
@@ -737,45 +753,51 @@ class SessionServer(http.server.HTTPServer):
         self.page.wait_for_load_state(wait_state)
         return {"url": self.page.url, "snapshot": self._page_snapshot()}
 
-    def cmd_click(self, selector: str, native: bool = False) -> dict:
+    def cmd_click(self, selector: str, native: bool = False, frame: str = None) -> dict:
         """Click an element using synthetic events for framework compatibility."""
+        target = self._target(frame)
         if native:
-            self.page.click(selector)
+            target.click(selector)
         else:
-            self.page.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
-        return {"clicked": selector, "snapshot": self._page_snapshot()}
+            target.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
+        return {"clicked": selector, "snapshot": self._page_snapshot(target)}
 
-    def cmd_fill(self, selector: str, value: str) -> dict:
+    def cmd_fill(self, selector: str, value: str, frame: str = None) -> dict:
         """Fill a form field."""
-        self.page.fill(selector, value)
-        return {"filled": selector, "snapshot": self._page_snapshot()}
+        target = self._target(frame)
+        target.fill(selector, value)
+        return {"filled": selector, "snapshot": self._page_snapshot(target)}
 
-    def cmd_hover(self, selector: str) -> dict:
+    def cmd_hover(self, selector: str, frame: str = None) -> dict:
         """Hover over an element."""
-        self.page.hover(selector)
-        return {"hovered": selector, "snapshot": self._page_snapshot()}
+        target = self._target(frame)
+        target.hover(selector)
+        return {"hovered": selector, "snapshot": self._page_snapshot(target)}
 
     def cmd_press(self, key: str) -> dict:
         """Press a keyboard key."""
         self.page.keyboard.press(key)
         return {"pressed": key, "snapshot": self._page_snapshot()}
 
-    def cmd_scroll(self, selector: str = None, container: str = None, top: int = None, by: int = None) -> dict:
+    def cmd_scroll(
+        self, selector: str = None, container: str = None, top: int = None, by: int = None, frame: str = None
+    ) -> dict:
         """Scroll an element into view, or scroll within a container."""
+        target = self._target(frame)
         if container:
             if by is not None:
-                self.page.locator(container).evaluate(f"el => el.scrollTop += {by}")
+                target.locator(container).evaluate(f"el => el.scrollTop += {by}")
                 result = {"scrolled": container, "by": by}
             else:
                 offset = top if top is not None else 0
-                self.page.locator(container).evaluate(f"el => el.scrollTop = {offset}")
+                target.locator(container).evaluate(f"el => el.scrollTop = {offset}")
                 result = {"scrolled": container, "top": offset}
         else:
             if selector is None:
                 return {"error": "Either selector or --container is required"}
-            self.page.locator(selector).scroll_into_view_if_needed()
+            target.locator(selector).scroll_into_view_if_needed()
             result = {"scrolled": selector}
-        result["snapshot"] = self._page_snapshot()
+        result["snapshot"] = self._page_snapshot(target)
         return result
 
     def cmd_resize(self, width: int, height: int) -> dict:
@@ -784,11 +806,12 @@ class SessionServer(http.server.HTTPServer):
         self.viewport = (width, height)
         return {"viewport": {"width": width, "height": height}, "snapshot": self._page_snapshot()}
 
-    def cmd_wait(self, selector: str, timeout: int = 30000, hidden: bool = False) -> dict:
+    def cmd_wait(self, selector: str, timeout: int = 30000, hidden: bool = False, frame: str = None) -> dict:
         """Wait for an element to be visible (or hidden with --hidden)."""
         state = "hidden" if hidden else "visible"
-        self.page.locator(selector).wait_for(state=state, timeout=timeout)
-        return {state: selector, "snapshot": self._page_snapshot()}
+        target = self._target(frame)
+        target.locator(selector).wait_for(state=state, timeout=timeout)
+        return {state: selector, "snapshot": self._page_snapshot(target)}
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False) -> dict:
         """Take a screenshot."""
@@ -819,23 +842,48 @@ class SessionServer(http.server.HTTPServer):
             self.console_messages.clear()
         return {"url": self.page.url, "console": messages}
 
-    def cmd_text(self, selector: str) -> dict:
+    def cmd_frames(self) -> dict:
+        """List every frame, including cross-origin and out-of-process iframes."""
+        frames = self.page.frames
+        return {
+            "frames": [
+                {
+                    "index": i,
+                    "name": f.name,
+                    "url": f.url,
+                    "parent": frames.index(f.parent_frame) if f.parent_frame else None,
+                }
+                for i, f in enumerate(frames)
+            ]
+        }
+
+    def cmd_text(self, selector: str, frame: str = None) -> dict:
         """Get text content of an element."""
-        text = self.page.locator(selector).text_content()
+        text = self._target(frame).locator(selector).text_content()
         return {"text": text}
 
-    def cmd_html(self, selector: str = None) -> dict:
+    def cmd_html(self, selector: str = None, frame: str = None) -> dict:
         """Get HTML of an element or the full page."""
+        target = self._target(frame)
         if selector:
-            html = self.page.locator(selector).inner_html()
+            html = target.locator(selector).inner_html()
         else:
-            html = self.page.content()
+            html = target.content()
         return {"html": html}
 
-    def cmd_js(self, expression: str) -> dict:
+    def cmd_js(self, expression: str, frame: str = None, all_frames: bool = False) -> dict:
         """Evaluate JavaScript and return the result."""
-        result = self.page.evaluate(expression)
-        return {"result": result}
+        if not all_frames:
+            return {"result": self._target(frame).evaluate(expression)}
+        results = []
+        for f in self.page.frames:
+            entry = {"name": f.name, "url": f.url}
+            try:
+                entry["value"] = f.evaluate(expression)
+            except Exception as e:
+                entry["error"] = str(e)
+            results.append(entry)
+        return {"result": results}
 
     def _inject_axe(self) -> None:
         """Inject axe-core into the page, handling CSP restrictions."""
@@ -1078,16 +1126,17 @@ def _ensure_chromium():
     )
 
 
-def _serve(session_id: str, port: int, width: int, height: int, headful: bool = False):
+def _serve(session_id: str, port: int, width: int, height: int, headful: bool = False, cdp_port: int = None):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
+    launch_args = [f"--remote-debugging-port={cdp_port}"] if cdp_port else []
     pw = sync_playwright().start()
     try:
-        browser = pw.chromium.launch(headless=not headful)
+        browser = pw.chromium.launch(headless=not headful, args=launch_args)
     except Exception:
         pw.stop()
         _ensure_chromium()
         pw = sync_playwright().start()
-        browser = pw.chromium.launch(headless=not headful)
+        browser = pw.chromium.launch(headless=not headful, args=launch_args)
     context = browser.new_context(viewport={"width": width, "height": height})
     page = context.new_page()
 
@@ -1108,7 +1157,14 @@ def _serve(session_id: str, port: int, width: int, height: int, headful: bool = 
 # --- Session client functions ---
 
 
-def session_start(session_id: str, port: int = None, width: int = 1280, height: int = 720, headful: bool = False):
+def session_start(
+    session_id: str,
+    port: int = None,
+    width: int = 1280,
+    height: int = 720,
+    headful: bool = False,
+    cdp_port: int = None,
+):
     """Start a new session daemon."""
     # Check for existing session
     state = _load_state(session_id)
@@ -1123,6 +1179,9 @@ def session_start(session_id: str, port: int = None, width: int = 1280, height: 
         port = _find_available_port()
     elif not _is_port_available(port):
         print(f"Error: Port {port} is already in use", file=sys.stderr)
+        sys.exit(1)
+    if cdp_port is not None and (cdp_port == port or not _is_port_available(cdp_port)):
+        print(f"Error: CDP port {cdp_port} is already in use", file=sys.stderr)
         sys.exit(1)
 
     # Ensure log directory exists
@@ -1145,6 +1204,8 @@ def session_start(session_id: str, port: int = None, width: int = 1280, height: 
     ]
     if headful:
         cmd.append("--headful")
+    if cdp_port is not None:
+        cmd.extend(["--cdp-port", str(cdp_port)])
 
     proc = subprocess.Popen(
         cmd,
@@ -1153,10 +1214,9 @@ def session_start(session_id: str, port: int = None, width: int = 1280, height: 
         start_new_session=True,
     )
 
-    _save_state(session_id, proc.pid, port)
+    _save_state(session_id, proc.pid, port, cdp_port)
 
-    # Wait for daemon to be ready
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + STARTUP_TIMEOUT
     while time.monotonic() < deadline:
         try:
             req = urllib.request.Request(
@@ -1167,6 +1227,8 @@ def session_start(session_id: str, port: int = None, width: int = 1280, height: 
             )
             urllib.request.urlopen(req, timeout=2)
             print(f'Started session "{session_id}" (PID {proc.pid}) on port {port}')
+            if cdp_port is not None:
+                print(f"CDP endpoint: http://127.0.0.1:{cdp_port}")
             return
         except (ConnectionRefusedError, urllib.error.URLError, OSError):
             if proc.poll() is not None:
@@ -1180,7 +1242,7 @@ def session_start(session_id: str, port: int = None, width: int = 1280, height: 
     # Timeout
     proc.kill()
     _remove_state(session_id)
-    print("Error: Daemon failed to start within 15 seconds", file=sys.stderr)
+    print(f"Error: Daemon failed to start within {STARTUP_TIMEOUT} seconds", file=sys.stderr)
     sys.exit(1)
 
 
@@ -1236,7 +1298,14 @@ def session_status(session_id: str = None):
         alive = _is_process_alive(state["pid"])
         if alive:
             result = _send_command(session_id, "status")
-            result.update({"session_id": session_id, "pid": state["pid"], "port": state["port"]})
+            result.update(
+                {
+                    "session_id": session_id,
+                    "pid": state["pid"],
+                    "port": state["port"],
+                    "cdp_port": state.get("cdp_port"),
+                }
+            )
             print(json.dumps(result, indent=2))
         else:
             _remove_state(session_id)
@@ -1280,6 +1349,9 @@ def main():
     start_parser.add_argument(
         "--headful", action="store_true", help="Show browser window (for human observation/collaboration)"
     )
+    start_parser.add_argument(
+        "--cdp-port", type=int, help="Expose Chromium's DevTools endpoint on this port for connect_over_cdp"
+    )
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
     stop_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
@@ -1290,6 +1362,9 @@ def main():
     # Navigation & interaction subcommands
     def _add_session_arg(p):
         p.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+
+    def _add_frame_arg(p):
+        p.add_argument("--frame", help="Act in the frame with this name or URL substring (see `frames`)")
 
     open_parser = subparsers.add_parser("open", help="Navigate to a URL")
     _add_session_arg(open_parser)
@@ -1305,15 +1380,18 @@ def main():
         "--native", action="store_true", help="Use Playwright native click instead of synthetic events"
     )
     click_parser.add_argument("selector", help="CSS/text selector")
+    _add_frame_arg(click_parser)
 
     fill_parser = subparsers.add_parser("fill", help="Fill a form field")
     _add_session_arg(fill_parser)
     fill_parser.add_argument("selector", help="CSS/text selector")
     fill_parser.add_argument("value", help="Value to fill")
+    _add_frame_arg(fill_parser)
 
     hover_parser = subparsers.add_parser("hover", help="Hover over an element")
     _add_session_arg(hover_parser)
     hover_parser.add_argument("selector", help="CSS/text selector")
+    _add_frame_arg(hover_parser)
 
     press_parser = subparsers.add_parser("press", help="Press a keyboard key")
     _add_session_arg(press_parser)
@@ -1325,6 +1403,7 @@ def main():
     scroll_parser.add_argument("--container", help="CSS selector for scrollable container")
     scroll_parser.add_argument("--top", type=int, default=None, help="Scroll container to this pixel offset")
     scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
+    _add_frame_arg(scroll_parser)
 
     resize_parser = subparsers.add_parser("resize", help="Resize viewport without restarting session")
     _add_session_arg(resize_parser)
@@ -1336,6 +1415,7 @@ def main():
     wait_parser.add_argument("selector", help="CSS/text selector")
     wait_parser.add_argument("--hidden", action="store_true", help="Wait for element to disappear instead")
     wait_parser.add_argument("--timeout", type=int, default=30000, help="Timeout in ms")
+    _add_frame_arg(wait_parser)
 
     # Inspection & capture subcommands
     screenshot_parser = subparsers.add_parser("screenshot", help="Take a screenshot")
@@ -1349,17 +1429,27 @@ def main():
         "--keep", action="store_true", help="Leave messages in the buffer instead of draining them"
     )
 
+    frames_parser = subparsers.add_parser("frames", help="List frames (name, URL, parent index)")
+    _add_session_arg(frames_parser)
+
     text_parser = subparsers.add_parser("text", help="Get text content of an element")
     _add_session_arg(text_parser)
     text_parser.add_argument("selector", help="CSS/text selector")
+    _add_frame_arg(text_parser)
 
     html_parser = subparsers.add_parser("html", help="Get HTML content")
     _add_session_arg(html_parser)
     html_parser.add_argument("selector", nargs="?", help="CSS/text selector (omit for full page)")
+    _add_frame_arg(html_parser)
 
     js_parser = subparsers.add_parser("js", help="Evaluate JavaScript")
     _add_session_arg(js_parser)
     js_parser.add_argument("expression", help="JavaScript expression")
+    js_scope = js_parser.add_mutually_exclusive_group()
+    _add_frame_arg(js_scope)
+    js_scope.add_argument(
+        "--all-frames", action="store_true", help="Evaluate in every frame; prints [{name, url, value|error}]"
+    )
 
     auth_parser = subparsers.add_parser("auth", help="Authenticate in the session")
     _add_session_arg(auth_parser)
@@ -1396,6 +1486,7 @@ def main():
     serve_parser.add_argument("--width", type=int, default=1280)
     serve_parser.add_argument("--height", type=int, default=720)
     serve_parser.add_argument("--headful", action="store_true")
+    serve_parser.add_argument("--cdp-port", type=int)
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
@@ -1422,7 +1513,14 @@ def main():
 
         elif args.command == "start":
             sid = _get_session_id(args)
-            session_start(sid, port=args.port, width=args.width, height=args.height, headful=args.headful)
+            session_start(
+                sid,
+                port=args.port,
+                width=args.width,
+                height=args.height,
+                headful=args.headful,
+                cdp_port=args.cdp_port,
+            )
 
         elif args.command == "stop":
             sid = _get_session_id(args)
@@ -1432,22 +1530,28 @@ def main():
             session_status(getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION"))
 
         elif args.command == "_serve":
-            _serve(args.session, args.port, args.width, args.height, headful=args.headful)
+            _serve(args.session, args.port, args.width, args.height, headful=args.headful, cdp_port=args.cdp_port)
 
         elif args.command == "batch":
             sid = _get_session_id(args)
+            frame_flag = {"--frame": ("frame", str)}
             _batch_specs = {
                 "open": {
                     "positional": ["url"],
                     "flags": {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)},
                 },
-                "click": {"positional": ["selector"], "flags": {"--native": ("native", None)}},
-                "fill": {"positional": ["selector", "value"], "flags": {}},
-                "hover": {"positional": ["selector"], "flags": {}},
+                "click": {"positional": ["selector"], "flags": {"--native": ("native", None), **frame_flag}},
+                "fill": {"positional": ["selector", "value"], "flags": frame_flag},
+                "hover": {"positional": ["selector"], "flags": frame_flag},
                 "press": {"positional": ["key"], "flags": {}},
                 "scroll": {
-                    "positional": [],
-                    "flags": {"--container": ("container", str), "--top": ("top", int), "--by": ("by", int)},
+                    "positional": ["selector"],
+                    "flags": {
+                        "--container": ("container", str),
+                        "--top": ("top", int),
+                        "--by": ("by", int),
+                        **frame_flag,
+                    },
                 },
                 "resize": {"positional": [], "flags": {"--width": ("width", int), "--height": ("height", int)}},
                 "screenshot": {
@@ -1455,9 +1559,10 @@ def main():
                     "flags": {"--output": ("output", str), "--full-page": ("full_page", None)},
                 },
                 "console": {"positional": [], "flags": {"--keep": ("keep", None)}},
-                "text": {"positional": ["selector"], "flags": {}},
-                "html": {"positional": [], "flags": {}},
-                "js": {"positional": ["expression"], "flags": {}},
+                "frames": {"positional": [], "flags": {}},
+                "text": {"positional": ["selector"], "flags": frame_flag},
+                "html": {"positional": ["selector"], "flags": frame_flag},
+                "js": {"positional": ["expression"], "flags": {"--all-frames": ("all_frames", None), **frame_flag}},
             }
             for line in sys.stdin:
                 line = line.strip()
@@ -1471,11 +1576,6 @@ def main():
                     ms = int(cmd_args[0]) if cmd_args else 1000
                     time.sleep(ms / 1000.0)
                     print(json.dumps({"waited": ms}))
-                    continue
-
-                if cmd_name == "scroll" and cmd_args and not cmd_args[0].startswith("--"):
-                    result = _send_command(sid, "scroll", selector=cmd_args[0])
-                    print(json.dumps(result))
                     continue
 
                 spec = _batch_specs.get(cmd_name)
@@ -1517,19 +1617,19 @@ def main():
 
         elif args.command == "click":
             sid = _get_session_id(args)
-            result = _send_command(sid, "click", selector=args.selector, native=args.native)
+            result = _send_command(sid, "click", selector=args.selector, native=args.native, frame=args.frame)
             print(result["clicked"])
             print(result.get("snapshot", ""))
 
         elif args.command == "fill":
             sid = _get_session_id(args)
-            result = _send_command(sid, "fill", selector=args.selector, value=args.value)
+            result = _send_command(sid, "fill", selector=args.selector, value=args.value, frame=args.frame)
             print(result["filled"])
             print(result.get("snapshot", ""))
 
         elif args.command == "hover":
             sid = _get_session_id(args)
-            result = _send_command(sid, "hover", selector=args.selector)
+            result = _send_command(sid, "hover", selector=args.selector, frame=args.frame)
             print(result["hovered"])
             print(result.get("snapshot", ""))
 
@@ -1548,6 +1648,7 @@ def main():
                 top=args.top,
                 by=args.by,
                 selector=args.selector,
+                frame=args.frame,
             )
             print(json.dumps({k: v for k, v in result.items() if k != "snapshot"}))
             print(result.get("snapshot", ""))
@@ -1560,7 +1661,9 @@ def main():
 
         elif args.command == "wait":
             sid = _get_session_id(args)
-            result = _send_command(sid, "wait", selector=args.selector, timeout=args.timeout, hidden=args.hidden)
+            result = _send_command(
+                sid, "wait", selector=args.selector, timeout=args.timeout, hidden=args.hidden, frame=args.frame
+            )
             state = "hidden" if args.hidden else "visible"
             print(result[state])
             print(result.get("snapshot", ""))
@@ -1575,19 +1678,24 @@ def main():
             result = _send_command(sid, "console", keep=args.keep)
             print(json.dumps(result, indent=2))
 
+        elif args.command == "frames":
+            sid = _get_session_id(args)
+            result = _send_command(sid, "frames")
+            print(json.dumps(result["frames"], indent=2))
+
         elif args.command == "text":
             sid = _get_session_id(args)
-            result = _send_command(sid, "text", selector=args.selector)
+            result = _send_command(sid, "text", selector=args.selector, frame=args.frame)
             print(result["text"])
 
         elif args.command == "html":
             sid = _get_session_id(args)
-            result = _send_command(sid, "html", selector=args.selector)
+            result = _send_command(sid, "html", selector=args.selector, frame=args.frame)
             print(result["html"])
 
         elif args.command == "js":
             sid = _get_session_id(args)
-            result = _send_command(sid, "js", expression=args.expression)
+            result = _send_command(sid, "js", expression=args.expression, frame=args.frame, all_frames=args.all_frames)
             print(json.dumps(result["result"]))
 
         elif args.command == "auth":
