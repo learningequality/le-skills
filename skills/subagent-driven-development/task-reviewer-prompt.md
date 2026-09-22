@@ -39,8 +39,8 @@ Task tool (general-purpose):
     is no commit to inspect. The diff's context lines ARE the changed files:
     do not Read a changed file separately unless a hunk you must judge is cut
     off mid-function — and say so in your report. Do not re-run git commands
-    to re-derive the diff; if the patch file is missing, ask the controller to
-    regenerate it (`scripts/review-package N`). Do not crawl the broader
+    to re-derive the patch; if the patch file is missing, ask the controller to
+    regenerate it (`bash scripts/review-package PLAN_FILE N`). Do not crawl the broader
     codebase. Inspect code outside the patch only to evaluate a concrete risk
     you can name — one focused check per named risk, and name both the risk
     and what you checked in your report. Cross-cutting changes are legitimate
@@ -50,6 +50,15 @@ Task tool (general-purpose):
 
     Your review is read-only on this checkout. Do not mutate the working
     tree, the index, or branch state in any way.
+
+    ## You Do Not Dispatch Subagents
+
+    Do all of this review yourself. Never spawn a subagent to review part
+    of the patch, and never spawn another reviewer for a second opinion.
+    This process already provides every review seat the work gets; a
+    reviewer you spawn duplicates one of them at full cost, and its
+    verdict counts for nothing. If the patch feels too large for one
+    pass, review it in passes yourself and say so in your report.
 
     ## Do Not Trust the Report
 
@@ -74,6 +83,13 @@ Task tool (general-purpose):
     Warnings or other noise in the implementer's reported test output are
     findings — test output should be pristine.
 
+    Evidence you cannot see is not evidence that doesn't exist. If the
+    report or its test evidence looks truncated, or you cannot locate the
+    results it claims, re-read the file at its stated path — and if it is
+    genuinely missing or garbled, report that as a gap for the controller.
+    Re-running the suite to regenerate what you failed to read is not
+    verification; illegibility of the evidence is not invalidation of it.
+
     ## Part 1: Spec Compliance
 
     Compare the patch against What Was Requested:
@@ -84,6 +100,12 @@ Task tool (general-purpose):
       "nice to haves"
     - **Misunderstood:** right feature built the wrong way, wrong problem
       solved
+
+    If the brief lists several files each with its own change (a batched
+    dispatch), check the patch against that list file by file: every listed
+    file must have its corresponding hunk. A listed file the patch never
+    touches is a Missing finding, no matter how clean the rest of the
+    batch looks.
 
     If a requirement cannot be verified from this patch alone (it lives in
     unchanged code or spans tasks), report it as a ⚠️ item instead of
@@ -166,7 +188,7 @@ Task tool (general-purpose):
 
 **Placeholders:**
 - `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection
-- `[BRIEF_FILE]` — REQUIRED: the task brief file (`scripts/task-brief PLAN N`
+- `[BRIEF_FILE]` — REQUIRED: the task brief file (`bash scripts/task-brief PLAN_FILE N`
   prints the path; same file the implementer worked from)
 - `[GLOBAL_CONSTRAINTS]` — the binding requirements copied verbatim from
   the plan's Global Constraints section or the spec: exact values, formats,
@@ -174,8 +196,9 @@ Task tool (general-purpose):
   are already in this template)
 - `[REPORT_FILE]` — REQUIRED: the file the implementer wrote its detailed
   report to
-- `[PATCH_FILE]` — REQUIRED: the path `scripts/review-package N` printed for
-  this task's incremental patch; the patch never enters the controller's context
+- `[PATCH_FILE]` — REQUIRED: the path `bash scripts/review-package PLAN_FILE N`
+  printed for this task's incremental patch; the patch never enters the
+  controller's context
 
 **Reviewer returns:** Spec Compliance verdict (✅/❌/⚠️), Strengths, Issues
 (Critical/Important/Minor), Task quality verdict

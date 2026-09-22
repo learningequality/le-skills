@@ -8,7 +8,7 @@ only.
 Several planning/quality skills here are vendored from the **superpowers** plugin
 and adapted for le-skills (cross-references repointed to le-skills equivalents,
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
-verbosity adjusted, brainstorming's visual companion retired pending redesign).
+verbosity adjusted).
 
 Dropped: `writing-plans/plan-document-reviewer-prompt.md` and
 `brainstorming/spec-document-reviewer-prompt.md`. Both dispatch a subagent to
@@ -18,14 +18,73 @@ without deleting the files — so they are unreferenced upstream too. Do not
 restore them on the next vendor sync.
 
 `subagent-driven-development` further diverges: it never commits or stages.
-Each task's work is captured as an incremental patch in `<git-dir>/.scratch/`
+Each task's work is captured as an incremental patch in `.sdd/<plan>/`
 (via `scripts/review-package`), which is both the durable progress record and
 the reviewer's read-once diff — upstream's per-task commit model is not used.
+
+### Divergences from upstream
+
+- **No rulings, no stall paragraph.** Upstream's "Rulings, not stalls" header,
+  `Ruling:` ledger lines, and its "Waiting on dispatched subagents" paragraph
+  are dropped. Every controller loop — pre-flight conflicts, the fix-loop
+  breaker, Final Review's Declined-to-Judge list — instead raises the finding
+  to the human and waits; it ends in a question, not a verdict.
+- **Workspace at `.sdd/<plan>/`**, not upstream's `.superpowers/sdd/<plan>/`.
+  `scripts/sdd-workspace` resolves it; ledger, briefs, reports, and patches all
+  live there.
+- **`review-package` is patch-based, not SHA-range-based.** Nothing is ever
+  committed, so it snapshots the working tree into a throwaway index and diffs
+  tree objects (`N`, `--done N`, `--fix N|final`, `--final`) instead of
+  diffing commit SHAs.
+- **`review-package` records `<target>-reviewed-tree` on every capture,
+  including a plain `N` re-run.** Between a task's review and its fix rounds,
+  capture with `--fix N` only — re-running plain `N` resets the reviewed tree
+  and the next `--fix N` comes out empty.
+- **Plan-move and `git gc` hazards are carried, not engineered away.** Moving
+  or renaming a plan file mid-run resolves to a different workspace with no
+  ledger and silently re-baselines to HEAD. `base-tree` and the
+  `*-reviewed-tree` files are tree objects reachable only from those workspace
+  files — `git gc --prune` between a review and its fix round can prune them
+  and break the diff; neither hazard is guarded against.
+- **`executing-plans` runs the patch model inline.** `task-done` runs the
+  task's tests, captures the patch via `review-package --done N`, and appends
+  the ledger completion line in one call, replacing upstream's separate
+  per-task commit.
+- **`Task <N>: resolved: <what you raised> — <the answer>` ledger line is
+  new**, written by both skills when a raise to the human is answered:
+  `executing-plans` on a plan/spec conflict, SDD at its plan-conflict route
+  and its tripped fix-loop breaker. Not in upstream.
+- **Upstream's `task-start` is not vendored.** It records HEAD as the task's
+  BASE SHA for a later commit-range diff; the patch model has no commits and
+  takes its baseline from `base-tree`.
+- **`final-reviewer-prompt.md` replaces upstream's
+  `requesting-code-review/code-reviewer.md`** as the whole-branch review
+  template; both `executing-plans` and `subagent-driven-development` dispatch
+  it.
+- **`brainstorming` loads `building-accessible-ui` on every UI-touching path.**
+  Bounded and architectural checklists both insert a "Load UI constraints"
+  step before the first question; architectural also keeps the
+  `requesting-markdown-edit` review gate on the written spec.
+- **Upstream's "visual companion just-in-time" checklist item is replaced by
+  the local "Load UI constraints" item.** Visual Companion itself is not
+  retired — it moved to a parenthetical on the design-presentation step,
+  invoked per question rather than as its own checklist gate.
+- **Brainstorming's pressure-scenario transcripts live in
+  `tests/brainstorming-router/`.** Scenario B ran against a fixture outside
+  the repo (a scratchpad `fixture-cli`) and is not reproducible from a clean
+  checkout.
+- **`testing-anti-patterns.md` deleted, replaced by `writing-good-tests.md`.**
+  Do not restore the old file on the next sync.
+- **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
+  `test-driven-development/SKILL.md`'s "fail for a reason worth knowing" and
+  "no behavior, no test" sections, rather than restating them.
+- **`render-graphs.js` stays CommonJS** (`require`, not `import`) —
+  intentional, not a missed migration.
 
 ## Upstream: superpowers
 
 - Project: superpowers
-- Version vendored from: 6.0.2 (planning skills originally vendored at 5.1.0)
+- Version vendored from: 6.4.1 (planning skills originally vendored at 5.1.0; 6.0.2 before this sync)
 - Author: Jesse Vincent
 - License: MIT
 

@@ -4,8 +4,8 @@
 # through the controller's context.
 #
 # Usage: task-brief PLAN_FILE TASK_NUMBER [OUTFILE]
-# Default OUTFILE: .sdd/task-<N>-brief.md at the repo root — unique per repo
-# instance, so concurrent sessions cannot collide.
+# Default OUTFILE: task-<N>-brief.md in the plan's workspace (sdd-workspace) —
+# unique per plan per repo instance, so concurrent sessions cannot collide.
 set -euo pipefail
 
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
@@ -20,8 +20,7 @@ n=$2
 if [ $# -eq 3 ]; then
   out=$3
 else
-  dir="$(git rev-parse --show-toplevel)/.sdd"
-  mkdir -p "$dir"
+  dir=$("${BASH:-bash}" "$(cd "$(dirname "$0")" && pwd)/sdd-workspace" "$plan")
   out="$dir/task-${n}-brief.md"
 fi
 

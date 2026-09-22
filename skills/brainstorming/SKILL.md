@@ -7,24 +7,138 @@ description: "You MUST use this before any creative work - creating features, bu
 
 Help turn ideas into fully formed designs and specs through natural collaborative dialogue.
 
-Start by understanding the current project context, then ask questions one at a time to refine the idea. Once you understand what you're building, present the design and get user approval.
+Start by classifying how much process the request needs, then work
+through your path: understand the context, refine the idea, present a
+design, and get your human partner's approval.
+
+## Establish Shared Understanding
+
+The outcome of brainstorming is an understanding your human partner can
+recognize and correct, grounded in what they want to accomplish.
+
+1. **Discover intent.** Use the request and available context to identify
+   the intended outcome, who it is for, and what success looks like. When
+   that information is missing, ask one focused question about purpose or
+   intended use before proposing features or an approach. Knowing the app
+   genre does not tell you why your partner wants it. Gathering missing
+   requirements does not ask them to authorize the task again.
+2. **Write back your understanding.** Summarize the intended outcome,
+   relevant constraints, and success criteria in a short note your partner
+   can assess. Separate what they said from assumptions. Invite correction
+   and incorporate their answer before treating this as the design brief.
+3. **Carry intent into the design.** Preserve the agreed understanding in
+   the selected path's design artifact: the written spec for architectural
+   work, or the in-chat design/probe for bounded work and spikes. Check
+   proposed features and technical choices against that understanding.
+
+When the request already supplies the purpose and constraints, reflect
+that understanding instead of asking the same questions again. Keep the
+note concise; its accuracy and the opportunity to correct it matter.
 
 <HARD-GATE>
-Do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.
+Before taking any implementation action, including invoking an
+implementation skill, writing product code, scaffolding, installing
+product dependencies, or creating an external project, complete the
+selected path's prerequisites:
 
-Constraint skills are not implementation skills. When the request touches something a user sees, load `le-skills:building-accessible-ui` up front — see step 2.
+- Spike: the human partner approves the question and probe.
+- Bounded: the human partner approves the short in-chat design.
+- Architectural: the human partner reviews and approves the written spec
+  through the markdown-edit review gate, then reviews the written
+  implementation plan and selects its execution method. Conversational
+  design approval only permits writing the spec; written-spec approval
+  only permits invoking `le-skills:writing-plans`.
+
+A reply approves the stage actually presented. Approval of an idea or
+feature scope does not approve artifacts that do not exist yet. Resume
+at the earliest incomplete stage; do not turn one approval into permission
+to skip the rest of the selected path. Read-only project exploration is
+allowed while those prerequisites remain incomplete.
+
+Constraint skills are not implementation skills. When the request touches
+anything a user sees, load `le-skills:building-accessible-ui` on every
+path — spike, bounded, and architectural alike — before your first
+question; its component priority and personas change which questions are
+worth asking. Skip only for work with no user-visible surface.
 </HARD-GATE>
 
-## Anti-Pattern: "This Is Too Simple To Need A Design"
+## Three Paths
 
-Every project goes through this process. A todo list, a single-function utility, a config change — all of them. "Simple" projects are where unexamined assumptions cause the most wasted work. The design can be short (a few sentences for truly simple projects), but you MUST present it and get approval.
+Before your first question, classify the request and say the
+classification out loud — "this looks bounded, so I'll present a short
+design here rather than write a spec" — so your human partner can
+override it:
+
+- **Spike** — a feasibility question ("can we...", "is it possible...",
+  "quick and dirty is fine") whose output is an answer, not code you
+  keep. Present the question and what you'll try in 2-3 sentences, get
+  a nod, then find out as cheaply as correctness allows. No design
+  doc, no spec file. Report findings as a recommendation; anything you
+  built stays labeled throwaway.
+- **Bounded** — a well-scoped change to code that already exists in
+  this repo: a new flag, a small endpoint, a one-file fix.
+  Understanding the kind of app is not enough — bounded means the flow
+  you are changing is already here to read. If there is no existing
+  flow to change, the task is not bounded. Ask the clarifying
+  questions that matter, present a short design IN CHAT (a few
+  sentences to a few short paragraphs), and STOP. Implementation
+  starts only after your human partner says yes to that design — a
+  bounded task's approval is as hard a gate as an architectural
+  one. No spec file, no implementation plan document.
+- **Architectural** — new projects, new subsystems, changes that
+  restructure how components fit together or alter interfaces others
+  depend on. Follow the full process: questions, approaches, sectioned
+  design, written spec, then the `le-skills:writing-plans` skill.
+
+When in doubt between two paths, take the heavier one. The ratchet is
+one-way: hidden complexity discovered mid-task upgrades the path —
+stop, say so, and step up. Nothing downgrades mid-task.
+
+## Anti-Pattern: "Too Simple To Need Approval"
+
+Every path ends with your human partner approving the required design
+before implementation. A bounded change may need only two sentences in
+chat. A new todo-list project is architectural and requires the written
+spec and planning handoffs. Scale the artifact to the selected path;
+complete that path's reviews before implementation.
+
+## Red Flags
+
+| Thought | Reality |
+|---------|---------|
+| "This is too simple to need a design" | Follow the selected path: a bounded change gets a short chat design; an architectural change gets the written spec and planning handoffs. |
+| "I'll call it bounded and skip the spec" | Reaching for a label to skip work IS the doubt — take the heavier path. |
+| "It's bounded and the design is obvious — I'll start while they read it" | The gate is the approval, not the design's length. Present, then stop until you hear yes. |
+| "I understand this kind of app, so it's bounded" | Bounded measures the repo, not your familiarity. A new project has no existing flow — it is architectural. |
+| "The spike works, so I'll keep the code" | A spike's output is an answer. Keeping the code is a new request — classify it. |
+| "It grew, but I'm almost done — no need to re-classify" | Hidden complexity upgrades the path mid-task. Stop and say so. |
+| "They approved the spike, so the follow-up change is approved too" | Each task gets its own classification and its own approval. |
+| "It's a small UI tweak, skip the accessibility skill" | The skill loads on any path that touches UI; bounded is about the repo, not the checklist. |
 
 ## Checklist
 
-You MUST create a task for each of these items and complete them in order:
+Classify first, announce the path, then create a task for each item on
+your path and complete them in order.
 
+**Spike:**
+1. **Explore project context** — enough to frame the probe
+2. **Load UI constraints** — see the gate
+3. **Present question + probe plan** — 2-3 sentences
+4. **Get approval** — a nod is enough
+5. **Investigate** — as cheaply as correctness allows
+6. **Report findings** — a recommendation; label anything built as throwaway
+
+**Bounded:**
 1. **Explore project context** — check files, docs, recent commits
-2. **Load UI constraints** — if the request touches anything a user sees (component, screen, markup, styles, states, navigation), invoke `le-skills:building-accessible-ui` **in this same turn, before you ask your first question**. Its implementation priority (existing/KDS component first) and personas change which questions are worth asking and which approaches are viable — loading it after the question loop is too late. Skip only for work with no user-visible surface.
+2. **Load UI constraints** — see the gate
+3. **Ask clarifying questions** — one at a time, the ones that matter
+4. **Present short design in chat** — approach, files touched, testing
+5. **Get approval** — STOP and wait for an explicit yes; presenting the design and starting in the same breath is skipping the gate
+6. **Implement** — proceed with the normal development workflow (TDD applies); no spec file, no plan document
+
+**Architectural:**
+1. **Explore project context** — check files, docs, recent commits
+2. **Load UI constraints** — see the gate
 3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation
 5. **Present design** — in sections scaled to their complexity, get user approval after each section (for visual questions, use the Visual Companion — see below)
@@ -33,16 +147,38 @@ You MUST create a task for each of these items and complete them in order:
 8. **Review gate** — auto-launch `le-skills:requesting-markdown-edit` so the user edits the spec directly (see below)
 9. **Transition to implementation** — invoke le-skills:writing-plans skill to create implementation plan
 
-> **Visual support:** for questions where seeing beats reading (layouts, mockups, comparisons, polish), use the **Visual Companion** (see below) — live, in-repo prototypes rendered via `le-skills:driving-a-browser`. Decided per question; conceptual/scope questions stay in the terminal.
+> **Visual support (architectural path, steps 3-5):** for design questions
+> where seeing beats reading (layouts, mockups, comparisons, polish), use the
+> **Visual Companion** (see below) — live, in-repo prototypes rendered via
+> `le-skills:driving-a-browser`. Decided per question; conceptual/scope
+> questions stay in the terminal.
 
 ## Process Flow
 
 ```dot
 digraph brainstorming {
+    "Classify: spike / bounded / architectural" [shape=diamond];
+    "Hidden complexity? Upgrade path" [shape=box];
+
+    "Explore project context (spike)" [shape=box];
+    "Spike: probe touches UI?" [shape=diamond];
+    "Spike: invoke le-skills:building-accessible-ui" [shape=box];
+    "Present question + probe (2-3 sentences)" [shape=box];
+    "Human approves probe?" [shape=diamond];
+    "Investigate; report recommendation" [shape=doublecircle];
+
+    "Explore project context (bounded)" [shape=box];
+    "Bounded: design touches UI?" [shape=diamond];
+    "Bounded: invoke le-skills:building-accessible-ui" [shape=box];
+    "Ask clarifying questions (bounded)" [shape=box];
+    "Present short design in chat" [shape=box];
+    "Human approves design?" [shape=diamond];
+    "Implement via normal workflow (no spec, no plan doc)" [shape=doublecircle];
+
     "Explore project context" [shape=box];
-    "Ask clarifying questions" [shape=box];
     "Design touches UI?" [shape=diamond];
     "Invoke le-skills:building-accessible-ui" [shape=box];
+    "Ask clarifying questions" [shape=box];
     "Propose 2-3 approaches" [shape=box];
     "Present design sections" [shape=box];
     "User approves design?" [shape=diamond];
@@ -51,6 +187,28 @@ digraph brainstorming {
     "Markdown-edit review gate" [shape=box];
     "User approves spec?" [shape=diamond];
     "Invoke le-skills:writing-plans skill" [shape=doublecircle];
+
+    "Classify: spike / bounded / architectural" -> "Explore project context (spike)" [label="spike"];
+    "Classify: spike / bounded / architectural" -> "Explore project context (bounded)" [label="bounded"];
+    "Classify: spike / bounded / architectural" -> "Explore project context" [label="architectural"];
+    "Hidden complexity? Upgrade path" -> "Classify: spike / bounded / architectural";
+
+    "Explore project context (spike)" -> "Spike: probe touches UI?";
+    "Spike: probe touches UI?" -> "Spike: invoke le-skills:building-accessible-ui" [label="yes"];
+    "Spike: probe touches UI?" -> "Present question + probe (2-3 sentences)" [label="no"];
+    "Spike: invoke le-skills:building-accessible-ui" -> "Present question + probe (2-3 sentences)";
+    "Present question + probe (2-3 sentences)" -> "Human approves probe?";
+    "Human approves probe?" -> "Present question + probe (2-3 sentences)" [label="no, revise"];
+    "Human approves probe?" -> "Investigate; report recommendation" [label="yes"];
+
+    "Explore project context (bounded)" -> "Bounded: design touches UI?";
+    "Bounded: design touches UI?" -> "Bounded: invoke le-skills:building-accessible-ui" [label="yes"];
+    "Bounded: design touches UI?" -> "Ask clarifying questions (bounded)" [label="no"];
+    "Bounded: invoke le-skills:building-accessible-ui" -> "Ask clarifying questions (bounded)";
+    "Ask clarifying questions (bounded)" -> "Present short design in chat";
+    "Present short design in chat" -> "Human approves design?";
+    "Human approves design?" -> "Present short design in chat" [label="no, revise"];
+    "Human approves design?" -> "Implement via normal workflow (no spec, no plan doc)" [label="yes"];
 
     "Explore project context" -> "Design touches UI?";
     "Design touches UI?" -> "Invoke le-skills:building-accessible-ui" [label="yes"];
@@ -69,9 +227,21 @@ digraph brainstorming {
 }
 ```
 
-**The terminal state is invoking le-skills:writing-plans.** Do NOT invoke frontend-design, mcp-builder, or any other implementation skill. The ONLY skill you invoke *after* brainstorming is le-skills:writing-plans — `le-skills:building-accessible-ui` is loaded *during* design (step 2) and is not an exception to this.
+**Terminal states are path-bound.** Architectural: the ONLY skill you
+invoke after brainstorming is le-skills:writing-plans — never
+frontend-design, mcp-builder, or any other implementation skill;
+`le-skills:building-accessible-ui` is loaded *during* design and is not
+an exception to this. Bounded: after approval, implementation proceeds
+directly through the normal development workflow; no spec file, no plan
+document. Spike: the terminal state is a reported recommendation.
 
 ## The Process
+
+The subsections below serve the bounded and architectural paths (a
+spike stops at "present the probe, get a nod"). Sections from
+**Exploring approaches** onward are architectural-path depth — for
+bounded work, context plus a few questions plus a short in-chat design
+is the whole process.
 
 **Understanding the idea:**
 
@@ -88,6 +258,7 @@ digraph brainstorming {
 - Propose 2-3 different approaches with trade-offs
 - Present options conversationally with your recommendation and reasoning
 - Lead with your recommended option and explain why
+- YAGNI ruthlessly - remove unnecessary features from every approach and design
 
 **Presenting the design:**
 
@@ -110,7 +281,7 @@ digraph brainstorming {
 - Where existing code has problems that affect the work (e.g., a file that's grown too large, unclear boundaries, tangled responsibilities), include targeted improvements as part of the design - the way a good developer improves code they're working in.
 - Don't propose unrelated refactoring. Stay focused on what serves the current goal.
 
-## After the Design
+## After the Design (architectural path)
 
 **Documentation:**
 
@@ -155,15 +326,6 @@ Proceed to implementation once the user approves (interactive) or after self-rev
 - Invoke the le-skills:writing-plans skill to create a detailed implementation plan
 - Do NOT invoke any other skill. writing-plans is the next step.
 
-## Key Principles
-
-- **One question at a time** - Don't overwhelm with multiple questions
-- **Multiple choice preferred** - Easier to answer than open-ended when possible
-- **YAGNI ruthlessly** - Remove unnecessary features from all designs
-- **Explore alternatives** - Always propose 2-3 approaches before settling
-- **Incremental validation** - Present design, get approval before moving on
-- **Be flexible** - Go back and clarify when something doesn't make sense
-
 ## Autonomous Execution
 
 When running autonomously (instructed to run without a user, no interactive user — subagent dispatch or `--print` mode), the interactive gates don't apply as written, but the discipline does:
@@ -171,6 +333,10 @@ When running autonomously (instructed to run without a user, no interactive user
 - Clarifying questions → **document your assumptions explicitly** (what you know, what you're inferring, what you'd otherwise ask) and proceed.
 - Per-section design approval → **self-review** from a critical reader's perspective.
 - The markdown-edit review gate → **skip**; write the spec, self-review it, continue. The spec file remains for later human review.
+- Spike probe approval → **run the probe**; label everything built as throwaway and report the recommendation.
+- Bounded design approval → **self-review the design** as a critical reader, then implement; report the design alongside the result.
+
+Bounded and spike work still require the announced classification and the written-back understanding in the final report.
 
 Autonomous execution does not lower the design bar — YAGNI, alternatives considered, and clear unit boundaries still apply. If the request is fundamentally ambiguous in a way that changes what gets built, surface that in the spec's assumptions rather than guessing silently.
 

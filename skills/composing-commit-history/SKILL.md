@@ -1,6 +1,6 @@
 ---
 name: composing-commit-history
-description: Use when composing OR cleaning up commit history before review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill staged work without committing), or cleaning up messy history (squashing TDD red/green pairs, folding in fixup/lint/cleanup commits, splitting mixed concerns) into logical review units. The user invoking this skill is the explicit go-ahead to commit.
+description: Use when composing OR cleaning up commit history before review or a PR — creating logical commits from uncommitted staged/working changes (e.g. after an execution skill left work uncommitted), or cleaning up messy history (squashing TDD red/green pairs, folding in fixup/lint/cleanup commits, splitting mixed concerns) into logical review units. The user invoking this skill is the explicit go-ahead to commit.
 allowed-tools: Bash(git add:*), Bash(git commit:*), Bash(git reset:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git reflog:*)
 ---
 
@@ -12,13 +12,13 @@ Compose the commit history a **reviewer** wants to see, using `git reset --soft`
 
 **Core principle:** Commits should reflect logical units of change a reviewer can read independently, not the development process (or lack of commits) that produced them.
 
-This skill is the user-gated commit step. The execution skills (`writing-plans`, `subagent-driven-development`, `executing-plans`) deliberately **stage** work without committing; this is where that staged/working state becomes a clean history. Because the user invoked this skill, committing here is expected — it is not an auto-commit.
+This skill is the user-gated commit step. The execution skills (`subagent-driven-development`, `executing-plans`) deliberately leave work **uncommitted and unstaged** in the working tree, captured as patches under `.sdd/<plan>/`; this is where that working state becomes a clean history. Because the user invoked this skill, committing here is expected — it is not an auto-commit.
 
 ## When to Use
 
 Use whenever you need to turn the current branch state into review-ready commits. The starting point can be any of:
 
-- **No commits yet** — changes are sitting staged/unstaged/untracked against the base (an execution skill staged everything). Create the history from scratch.
+- **No commits yet** — changes are sitting staged/unstaged/untracked against the base (an execution skill left everything uncommitted and unstaged in the working tree). Create the history from scratch.
 - **Messy commits** — `git log --oneline <base>..HEAD` shows TDD red/green pairs, fixup/lint/cleanup commits, or mixed concerns. Reorganize into logical units.
 - **A mix** — some commits plus uncommitted changes.
 

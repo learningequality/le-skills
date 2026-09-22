@@ -7,27 +7,43 @@
 # diff it. The patch doubles as the durable record of what a stage did and as
 # the reviewer's read-once view of the change.
 #
-# Per-task baseline lives in .sdd/base-tree (a top-level run dir at the repo
-# root, freely editable and excluded from the snapshot below) and advances only
-# when a task is approved (--done). Task N's patch is therefore exactly that
-# stage's incremental work, not the cumulative branch diff.
+# Every output lands in the plan's workspace (sdd-workspace), written below as
+# <ws>. The per-task baseline lives in <ws>/base-tree — freely editable,
+# excluded from the snapshot below — and advances only when a task is approved
+# (--done). Task N's patch is therefore exactly that stage's incremental work,
+# not the cumulative branch diff. Every mode also records the snapshot it just
+# published as <ws>/<target>-reviewed-tree, which is what --fix diffs against.
 #
 # Usage:
-#   review-package N           Write .sdd/task-N.patch = diff(base, worktree).
-#                              Re-run freely during a review loop; the base
-#                              does not move until --done.
-#   review-package --done N    Same, then advance the baseline to this
-#                              snapshot. Run after task N's review is clean.
-#   review-package --final     Write .sdd/final-review.patch = the whole
-#                              branch's cumulative diff (HEAD..worktree), for
-#                              the final whole-branch review.
+#   review-package PLAN_FILE N         Write <ws>/task-N.patch =
+#                                      diff(base, worktree). Re-run freely
+#                                      during a review loop; the base does not
+#                                      move until --done. Capture fix rounds
+#                                      with --fix N: a plain N re-run
+#                                      re-records the reviewed tree, so the
+#                                      next --fix N comes out empty.
+#   review-package PLAN_FILE --done N  Same, then advance the baseline to this
+#                                      snapshot. Run after task N's review is
+#                                      clean.
+#   review-package PLAN_FILE --final   Write <ws>/final-review.patch = the
+#                                      whole branch's cumulative diff
+#                                      (HEAD..worktree), for the final
+#                                      whole-branch review.
+#   review-package PLAN_FILE --fix N|final
+#                                      Write <ws>/task-N-fix-R.patch (or
+#                                      final-fix-R.patch) = diff(reviewed,
+#                                      worktree): only what changed since that
+#                                      target's last review. R counts up per
+#                                      target. Exit 3 if nothing reviewed it
+#                                      yet.
 set -euo pipefail
 
+usage() {
+  echo "usage: review-package PLAN_FILE N | --done N | --final | --fix N|final" >&2
+}
+
 scratch() {
-  local d
-  d="$(git rev-parse --show-toplevel)/.sdd"
-  mkdir -p "$d"
-  printf '%s' "$d"
+  "${BASH:-bash}" "$(cd "$(dirname "$0")" && pwd)/sdd-workspace" "$1"
 }
 
 # Snapshot the working tree to a tree object via a throwaway index, leaving
@@ -35,9 +51,9 @@ scratch() {
 # .gitignore exactly as a commit would, minus the agent-scratch dirs below.
 #
 # Excluded: the dot-prefixed working dirs that skills write into during a run —
-# this run's own dir (.sdd, which holds the patches and base-tree) plus other
-# skills' dirs (.plans, .specs, .edits, .reviews). They are untracked and
-# unignored, so a plain `git add -A` would sweep them into every task patch.
+# the SDD workspace root (.sdd, which holds every plan's patches and base-tree)
+# plus other skills' dirs (.plans, .specs, .edits, .reviews). Whichever of them
+# no .gitignore covers would otherwise be swept into every task patch.
 # `,top` anchors each to the repo root regardless of cwd. docs/plans is a real
 # tracked location and is intentionally NOT excluded.
 # An :(exclude) pathspec naming an already-gitignored path makes `git add`
@@ -94,35 +110,71 @@ git rev-parse --verify --quiet HEAD >/dev/null || {
   exit 2
 }
 
-dir=$(scratch)
-head_tree=$(git rev-parse "HEAD^{tree}")
+if [ $# -lt 2 ]; then
+  usage
+  exit 2
+fi
+
+plan=$1
+shift
 
 mode=task
 n=""
-case "${1:-}" in
+case "$1" in
   --done)  mode=advance;  n=${2:-} ;;
+  --fix)   mode=fix;      n=${2:-} ;;
   --final) mode=final ;;
-  '')      echo "usage: review-package N | --done N | --final" >&2; exit 2 ;;
   --*)     echo "unknown option: $1" >&2; exit 2 ;;
   *)       n=$1 ;;
 esac
 
-if [ "$mode" != final ] && ! [[ "$n" =~ ^[0-9]+$ ]]; then
-  echo "usage: review-package N | --done N | --final" >&2
+if [ "$mode" = fix ]; then
+  if [ "$n" != final ] && ! [[ "$n" =~ ^[0-9]+$ ]]; then
+    usage
+    exit 2
+  fi
+elif [ "$mode" != final ] && ! [[ "$n" =~ ^[0-9]+$ ]]; then
+  usage
   exit 2
 fi
 
+dir=$(scratch "$plan")
+head_tree=$(git rev-parse "HEAD^{tree}")
+
 new_tree=$(snapshot_tree) || exit 1
 
-if [ "$mode" = final ]; then
-  base=$head_tree
-  out="$dir/final-review.patch"
-  title="Final review: whole-branch cumulative diff (HEAD..worktree)"
+if [ "$mode" = final ] || [ "$n" = final ]; then
+  target=final
 else
-  base=$(cat "$dir/base-tree" 2>/dev/null || printf '%s' "$head_tree")
-  out="$dir/task-${n}.patch"
-  title="Task ${n} patch: working-tree diff since the last approved task"
+  target="task-${n}"
 fi
+reviewed="$dir/${target}-reviewed-tree"
+
+case "$mode" in
+  fix)
+    if [ ! -s "$reviewed" ]; then
+      echo "no reviewed tree at ${reviewed} — package ${target} for review before --fix" >&2
+      exit 3
+    fi
+    base=$(cat "$reviewed")
+    shopt -s nullglob
+    rounds=("$dir/${target}-fix-"*.patch)
+    shopt -u nullglob
+    round=$(( ${#rounds[@]} + 1 ))
+    out="$dir/${target}-fix-${round}.patch"
+    title="Fix round ${round} for ${target}: diff since the last review"
+    ;;
+  final)
+    base=$head_tree
+    out="$dir/final-review.patch"
+    title="Final review: whole-branch cumulative diff (HEAD..worktree)"
+    ;;
+  *)
+    base=$(cat "$dir/base-tree" 2>/dev/null || printf '%s' "$head_tree")
+    out="$dir/${target}.patch"
+    title="Task ${n} patch: working-tree diff since the last approved task"
+    ;;
+esac
 
 {
   echo "# ${title}"
@@ -133,6 +185,8 @@ fi
   echo "## Diff"
   git diff -U10 "$base" "$new_tree"
 } > "$out"
+
+printf '%s' "$new_tree" > "$reviewed"
 
 if [ "$mode" = advance ]; then
   printf '%s' "$new_tree" > "$dir/base-tree"
