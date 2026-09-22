@@ -113,7 +113,7 @@ Order it: fast RED → **slow RED, output saved** → implement → fast GREEN �
 
 ## Commits Are User-Gated
 
-Plans **mark** logical checkpoints — review boundaries — they do not commit, and they do not prompt for commits. Never write a `git commit` command as a plan step, and never instruct the executor to commit or to ask the user to commit. A checkpoint marks where the executor pauses to review the work so far; *how* it captures that work for review (staging or a patch) is the executor's concern, not the plan's — do not prescribe `git add`. Whether and when the work becomes commits is the user's decision, made separately and later via le-skills:composing-commit-history.
+Plans **mark** logical checkpoints — review boundaries — they do not commit, and they do not prompt for commits. Never write a `git commit` command as a plan step, and never instruct the executor to commit or to ask the user to commit. A checkpoint marks a review boundary: the executor raises anything unexpected there and otherwise continues; *how* it captures that work for review (a patch) is the executor's concern, not the plan's — do not prescribe `git add`. Whether and when the work becomes commits is the user's decision, made separately and later via le-skills:composing-commit-history.
 
 ## Plan Document Header
 
@@ -130,6 +130,8 @@ Plans **mark** logical checkpoints — review boundaries — they do not commit,
 
 **Tech Stack:** [Key technologies/libraries]
 
+**Spec:** [path to the .specs/ design doc this plan implements; executors read both]
+
 ## Global Constraints
 
 [The spec's project-wide requirements — version floors, dependency limits,
@@ -137,12 +139,24 @@ naming and copy rules, platform requirements — one line each, with exact
 values copied verbatim from the spec. Every task's requirements implicitly
 include this section.]
 
+## Review Focus
+
+[The five input classes or failure modes the spec implies but no task's
+tests exercise that are most likely to bite a person using this software
+— one line each, naming the input or condition and the behavior a
+reasonable person would expect, most likely first. The spec is a vision
+document: it says what the software must do, not everything it will
+meet, and its silence on an input is not permission for that input to
+break the program. Write the list here, once, with the spec in front of
+you. Then, for each line, add the test that pins it to the task that
+owns the code, in that task's own step style.]
+
 ---
 ```
 
 ## Task Structure
 
-Describe each change and cite exact `file:line` locations. Include a code block only for genuinely novel or tricky logic — don't transcribe boilerplate the engineer can infer from the description and the surrounding code.
+Describe each change and cite exact `file:line` locations. Include a code block only for genuinely novel or tricky logic — don't transcribe boilerplate the engineer can infer from the description and the surrounding code. Give the exact command and its expected output for every verification step.
 
 ````markdown
 ### Task N: [Component Name]
@@ -219,18 +233,6 @@ Expected: PASS.
 - [ ] **Checkpoint:** review boundary covering the whole branch. Marker only — do not commit or prompt to commit.
 ````
 
-## Remember
-- Exact file paths and `file:line` references always
-- Describe the change; show code only when the logic is novel or tricky
-- Exact commands with expected output
-- DRY, YAGNI, TDD
-- No test step without a wrong implementation it would catch
-- Every `Expected: FAIL` is an assertion failure, never a missing name
-- Slow/live/manual baselines captured before the implementation step
-- Comments in plan code blocks: *why* only — they get copied verbatim
-- Last task is always the code self-review
-- Checkpoints are markers — never auto-commit
-
 ## Self-Review
 
 After writing the complete plan, look at the spec with fresh eyes and check the plan against it. This is a checklist you run yourself — not a subagent dispatch.
@@ -241,14 +243,16 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
 
-**4. Test value and ordering.** Per task:
+**4. Review Focus:** For each input class or failure mode the spec implies, is there a task whose tests exercise it? The five uncovered ones most likely to bite a person go in the Review Focus section, and each line there gets its test added to the owning task. An empty section means you checked and found none, not that you skipped the check.
+
+**5. Test value and ordering.** Per task:
 
 - For each test step, name the wrong implementation it catches. If the only answer is "the literal isn't typed yet," delete the step and set `Test: none — <reason>`.
 - Grep your own plan for `not defined`, `module not found`, `NameError`, `ImportError` in `Expected:` lines. Each is a missing skeleton step.
 - Any live run, manual QA, screenshot, or model-behavior check: is it above the implementation step? If not, move it up and add "save the output".
 - Any assertion on a rendered string: is construction conditional there? If not, cut it. If so, say in the step that it is an outcome measure over branching logic.
 
-**5. Terseness:** Apply le-skills:terse-writing across the whole plan — terse bullets, no restated context, cut hard. This covers the plan's prose **and every code block in it**: a comment you write into a snippet gets copied into the codebase verbatim, so hold it to the same bar — *why* only, nothing restating what the code does.
+**6. Terseness:** Apply le-skills:terse-writing across the whole plan — terse bullets, no restated context, cut hard. This covers the plan's prose **and every code block in it**: a comment you write into a snippet gets copied into the codebase verbatim, so hold it to the same bar — *why* only, nothing restating what the code does.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
@@ -268,16 +272,18 @@ After the user approves the plan, offer execution choice:
 
 **"Plan complete and saved to `.plans/<filename>.md`. Two execution options:**
 
-**1. Subagent-Driven (recommended)** - I dispatch a fresh subagent per task, review between tasks, fast iteration
+**1. Subagent-driven** - fresh implementer and reviewer per task, whole-branch review at the end; most thorough
 
-**2. Inline Execution** - Execute tasks in this session using executing-plans, batch execution with checkpoints
+**2. Inline** - I implement every task myself in this session, one fresh reviewer on the most capable tier at the end; cheapest; checkpoints raise only the unexpected
+
+**For this plan I recommend <one>, because <one sentence from the plan: interface coupling, task count, cost of a shipped mistake>.**
 
 **Which approach?"**
 
-**If Subagent-Driven chosen:**
+**If Subagent-driven chosen:**
 - **REQUIRED SUB-SKILL:** Use le-skills:subagent-driven-development
 - Fresh subagent per task + task review (spec + quality)
 
-**If Inline Execution chosen:**
+**If Inline chosen:**
 - **REQUIRED SUB-SKILL:** Use le-skills:executing-plans
-- Batch execution with checkpoints for review
+- Continuous execution, one fresh reviewer at the end; checkpoints raise only the unexpected
