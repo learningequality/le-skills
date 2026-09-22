@@ -71,6 +71,22 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
 - **screenshot** returns JSON with path, URL, title, and accumulated console messages (drained on each call).
 - **console** drains the same messages with no image. Use it for every console check that isn't paired with a visual one — a JS error is not a visual question, and routing the check through `screenshot` costs a PNG you then have to read.
+- **start --cdp-port N** exposes the session's browser for an ad-hoc Playwright script: `chromium.connect_over_cdp("http://127.0.0.1:N")`. `--port` is the daemon's own control port, not CDP.
+
+## Iframes
+
+Commands act on the main frame unless given `--frame`. Cross-origin and out-of-process iframes are reachable.
+
+- `frames` lists every frame's `index`, `name`, `url` and `parent` index.
+- `--frame F` on `click`, `fill`, `hover`, `scroll`, `wait`, `text`, `html`, `js` picks the frame whose name is `F`, else whose URL contains `F`. It errors if the URL match is ambiguous. The returned snapshot is of that frame.
+- `js --all-frames EXPR` evaluates in every frame and returns `[{name, url, value|error}]`.
+- Console messages from iframes land in the same buffer; `location.url` names the script that logged them.
+
+```bash
+drive-browser.py frames --session ID
+drive-browser.py js --session ID --frame /content/ "typeof window.API"
+drive-browser.py click --session ID --frame content "text=Next"
+```
 
 ## Console Output
 

@@ -36,9 +36,13 @@ cat > "$MOCK_DIR/gh" << 'MOCK_SCRIPT'
 #!/usr/bin/env bash
 # Mock gh: reads body from $MOCK_BODY_FILE, returns it as JSON
 # Handles: gh issue view <number> --json body
-# Handles: gh repo view --json owner --jq ...
+# Handles: gh repo view --json owner|defaultBranchRef --jq ...
 if [[ "$1" == "repo" ]]; then
-  echo "testowner"
+  if [[ "$*" == *defaultBranchRef* ]]; then
+    echo "default-branch"
+  else
+    echo "testowner"
+  fi
   exit 0
 fi
 body=$(cat "$MOCK_BODY_FILE")
@@ -53,15 +57,11 @@ run_with_body() {
   MOCK_BODY_FILE="$MOCK_BODY_FILE" PATH="$MOCK_DIR:$PATH" "$SCRIPT_UNDER_TEST" 123 2>/dev/null || true
 }
 
-# Run and assert exit code (for testing non-match returns exit 1)
-run_exits_nonzero() {
-  local body="$1"
+falls_back_to_default() {
+  local body="$1" result
   echo "$body" > "$MOCK_BODY_FILE"
-  if MOCK_BODY_FILE="$MOCK_BODY_FILE" PATH="$MOCK_DIR:$PATH" "$SCRIPT_UNDER_TEST" 123 2>/dev/null; then
-    return 1  # expected failure but got success
-  else
-    return 0  # correctly exited non-zero
-  fi
+  result=$(MOCK_BODY_FILE="$MOCK_BODY_FILE" PATH="$MOCK_DIR:$PATH" "$SCRIPT_UNDER_TEST" 123 2>/dev/null) || return 1
+  [[ "$result" == "default-branch" ]]
 }
 
 # --- Should match ---
@@ -167,34 +167,34 @@ Some description here.
 # --- Should NOT match ---
 
 test_no_match_prose() {
-  if run_exits_nonzero "No target branch here"; then
+  if falls_back_to_default "No target branch here"; then
     pass "no match: 'No target branch here'"
   else
-    fail "no match: 'No target branch here' -> should exit non-zero"
+    fail "no match: 'No target branch here' -> should fall back to default branch"
   fi
 }
 
 test_no_match_sentence() {
-  if run_exits_nonzero "The target branch is not specified"; then
+  if falls_back_to_default "The target branch is not specified"; then
     pass "no match: 'The target branch is not specified'"
   else
-    fail "no match: 'The target branch is not specified' -> should exit non-zero"
+    fail "no match: 'The target branch is not specified' -> should fall back to default branch"
   fi
 }
 
 test_no_match_empty() {
-  if run_exits_nonzero ""; then
+  if falls_back_to_default ""; then
     pass "no match: empty string"
   else
-    fail "no match: empty string -> should exit non-zero"
+    fail "no match: empty string -> should fall back to default branch"
   fi
 }
 
 test_no_match_no_field() {
-  if run_exits_nonzero "This issue is about branch management"; then
+  if falls_back_to_default "This issue is about branch management"; then
     pass "no match: 'branch management' without target"
   else
-    fail "no match: 'branch management' -> should exit non-zero"
+    fail "no match: 'branch management' -> should fall back to default branch"
   fi
 }
 

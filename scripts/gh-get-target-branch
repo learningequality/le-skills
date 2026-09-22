@@ -52,7 +52,7 @@ fi
 #   **Target Branch:** `release-0.17.x`
 #   | Target Branch | develop |
 #   Target_Branch: feature/my-thing
-BRANCH=$(echo "$BODY" | grep -oP -i 'target[\s_-]*branch[^a-zA-Z0-9_./-]*[:|][^a-zA-Z0-9_./-]*\K[a-zA-Z0-9_./-]+' | head -1)
+BRANCH=$(echo "$BODY" | grep -oP -i 'target[\s_-]*branch[^a-zA-Z0-9_./-]*[:|][^a-zA-Z0-9_./-]*\K[a-zA-Z0-9_./-]+' | head -1 || true)
 
 if [[ -n "$BRANCH" ]]; then
   echo "$BRANCH"

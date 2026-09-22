@@ -84,7 +84,7 @@ def format_table(schedule: dict, default_owner: str) -> str:
     overflow_issues = set(warnings.get("overflow", []))
 
     # Build header
-    header_parts = ["Issue", "⚪"] + columns
+    header_parts = ["Issue", "Track"] + columns
     header = "| " + " | ".join(header_parts) + " |"
 
     # Build separator
