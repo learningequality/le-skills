@@ -126,6 +126,8 @@ Echoes — each passes the full RED/GREEN ritual and proves nothing:
 
 Behavior is logic that could be wrong in more than one way. Restating a literal is not behavior.
 
+Then check the other direction: name a rewrite that keeps the behavior — other flags, another library, calls reordered. A test that rewrite breaks is pinning the implementation, however many bugs it also catches. An exact-command or exact-argv assertion is the common case: it checks the code against your belief about the tool, so a wrong belief passes.
+
 A rendered-string assertion earns its place only where construction is *conditional* and the assertion measures which branch was taken. Then the string is an outcome measure over real logic.
 
 #### No behavior, no test
@@ -341,6 +343,7 @@ Different failure: the cycle ran, but RED proved nothing.
 - `Expected: FAIL — not defined` / `module not found` / a collection or compile error
 - The assertion restates a literal, constant, or prompt string being added in the same change
 - You can't name a wrong implementation that would fail it
+- A rewrite that keeps the behavior would fail it
 - The only slow/live/manual check is scheduled after the implementation step
 - Reverting or stashing to observe a baseline
 - A behavioral claim ("the model stops emitting nitpicks") resting on a unit assertion that a string changed
@@ -390,6 +393,7 @@ Before marking work complete:
 
 - [ ] Every new behavior has a test; every change with no behavior has a stated reason for having none
 - [ ] For each test, you can name the wrong implementation it catches
+- [ ] No test fails under a rewrite that keeps the behavior
 - [ ] Watched each test fail before implementing
 - [ ] Each test failed on an **assertion**, not an unresolved name, import, or compile error
 - [ ] Every slow/live/manual baseline was captured *before* the implementation, and its output saved

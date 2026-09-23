@@ -43,6 +43,11 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
   is [backend-review.md](backend-review.md) *Tests* /
   [frontend-review.md](frontend-review.md) *Testing*'s catch; this is the
   case they miss.
+- **Pins the command, not its effect** — the expected value is the exact
+  argv, query, or call list the code builds for an external tool, so an
+  equivalent rewrite (other flags, reordered options) fails it and a wrong
+  belief about the tool passes it. Suggest running the real tool against a
+  local stand-in and asserting the state it leaves.
 - **Tests a self-evident or trivial change** — a string revert, a constant
   rename, an assertion mirroring a declaration.
 - **Tests behavior the PR deliberately deferred** — the PR description, a

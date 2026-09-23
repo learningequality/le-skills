@@ -52,8 +52,8 @@ agent's behavior (le-skills:writing-skills); prose for humans earns no
 test at all.
 
 **Your code, not the framework.** Test the contract your code makes at
-its boundaries — the route you register, the query you emit, the payload
-you produce. Upstream mechanics are their maintainers' tests to write
+its boundaries, by its effect — what the route responds, the rows the
+query returns, what the receiver does with the payload. Upstream mechanics are their maintainers' tests to write
 (the classic: asserting your router invokes a registered handler — that
 is the framework's test, not yours). When upstream behavior genuinely
 surprised you, write one narrow characterization test naming the
@@ -72,6 +72,10 @@ BEFORE writing the test body:
   "The source text changed"  → run the artifact and assert its effects
   Only intentional decisions → change detector; test the behavior
                                that depends on the decision
+
+  Name a rewrite that keeps the behavior (other flags, another library).
+  IF it fails the test:
+    Change detector — assert the outcome, not the command or call list
 
   Confirm the expected value is derived without the code under test.
   IF it reuses the code's logic or helpers:
@@ -109,6 +113,22 @@ vi.mock('ToolCatalog', () => ({
 
 // ✅ Mock only the slow server startup; the config write stays real
 vi.mock('MCPServerManager');
+```
+
+**A tool your code drives is the behavior.** When the code's job is
+running rsync, git, ffmpeg, or a database, a fake of that tool — or an
+assertion on the exact command — checks only your belief about what the
+tool does. Run the real tool against a local stand-in (temp dir, a shim
+on `PATH`, sqlite) and assert the state it leaves; skip where the tool
+is absent.
+
+```python
+# ❌ Passes whatever rsync actually does with these flags
+assert sync_argv(profile, src) == ["rsync", "-a", "--delete", ...]
+
+# ✅ Real rsync, local "remote"
+transport.sync()
+assert tree(box / "my-chef") == ["chef.py", "chefdata/tree.json"]
 ```
 
 **Make doubles specific.** When arguments, call counts, or ordering are
@@ -168,6 +188,11 @@ should fail for each realistic mutation:
 A mutation nothing catches marks the behavior as unprotected — or the
 test as tautological.
 
+Then the converse: rewrite the code without changing its behavior —
+equivalent flags, another library, reordered calls. Every test should
+still pass. One that fails is a change detector, and a test that pins
+the exact command catches every mutation while testing nothing.
+
 ## Quick Reference
 
 | When you... | Do |
@@ -181,13 +206,15 @@ test as tautological.
 | Build a mock response | Mirror the real structure completely |
 | Need cleanup only tests use | Put it in test utilities |
 | Watch mock setup balloon | Switch to an integration test with real components |
-| Finish a test file | Run the mutation check |
+| Test code that drives a tool | Run the real tool on a local stand-in |
+| Finish a test file | Run the mutation check, and its converse |
 
 ## Warning Signs
 
 - Setup and assertion share the same object, guaranteeing equality
 - The test can fail only through a panic, crash, or missing selector
 - The test fails on every intentional change, never on accidental breakage
+- The expected value is the exact command, query, or argv the code builds
 - Expected values are hidden behind loops, builders, or helpers
 - The test greps source text, or asserts a removed symbol stays removed
 - The test would still matter if only the framework remained

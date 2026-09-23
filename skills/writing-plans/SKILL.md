@@ -90,10 +90,11 @@ This is the shape for a task that adds behavior. It is not a shape to fill in re
 
 REQUIRED SUB-SKILL for the reasoning behind this section: le-skills:test-driven-development.
 
-Before writing a task's Step 1, answer: **what wrong implementation would this test catch?**
+Before writing a task's Step 1, answer two questions: **what wrong implementation would this test catch?** and **what rewrite that keeps the behavior would break it?** (other flags, another library, calls reordered).
 
-- **A real answer** → write the RED/GREEN steps, and say in Step 1 what behavior is asserted.
+- **A real answer to the first, none to the second** → write the RED/GREEN steps, and say in Step 1 what behavior is asserted.
 - **"It would catch the literal not being typed yet"** → there is no test here. Write `**Test:** none — <reason>` in the Files block and give the task verification steps only (run the existing suite, confirm no regressions).
+- **A rewrite breaks it** → the step pins the implementation. Assert the outcome instead. For code that drives an external tool (rsync, git, ffmpeg, a database), that means running the real tool against a local stand-in and asserting the state it leaves; an exact-command assertion checks only your belief about the tool. Where CI lacks the tool, the test skips there; that is no reason to fake it.
 
 Changes with no behavior to assert: static prompt or copy text, a constant's value, a config entry, a rename. A test that asserts a static string contains the words the same task just wrote into it fails at RED, passes at GREEN, and thereafter fails only when someone deliberately edits it. Mandating one in a plan manufactures a test the reviewer will flag as a defect.
 
@@ -221,7 +222,7 @@ The last task in every plan reviews what the plan produced. Verbosity accumulate
 
 - [ ] **Step 1: Comment pass.** Read every comment and docstring added across the branch. Apply le-skills:terse-writing: delete anything explaining *what* the code does — that is a signal to rename or extract instead. Keep only *why*: constraints, traps, ordering requirements, reasons the obvious approach fails. Delete change narration ("now also handles", "updated to"), banner comments, and commented-out code. Structured `:param`/`Args:`/`@returns` annotation stays; prose restating the signature goes.
 
-- [ ] **Step 2: Test-value pass.** For each test added, name the wrong implementation it catches. Delete any whose only failure mode is a literal not being typed yet.
+- [ ] **Step 2: Test-value pass.** For each test added, name the wrong implementation it catches, then a behavior-preserving rewrite. Delete any whose only failure mode is a literal not being typed yet; rewrite against the outcome any that the rewrite breaks.
 
 - [ ] **Step 3: Dead scaffolding.** Remove skeleton stubs never filled in, unused helpers, and imports left behind.
 
@@ -248,6 +249,7 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 **5. Test value and ordering.** Per task:
 
 - For each test step, name the wrong implementation it catches. If the only answer is "the literal isn't typed yet," delete the step and set `Test: none — <reason>`.
+- For each test step, name a behavior-preserving rewrite. If it breaks the test (an exact command, query, or call list), assert the outcome instead.
 - Grep your own plan for `not defined`, `module not found`, `NameError`, `ImportError` in `Expected:` lines. Each is a missing skeleton step.
 - Any live run, manual QA, screenshot, or model-behavior check: is it above the implementation step? If not, move it up and add "save the output".
 - Any assertion on a rendered string: is construction conditional there? If not, cut it. If so, say in the step that it is an outcome measure over branching logic.
