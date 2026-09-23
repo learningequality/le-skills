@@ -22,7 +22,7 @@ Create PRs using repository templates and monitor CI to completion.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
 7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews their own diff and writes the sections
 8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
-9. **Create PR** - final `AskUserQuestion` gate → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then `AskUserQuestion` → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`
 11. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
@@ -108,12 +108,23 @@ These shapes are load-bearing — match them exactly:
   - ❌ Inventing a navigation path you never loaded. A step that dead-ends costs the reviewer more than an absent section, and they cannot tell which kind they have.
   - If the change has not been exercised yet and something later will exercise it, leave the steps to whatever does. Say what is unverified in prose instead.
 
-Before presenting or creating anything, run these checks on the assembled body; fix and re-check on any hit:
+Before presenting or creating anything, run these checks on the assembled body and print a verdict line for each; fix and re-check on any hit:
 
-1. Search the body for each identifier (`#N`, task id, PR link). Each appears exactly once, in References.
-2. Look at the verification sentence. It is method names only — any digit in it is a hit.
-3. Take each fact and measurement in turn: it appears in exactly one section — a second statement of it anywhere is a hit.
-4. Count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
+1. **Identifiers only in References** — search the body for each identifier (`#N`, task id, PR link). Each appears exactly once, in References.
+2. **Verification is method names** — look at the verification sentence. Any digit in it is a hit.
+3. **One section per fact** — take each fact and measurement in turn: a second statement of it anywhere is a hit.
+4. **Sections at budget** — count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
+
+Each verdict line is `pass`, or the hit and what you changed:
+
+```
+Identifiers only in References — hit: "Fixes #4102" opened the Summary; moved to References
+Verification is method names — hit: "412 passed in 51s"; cut to "the full test suite"
+One section per fact — pass
+Sections at budget — pass
+```
+
+Write the verdicts by running the checks, not from memory of having drafted to the contract. Announcing that you will run them is not running them.
 
 **The membership test for every line:** the reviewer acts on it, or it is not in the body. Your process — hypotheses ruled out, approaches considered, TDD order, tool runs — is session history, not body content; it appears only as the method names in AI usage's second sentence.
 
@@ -133,7 +144,7 @@ The membership test governs the flag bullets, not just the steps. A named risk �
    - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, to the Body contract.
    - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
 3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
-4. **Final gate.** `AskUserQuestion`:
+4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; `AskUserQuestion`:
    - **Confirm and create PR** → `gh pr create --draft`.
    - **Edit body in browser** → `le-skills:requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
    - **Describe changes** → revise the relevant sections, re-present.
@@ -142,7 +153,7 @@ The membership test governs the flag bullets, not just the steps. A named risk �
 ### Fallbacks
 
 - **Exit 2 (tab closed)** → NOT approval. Offer: retry the UI, or build the body in chat.
-- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then re-read the assembled body against the contract before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. Same screenshot/a11y bar — no shortcuts because "no one is watching."
+- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then print the Body contract verdict lines before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. Same screenshot/a11y bar — no shortcuts because "no one is watching."
 - **User declines the UI** → chat fallback. ELICIT the Summary ("what's the motivation — why this change, why now?"); use their words. Never originate the WHY yourself. Draft only the sections they delegate.
 
 ### Override (narrow)
@@ -393,6 +404,8 @@ gh-ci wait
 - Skipping the compose UI for an interactive human because you "have all the context"
 - Skipping the compose UI and hand-authoring the whole body when a human is present
 - Running `gh pr create` before the author has explicitly approved the complete body
+- Presenting the assembled body with no verdict lines — a line per check, or the checks did not happen
+- Saying you will run the checks instead of running them
 - Treating "handle it" or "just open the PR" as permission to originate the Summary
 - Writing PR body without using the injected template
 - Using `gh pr checks` (broken with fine-grained PATs)
