@@ -9,6 +9,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 - **creating-pull-requests** - Create PRs with template discovery and CI monitoring
 - **github-pr-review** - Review PRs with full context from linked issues
 - **planning-iteration** - Visualize iteration work as a Gantt-style markdown table with dependency analysis
+- **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
 - **writing-github-issues** - Write issues iteratively with template and label discovery
 
 ## Installation
@@ -59,6 +60,8 @@ Repository:
  Read and Write access to issues and pull requests
 
 Preferably select "selected repositories" to limit access only to repositories that you will be directly working on.
+
+For triaging-sentry-issues, export `SENTRY_AUTH_TOKEN` in your shell profile: a [personal token](https://sentry.io/settings/account/api/auth-tokens/) with `org:read`, `project:read` and `event:read` only.
 
 ## Scripts
 
