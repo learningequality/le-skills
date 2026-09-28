@@ -17,50 +17,22 @@ checklist ("This is a checklist you run yourself — not a subagent dispatch")
 without deleting the files — so they are unreferenced upstream too. Do not
 restore them on the next vendor sync.
 
-`subagent-driven-development` further diverges: it never commits or stages.
-Each task's work is captured as an incremental patch in `.sdd/<plan>/`
-(via `scripts/review-package`), which is both the durable progress record and
-the reviewer's read-once diff — upstream's per-task commit model is not used.
-
 ### Divergences from upstream
 
-- **No rulings, no stall paragraph.** Upstream's "Rulings, not stalls" header,
-  `Ruling:` ledger lines, and its "Waiting on dispatched subagents" paragraph
-  are dropped. Every controller loop — pre-flight conflicts, the fix-loop
-  breaker, Final Review's Declined-to-Judge list — instead raises the finding
-  to the human and waits; it ends in a question, not a verdict.
-- **Workspace at `.sdd/<plan>/`**, not upstream's `.superpowers/sdd/<plan>/`.
-  `scripts/sdd-workspace` resolves it; ledger, briefs, reports, and patches all
-  live there.
-- **`review-package` is patch-based, not SHA-range-based.** Nothing is ever
-  committed, so it snapshots the working tree into a throwaway index and diffs
-  tree objects (`N`, `--done N`, `--fix N|final`, `--final`) instead of
-  diffing commit SHAs.
-- **`review-package` records `<target>-reviewed-tree` on every capture,
-  including a plain `N` re-run.** Between a task's review and its fix rounds,
-  capture with `--fix N` only — re-running plain `N` resets the reviewed tree
-  and the next `--fix N` comes out empty.
-- **Plan-move and `git gc` hazards are carried, not engineered away.** Moving
-  or renaming a plan file mid-run resolves to a different workspace with no
-  ledger and silently re-baselines to HEAD. `base-tree` and the
-  `*-reviewed-tree` files are tree objects reachable only from those workspace
-  files — `git gc --prune` between a review and its fix round can prune them
-  and break the diff; neither hazard is guarded against.
-- **`executing-plans` runs the patch model inline.** `task-done` runs the
-  task's tests, captures the patch via `review-package --done N`, and appends
-  the ledger completion line in one call, replacing upstream's separate
-  per-task commit.
-- **`Task <N>: resolved: <what you raised> — <the answer>` ledger line is
-  new**, written by both skills when a raise to the human is answered:
-  `executing-plans` on a plan/spec conflict, SDD at its plan-conflict route
-  and its tripped fix-loop breaker. Not in upstream.
-- **Upstream's `task-start` is not vendored.** It records HEAD as the task's
-  BASE SHA for a later commit-range diff; the patch model has no commits and
-  takes its baseline from `base-tree`.
-- **`final-reviewer-prompt.md` replaces upstream's
+- **`subagent-driven-development` is dropped**, with its workspace, ledger and
+  per-task patch scripts. Do not restore it on the next vendor sync:
+  `executing-plans` is the only executor, and it runs inline.
+- **`writing-plans` records decisions, not steps.** One checkbox per task;
+  no 2–5 minute steps, `Run`/`Expected` lines or mandatory `file:line`.
+- **`executing-plans` never commits or stages.** Progress is the plan's
+  checkboxes; the work stays in the working tree for
+  `composing-commit-history`.
+- **Raises end in a question, not a verdict.** Upstream's "Rulings, not
+  stalls" and `Ruling:` lines are dropped; a plan/spec conflict and the final
+  reviewer's Declined-to-Judge list go to the human.
+- **`executing-plans/final-reviewer-prompt.md` replaces upstream's
   `requesting-code-review/code-reviewer.md`** as the whole-branch review
-  template; both `executing-plans` and `subagent-driven-development` dispatch
-  it.
+  template.
 - **`brainstorming` loads `building-accessible-ui` on every UI-touching path.**
   Bounded and architectural checklists both insert a "Load UI constraints"
   step before the first question; architectural also keeps the
@@ -89,8 +61,7 @@ the reviewer's read-once diff — upstream's per-task commit model is not used.
 - License: MIT
 
 Vendored skills:
-`brainstorming`, `writing-plans`, `executing-plans`, `subagent-driven-development`,
-`dispatching-parallel-agents`, `test-driven-development`, `systematic-debugging`,
+`brainstorming`, `writing-plans`, `executing-plans`, `dispatching-parallel-agents`, `test-driven-development`, `systematic-debugging`,
 `verification-before-completion`, `writing-skills`.
 
 `SPDX-License-Identifier: MIT` — Copyright (c) 2025 Jesse Vincent.

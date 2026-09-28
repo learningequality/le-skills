@@ -84,7 +84,7 @@ Plans **mark** logical checkpoints — review boundaries — they do not commit,
 ````markdown
 # [Feature Name] Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use le-skills:subagent-driven-development (recommended) or le-skills:executing-plans to implement this plan task-by-task. Tick each task's checkbox (`- [x]`) when it is done.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use le-skills:executing-plans to implement this plan task-by-task. Tick each task's checkbox (`- [x]`) when it is done.
 
 **Goal:** [One sentence describing what this builds]
 
@@ -151,22 +151,4 @@ After the plan is written and self-reviewed, hand it to the user for direct edit
 
 ## Execution Handoff
 
-After the user approves the plan, offer execution choice:
-
-**"Plan complete and saved to `.plans/<filename>.md`. Two execution options:**
-
-**1. Subagent-driven** - fresh implementer and reviewer per task, whole-branch review at the end; most thorough
-
-**2. Inline** - I implement every task myself in this session, one fresh reviewer on the most capable tier at the end; cheapest; checkpoints raise only the unexpected
-
-**For this plan I recommend <one>, because <one sentence from the plan: interface coupling, task count, cost of a shipped mistake>.**
-
-**Which approach?"**
-
-**If Subagent-driven chosen:**
-- **REQUIRED SUB-SKILL:** Use le-skills:subagent-driven-development
-- Fresh subagent per task + task review (spec + quality)
-
-**If Inline chosen:**
-- **REQUIRED SUB-SKILL:** Use le-skills:executing-plans
-- Continuous execution, one fresh reviewer at the end; checkpoints raise only the unexpected
+After the user approves the plan, execute it: **REQUIRED SUB-SKILL:** le-skills:executing-plans.

@@ -31,7 +31,7 @@ def get_git_root() -> str:
 
 # Skill scratch directories — never surface these as reviewable changes, even when
 # not gitignored: .reviews (this tool), .edits (local-edit), .specs (brainstorming),
-# .plans (writing-plans), .sdd/.scratch (subagent-driven-development).
+# .plans (writing-plans), .sdd (retired plan workspaces), .scratch.
 SCRATCH_DIRS = (".reviews", ".edits", ".specs", ".plans", ".sdd", ".scratch")
 
 

@@ -12,7 +12,7 @@ Compose the commit history a **reviewer** wants to see, using `git reset --soft`
 
 **Core principle:** Commits should reflect logical units of change a reviewer can read independently, not the development process (or lack of commits) that produced them.
 
-This skill is the user-gated commit step. The execution skills (`subagent-driven-development`, `executing-plans`) deliberately leave work **uncommitted and unstaged** in the working tree, captured as patches under `.sdd/<plan>/`; this is where that working state becomes a clean history. Because the user invoked this skill, committing here is expected — it is not an auto-commit.
+This skill is the user-gated commit step. `executing-plans` deliberately leaves work **uncommitted and unstaged** in the working tree; this is where that working state becomes a clean history. Because the user invoked this skill, committing here is expected — it is not an auto-commit.
 
 ## When to Use
 
