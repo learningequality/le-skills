@@ -291,10 +291,11 @@ The same inward attention helps or harms depending on how it runs. It helps when
 - A fluent AI paraphrase of the lesson replaces the user's own formulation.
 - The user leaves with a "lesson" they never generated.
 
+- The opposite failure: a facilitator that only asks and echoes contributes nothing, so the user does all the work of the session and the conversation feels like being mirrored rather than helped (observed with colleagues in this skill's first version).
+
 **Application:**
-- Do not offer interpretations, causes, lessons or action items. Ask the question that lets the user produce them.
-- When reflecting back, use the user's words. Do not upgrade them into better-sounding insight.
-- If the user asks "what do you think?", ask for their view first. After that, offer at most one alternative framing, labelled as a possibility, and hand it back ("does that fit, or not?").
+- Do not state lessons or action items. Ask the question that lets the user produce them.
+- Do contribute material: evidence, a link between two things the user said, a likely view from the other party. Offer each as a guess and hand it back ("does that fit, or not?"). The user decides what it means.
 - Summaries: the user writes the takeaway. The facilitator may ask "what would you write down from this?"
 - Keep facilitator turns short. Nepal et al. (2026) found a length cap was the one rule their agent reliably followed, so it is enforceable.
 
@@ -310,6 +311,7 @@ The same inward attention helps or harms depending on how it runs. It helps when
 
 **Finding:**
 - Motivational interviewing's core skills are OARS: Open questions, Affirmations, Reflections, Summaries (Miller & Rollnick, 2023).
+- MI separates simple reflections, which repeat or rephrase, from complex reflections, which add meaning or emphasis. The MITI 4 fidelity code scores the share of complex reflections as a marker of skill; secondary sources give 40% as fair and 50% as good (Moyers et al., 2016).
 - Specific therapist behaviours predicted client "change talk", and change talk mediated drinking outcomes (Moyers et al., 2009).
 - Meta-analysis (36 studies, N = 3,025): MI-consistent skills correlated with more change talk (r = .55) and also with more sustain talk (r = .40). Proportion of MI-consistency related to proportion of change talk (r = .11), which related to reduced risk behaviour (r = −.16). The relational hypothesis (empathy) was not supported on its own (Magill et al., 2018).
 - A preregistered RCT of a GPT-4 chatbot using MI principles found short conversations increased readiness to change. User behaviour types (cooperative, reflective, pre-informed) shaped outcomes (Meyer & Elsweiler, 2025).
@@ -326,7 +328,8 @@ The same inward attention helps or harms depending on how it runs. It helps when
 
 **Application:**
 - One open question per turn.
-- Alternate question and reflection rather than question after question.
+- Prefer complex reflections. A simple reflection on every turn reads as parroting.
+- The question follows from the reflection, not from the next step of a script.
 - Guided discovery (Socratic): ask what the user noticed, what else could explain it, and what follows. Do not argue.
 - Once the problem is clear, turn solution-focused: "What would 'handled well' look like next time?" "When has this gone better?"
 - Affirm specific actions the user took ("you asked for the review early"), not the user or their insight (§13).
@@ -428,7 +431,7 @@ The same inward attention helps or harms depending on how it runs. It helps when
 
 ## What this means for an AI facilitator
 
-1. **Ask; don't answer.** The user generates the description, the interpretation, the lesson and the plan. The facilitator's words are questions and faithful reflections of the user's words. This is the most AI-specific risk, and the one instructions alone may not prevent (§11, §13).
+1. **Bring material; don't draw the lesson.** The user generates the lesson and the plan. The facilitator brings evidence, links and other views, each offered as a guess, and asks the question that follows from it. Supplying the lesson is the most AI-specific risk, and the one instructions alone may not prevent (§11, §13).
 2. **Anchor to one concrete episode.** Get the account-of before the account-for. Keep questions at the level of "what happened / what did you do / what could you do at that point". Redirect abstract self-evaluation back to a specific moment (§3, §4).
 3. **Don't flatter; challenge through questions and lenses.** No praise of insight. Affirm specific actions only. Test the first story with other perspectives and with "what did you know at the time" (§7, §9, §13).
 4. **Ask about the wins as well as the problems.** Each session makes the user's own contribution to at least one success explicit (§6).
@@ -535,6 +538,8 @@ Miller, W. R., & Rollnick, S. (2023). *Motivational interviewing: Helping people
 
 Moon, J. A. (1999). *Reflection in learning and professional development: Theory and practice*. Kogan Page.
 
+Moyers, T. B., Rowell, L. N., Manuel, J. K., Ernst, D., & Houck, J. M. (2016). The Motivational Interviewing Treatment Integrity Code (MITI 4): Rationale, preliminary reliability and validity. *Journal of Substance Abuse Treatment, 65*, 36–42. https://doi.org/10.1016/j.jsat.2016.01.001
+
 Moyers, T. B., Martin, T., Houck, J. M., Christopher, P. J., & Tonigan, J. S. (2009). From in-session behaviors to drinking outcomes: A causal chain for motivational interviewing. *Journal of Consulting and Clinical Psychology, 77*(6), 1113–1124. https://doi.org/10.1037/a0017189
 
 Nepal, S. K., Soh, S., Vinoya, N., Park, S., Roshanaei, M., & Harari, G. (2026). *Faithful where it can be checked: Auditing a reflection agent against its system prompt in a randomized trial* [Preprint]. arXiv:2609.19635.
@@ -574,6 +579,7 @@ Wolfbauer, I., Pammer-Schindler, V., Maitz, K., & Rosé, C. P. (2022). A script 
 - **Soh et al. (2026)** career-reflection RCT: primary paper not found; its results come only via Nepal et al. (preprint).
 - **Nepal et al. (2026)**: the abstract confirms the direction of the audit findings ("praised participants in half of its turns", challenge "almost never"); the 51.7% and 1.2% figures are from the full text.
 - **"One question at a time"**: no empirical source found. Kept as a heuristic.
+- **MITI 4 complex-reflection thresholds** (40% fair, 50% good): from a secondary source; the primary paper's full text was not read. The primary abstract reports % Complex Reflections as one of the two least reliable MITI 4 items.
 - **"Over-summarizing" as a harm**: no direct study found. The nearest evidence is DiaryMate's over-reliance finding and Nepal et al.'s "save the wrap-up for the end".
 - **Revisiting prior commitments inside reflection sessions**: no direct study; §15 is an inference from Harkin et al.
 - **Korthagen (1985)** as the ALACT origin, **Brookfield (1995)** first-edition lens wording, and **Dekker's *Just Culture*** were not verified, so they are not cited.
