@@ -11,7 +11,9 @@ This adds the opposite direction; both are live at once.
 - **Fails when the behavior breaks, passes when it works** — a test that earns
   its keep this way is not a finding, however small the behavior. Behavior is
   logic that could be wrong in more than one way; restating a literal value is
-  not behavior, and the rules below still reach it.
+  not behavior, and the rules below still reach it. An assertion that also
+  passes after a plausible wrong change does not earn it: see
+  **Assertion too weak to fail**.
 
 ## Prefer
 
@@ -43,6 +45,16 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
   is [backend-review.md](backend-review.md) *Tests* /
   [frontend-review.md](frontend-review.md) *Testing*'s catch; this is the
   case they miss.
+- **Assertion too weak to fail** — the assertion still passes after a
+  plausible wrong change: wrong element, wrong container, wrong count, the
+  label rendered somewhere else. Name that change, or don't flag. Ask for the
+  narrowest check that pins the behavior: role plus accessible name inside the
+  region under test, a count, or an absence. Bare text presence anywhere in
+  the document (e.g. `getByText(label)` + `toBeInTheDocument()`) is
+  acceptable only when nothing more specific exists.
+  Not findings under this rule: assertions that text is **absent**,
+  single-match `getByRole` with an accessible name, and any query inside
+  `within(...)`. Other rules in this file still apply to them.
 - **Pins the command, not its effect** — the expected value is the exact
   argv, query, or call list the code builds for an external tool, so an
   equivalent rewrite (other flags, reordered options) fails it and a wrong
