@@ -191,7 +191,11 @@ null-branch style bindings as overriding hover/computed classes.
   (`screen.getByRole('button', { name })`).
 - **Raw DOM assertions** (`.classList.contains`, `.textContent`, `.disabled`) —
   use jest-dom matchers (`toBeDisabled()`, `toHaveTextContent()`,
-  `toBeInTheDocument()`); already set up, no import.
+  `toBeInTheDocument()`); already set up, no import. A text query plus
+  `toBeInTheDocument()` proves the text exists somewhere, not where or in what:
+  flag only when you can name the wrong change it survives; then prefer role +
+  `name` (add `within(...)` when the render holds other regions;
+  [query priority](https://testing-library.com/docs/queries/about/#priority)).
 - **Hard-coded translated text in a query** (`getByText('You have reached…')`)
   — reference the translation function instead
   (`getByRole('button', { name: deleteAction$() })`). Test-data literals go in a
@@ -205,7 +209,7 @@ null-branch style bindings as overriding hover/computed classes.
   "renders without throwing" smoke test.
 
 Those rules cover how a test is written; [test-value.md](test-value.md) covers
-whether it was worth writing.
+whether it was worth writing, including **Assertion too weak to fail**.
 
 ## Output discipline
 
