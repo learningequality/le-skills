@@ -1,7 +1,7 @@
 ---
 name: writing-github-issues
 description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
-allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bash(gh-label-list)
+allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bash(gh-label-list), Bash(gh-set-issue-type:*), Bash(gh-set-issue-field:*), Bash(gh-add-sub-issue:*), Bash(gh-add-blocked-by:*)
 ---
 
 # Writing GitHub Issues
@@ -98,6 +98,7 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
 6. **Create issue** - Use approved body with `gh issue create --body`
 7. **Set issue type** - If the template frontmatter from step 2 has a `type:` field, run `gh-set-issue-type <issue-ref> <type>` with that value. If there's no `type:` field in the frontmatter, skip this step — do NOT read the template file directly to find one, and do NOT guess.
 8. **Use scripts for relationships** - Parent/child and blocking via `gh-add-sub-issue` and `gh-add-blocked-by`
+   - **Learning Equality repos: set Importance and Urgency** with `gh-set-issue-field` once relationships exist, since Urgency depends on the parent. See `references/importance-and-urgency.md`.
 9. **Multi-issue? Run audit** - If multiple related issues were created in this session, use `sub-issue-audit` to catch cross-cutting gaps
 
 ## Fetching Template Content
@@ -732,6 +733,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 **Helper scripts:**
 - `gh-get-issue-template <template-name>` - Fetch issue template body by name
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
+- `gh-set-issue-field <issue-ref> <field> <option>` - Set Importance or Urgency
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship
 - `gh-add-blocked-by <blocked-issue> <blocker-issue>` - Add blocking relationship
 - `le-skills:extracting-design-checklists` - Convert design spec images into verifiable visual checklists
