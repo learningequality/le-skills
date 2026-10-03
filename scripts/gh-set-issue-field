@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Sets a single-select org issue field (e.g. Importance, Urgency) on a GitHub issue
+# Usage: gh-set-issue-field <issue-ref> <field-name> <option-name>
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Example: gh-set-issue-field kolibri#123 Importance High
+#
+# Uses POST, which leaves the issue's other field values untouched; PUT replaces them all.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
+if [[ $# -ne 3 ]]; then
+  echo "Usage: gh-set-issue-field <issue-ref> <field-name> <option-name>" >&2
+  echo "Examples:" >&2
+  echo "  gh-set-issue-field 123 Importance High" >&2
+  echo "  gh-set-issue-field studio#123 Urgency Low" >&2
+  exit 1
+fi
+
+ISSUE_REF="$1"
+FIELD_NAME="$2"
+OPTION_NAME="$3"
+
+PARSED=$(parse_issue_ref "$ISSUE_REF") || exit 1
+read -r REPO NUMBER <<< "$PARSED"
+
+if [[ "$REPO" != "-" ]]; then
+  OWNER=$(echo "$REPO" | cut -d'/' -f1)
+  DISPLAY_REF="${REPO}#${NUMBER}"
+else
+  REPO="{owner}/{repo}"
+  OWNER="{owner}"
+  DISPLAY_REF="#${NUMBER}"
+fi
+
+FIELDS=$(gh api "orgs/$OWNER/issue-fields") || {
+  echo "Error: Could not fetch issue fields for organization '$OWNER'" >&2
+  echo "A fine-grained token needs the organization 'Issue fields' read permission" >&2
+  exit 1
+}
+
+FIELD=$(echo "$FIELDS" | jq -c --arg name "$FIELD_NAME" '
+  .[] | select(.data_type == "single_select" and (.name | ascii_downcase) == ($name | ascii_downcase))
+')
+
+if [[ -z "$FIELD" ]]; then
+  echo "Error: Single-select issue field '$FIELD_NAME' not found" >&2
+  echo "Available fields:" >&2
+  echo "$FIELDS" | jq -r '.[] | select(.data_type == "single_select") | .name' | sed 's/^/  - /' >&2
+  exit 1
+fi
+
+OPTION=$(echo "$FIELD" | jq -r --arg name "$OPTION_NAME" '
+  .options[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) | .name
+')
+
+if [[ -z "$OPTION" ]]; then
+  echo "Error: Option '$OPTION_NAME' not found on field '$FIELD_NAME'" >&2
+  echo "Available options:" >&2
+  echo "$FIELD" | jq -r '.options[].name' | sed 's/^/  - /' >&2
+  exit 1
+fi
+
+echo "$FIELD" | jq --arg option "$OPTION" '{issue_field_values: [{field_id: .id, value: $option}]}' \
+  | gh api -X POST "repos/$REPO/issues/$NUMBER/issue-field-values" --input - > /dev/null
+
+echo "Set $(echo "$FIELD" | jq -r '.name') to '$OPTION' on $DISPLAY_REF"
