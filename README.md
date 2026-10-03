@@ -54,7 +54,7 @@ Documentation for this feature is poor, but there is a description of how to do 
 It needs these permissions:
 
 Organization:
- Read access to issue types
+ Read access to issue fields and issue types
 
 Repository:
  Read access to actions, code, commit statuses, and metadata
@@ -71,7 +71,7 @@ This plugin includes helper scripts. Each skill looks for these scripts in the p
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `gh-get-issue-template` - Fetch issue template body by name
 - `gh-ci {status,wait,failures,logs}` - CI monitoring
-- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-complexity` - Issue management
+- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-field`, `gh-set-issue-complexity` - Issue management
 - `gh-plan-iteration`, `gh-format-iteration-table` - Iteration planning and visualization
 - `lib/gh-issue-lib.sh` - Shared library for issue operations (flexible reference parsing)
 
