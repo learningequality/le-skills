@@ -46,15 +46,26 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
   [frontend-review.md](frontend-review.md) *Testing*'s catch; this is the
   case they miss.
 - **Assertion too weak to fail** — the assertion still passes after a
-  plausible wrong change: wrong element, wrong container, wrong count, the
-  label rendered somewhere else. Name that change, or don't flag. Ask for the
-  narrowest check that pins the behavior: role plus accessible name inside the
-  region under test, a count, or an absence. Bare text presence anywhere in
-  the document (e.g. `getByText(label)` + `toBeInTheDocument()`) is
-  acceptable only when nothing more specific exists.
-  Not findings under this rule: assertions that text is **absent**,
-  single-match `getByRole` with an accessible name, and any query inside
-  `within(...)`. Other rules in this file still apply to them.
+  plausible wrong change: wrong element, wrong container, wrong count. Name
+  that change, or don't flag. Ask for the most specific check that pins the
+  behavior ("a bare `toBeInDocument` assertion is incredibly weak",
+  kolibri#15466).
+  - **Presence found by text alone is always a finding** — `getByText`,
+    `findByText`, or `getAllByText` with `toBeInTheDocument()`,
+    `toBeVisible()`, or `.length > 0` / `toBeGreaterThan(0)`. The wrong change
+    is given: the text rendered elsewhere, or on the wrong element ("this
+    could also pass, if 'english' just happens to be anywhere in the page",
+    kolibri#14376). `toBeVisible()` is no stronger than
+    `toBeInTheDocument()`. A repo's own docs using the pattern (Kolibri's
+    `unit_testing.rst`) don't exempt it.
+  - Suggest the first that fits
+    ([query priority](https://testing-library.com/docs/queries/about/#priority)):
+    a role query with `name` (plus `level` for headings); scoping with
+    `within(...)`; `getByTestId` + `toHaveTextContent` (adding a
+    `data-testid` is fine); the exact value, not a regex like `/ago$/`.
+  - Not findings under this rule: assertions that text is **absent**,
+    single-match `getByRole` with an accessible name, and any query inside
+    `within(...)`. Other rules in this file still apply to them.
 - **Pins the command, not its effect** — the expected value is the exact
   argv, query, or call list the code builds for an external tool, so an
   equivalent rewrite (other flags, reordered options) fails it and a wrong
