@@ -84,9 +84,7 @@ gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --outp
 
 Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
 
-**Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria produced by `extracting-design-checklists`), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
-
-If design mockups exist but no Design Checklist was written, consider running `le-skills:extracting-design-checklists` on the mockup images to produce one before Phase 3.
+**Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
 
 ### CI Status (check early)
 
@@ -302,11 +300,7 @@ If the manifest contains any `images`, `videos`, or `external_videos`, follow Pa
 
 Read each image path from the manifest's `images` array with the Read tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
 
-**Design spec verification (when design mockups or Design Checklist exist in linked issues):**
-
-If a Design Checklist exists, use `le-skills:ui-design-verification` in **checklist mode** — verify each item against the PR screenshots or the running app. If only design mockup images exist (no checklist), use **comparison mode** with the multi-pass methodology (content → layout → typography → colors → spacing → states).
-
-Design verification findings are inline review comments with severity labels. Content and layout mismatches (wrong labels, missing elements, different structure) are typically **blocking**. Imprecise matches that need DOM verification are **suggestion** until confirmed.
+**Design mockups or a Design Checklist in linked issues?** Follow [design-verification.md](design-verification.md) — checklist mode if a checklist exists, comparison mode otherwise.
 
 **General visual inspection (always, regardless of design specs):**
 - Visual completeness — does the UI look finished, or are there missing elements?

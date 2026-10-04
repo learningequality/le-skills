@@ -22,6 +22,9 @@ restore them on the next vendor sync.
 - **`subagent-driven-development` is dropped**, with its workspace, ledger and
   per-task patch scripts. Do not restore it on the next vendor sync:
   `executing-plans` is the only executor, and it runs inline.
+- **The vendored list below is exhaustive.** Upstream skills not on it were
+  dropped deliberately; do not add them on the next vendor sync, and strip
+  references to them from vendored files.
 - **`writing-plans` records decisions, not steps.** One checkbox per task;
   no 2–5 minute steps, `Run`/`Expected` lines or mandatory `file:line`.
 - **`executing-plans` never commits or stages.** Progress is the plan's
@@ -61,8 +64,8 @@ restore them on the next vendor sync.
 - License: MIT
 
 Vendored skills:
-`brainstorming`, `writing-plans`, `executing-plans`, `dispatching-parallel-agents`, `test-driven-development`, `systematic-debugging`,
-`verification-before-completion`, `writing-skills`.
+`brainstorming`, `writing-plans`, `executing-plans`, `test-driven-development`, `systematic-debugging`,
+`writing-skills`.
 
 `SPDX-License-Identifier: MIT` — Copyright (c) 2025 Jesse Vincent.
 Full text: <https://github.com/obra/superpowers/blob/main/LICENSE>
@@ -155,8 +158,7 @@ normalization below as spurious output.
 
 - **DELETED: `references/specs-documentation.md`, `.template.md`, `.example.md`**
   (289 lines). Do not restore on the next vendor sync. The spec-writing workflow
-  is owned by `le-skills:extracting-design-checklists` and
-  `writing-github-issues`; the template and example also model an
+  is owned by `le-skills:writing-github-issues`; the template and example also model an
   `@axe-core/playwright` suite, which contradicts `references/testing.md`'s
   browser-audit gate after the testing rewrite above. `SKILL.md`'s
   "Specs/Documentation" checklist item — the only reference to the trio — is

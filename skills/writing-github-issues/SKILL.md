@@ -172,8 +172,6 @@ Does this capture it?"
 - When creating sub-tasks, include relevant image URLs in a "Design Spec" section
 - Use GitHub image URLs directly (e.g., `https://github.com/user-attachments/assets/...`)
 
-**Extract a Design Checklist when design specs are present.** If the issue includes design mockups (images, Figma exports, screenshots), use `le-skills:extracting-design-checklists` to produce a structured, verifiable visual checklist. Add it as a **Design Checklist** section after Acceptance Criteria. This gives implementers specific visual targets and reviewers a verification list.
-
 **Counter-rationalizations:**
 - "I can draft something reasonable" → Your guess ≠ their intent. Ask.
 - "Asking slows things down" → Rework from wrong assumptions is slower.
@@ -480,19 +478,7 @@ After going through all template sections, always add:
 
 ## Design Checklist - When Design Specs Exist
 
-**If the issue has design mockups attached (images, Figma exports, screenshots), add a Design Checklist section after Acceptance Criteria.**
-
-Use `le-skills:extracting-design-checklists` to produce it. The checklist covers visual properties only (colors, typography, spacing, layout, states) — behavioral criteria stay in Acceptance Criteria.
-
-```markdown
-## Acceptance Criteria
-- [ ] [Behavioral criteria here]
-
-## Design Checklist
-[Output of extracting-design-checklists skill]
-```
-
-**Why separate from AC:** Visual properties are mechanically verifiable via DOM inspection and screenshots. Mixing them with behavioral AC dilutes both. Keeping them separate lets reviewers use `le-skills:ui-design-verification` to systematically verify the design checklist during PR review.
+**Design mockups attached (images, Figma exports, screenshots)?** Read `references/design-checklist.md` and add a Design Checklist section after Acceptance Criteria.
 
 ## Specific Enough to Implement
 
@@ -715,7 +701,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - [ ] Included design spec images from parent issue where relevant
 
 **Design:**
-- [ ] If design specs are present, extracted Design Checklist via `extracting-design-checklists`
+- [ ] If design specs are present, built Design Checklist per `references/design-checklist.md`
 - [ ] Design Checklist is in a separate section from Acceptance Criteria
 - [ ] Visual properties only in Design Checklist (no behavioral criteria)
 
@@ -736,4 +722,3 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - `gh-set-issue-field <issue-ref> <field> <option>` - Set Importance or Urgency
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship
 - `gh-add-blocked-by <blocked-issue> <blocker-issue>` - Add blocking relationship
-- `le-skills:extracting-design-checklists` - Convert design spec images into verifiable visual checklists

@@ -54,4 +54,4 @@ Then say so explicitly and mark the work **unaudited**, reporting **the last com
 - List anything left unfixed, with the reason.
 - Never claim the output is "fully accessible" — state what was addressed and what was not.
 
-Conformance to a design spec is a separate check, owned by `le-skills:ui-design-verification`.
+Conformance to a design spec is a separate check: when building from one, verify your work per [design-verification.md](../../github-pr-review/design-verification.md).

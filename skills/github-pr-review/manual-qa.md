@@ -67,8 +67,8 @@ Before opening a browser, build a test plan from PR context:
 1. **PR description** — stated changes and expected behavior
 2. **Linked issue acceptance criteria** — specific behaviors to verify
 3. **Design specs from linked issues** — when the linked issue carries visual designs, they are your visual acceptance criteria, and a checklist makes them mechanically verifiable:
-   - If the issue has a **Design Checklist** (structured, verifiable criteria from `le-skills:extracting-design-checklists`, surfaced in Phase 1), it is your primary QA target — each item becomes a check against the running app, turning subjective "does it look right?" into mechanical "does this property match?".
-   - If the issue has design mockups/screenshots but **no** checklist, run `le-skills:extracting-design-checklists` on those images first to produce one, then QA against it.
+   - If the issue has a **Design Checklist** (structured, verifiable criteria, surfaced in Phase 1), it is your primary QA target — each item becomes a check against the running app, turning subjective "does it look right?" into mechanical "does this property match?".
+   - If the issue has design mockups/screenshots but **no** checklist, build one from those images first per [design-checklist.md](../writing-github-issues/references/design-checklist.md), then QA against it.
    - Plan a scenario per checklist item (or per mockup) that navigates to the view and captures a screenshot for comparison.
 4. **Diff analysis** — trace changed components to their routes, identify affected pages and user interactions
 
@@ -86,7 +86,7 @@ Use the `driving-a-browser` skill's session workflow: start session → auth (if
 For each scenario:
 - **Use the snapshot** from each interaction command to navigate and verify page structure — including to confirm an interaction did what it should (row gone, dialog open, field cleared, button now disabled). The snapshot answers structural questions; a screenshot is not needed for them.
 - **Screenshot when appearance is the question** — layout, spacing, styling, colour, visual state, or anything you must compare against a design spec. Capture before/after pairs for those, and read them. Reading a capture puts ~1,700 tokens into context that every later turn re-reads, so read the ones you need to *look* at, not every state you pass through.
-- **Verify against the design spec** — when a Design Checklist or design mockups exist (Step 1), verify each captured state against them. With a checklist, work item by item — this is `le-skills:ui-design-verification` in checklist mode; DOM-inspect actual values where the checklist specifies exact measurements (spacing, color, size). With mockups only, compare each screenshot for missing elements, wrong layout, incorrect spacing, color mismatches, and missing states. Any discrepancy is a finding.
+- **Verify against the design spec** — when a Design Checklist or design mockups exist (Step 1), verify each captured state per [design-verification.md](design-verification.md). Any discrepancy is a finding.
 - **Record video** when the scenario involves animations, transitions, or multi-step interactions — use the `driving-a-browser` skill's `video` command
 - **Check console output** with `drive-browser.py console` after each significant interaction — it drains the same messages a screenshot would, without the image. Only read it from screenshot JSON when you were taking that screenshot anyway (both drain the buffer; don't call both)
 - **Run `a11y` audit** after reaching each significant UI state
