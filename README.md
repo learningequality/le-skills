@@ -8,7 +8,6 @@ GitHub workflow skills for Claude Code by Learning Equality.
 - **building-accessible-ui** - Build and review UI to WCAG 2.2 AA: names and roles, keyboard and focus, contrast, live regions
 - **creating-pull-requests** - Create PRs with template discovery and CI monitoring
 - **github-pr-review** - Review PRs with full context from linked issues
-- **planning-iteration** - Visualize iteration work as a Gantt-style markdown table with dependency analysis
 - **reflecting-on-practice** - Facilitate a weekly reflective-practice session (`/le-skills:reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
 - **writing-github-issues** - Write issues iteratively with template and label discovery
@@ -72,7 +71,6 @@ This plugin includes helper scripts. Each skill looks for these scripts in the p
 - `gh-get-issue-template` - Fetch issue template body by name
 - `gh-ci {status,wait,failures,logs}` - CI monitoring
 - `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-field`, `gh-set-issue-complexity` - Issue management
-- `gh-plan-iteration`, `gh-format-iteration-table` - Iteration planning and visualization
 - `lib/gh-issue-lib.sh` - Shared library for issue operations (flexible reference parsing)
 
 ## License
