@@ -4,13 +4,26 @@ GitHub workflow skills for Claude Code by Learning Equality.
 
 ## Skills Included
 
-- **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
+- **brainstorming** - Explore intent, requirements and design before building anything
 - **building-accessible-ui** - Build and review UI to WCAG 2.2 AA: names and roles, keyboard and focus, contrast, live regions
-- **creating-pull-requests** - Create PRs with template discovery and CI monitoring
+- **composing-commit-history** - Turn uncommitted work or messy history into logical review-sized commits
+- **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
+- **executing-plans** - Execute an implementation plan task by task
+- **gh-worktree** - Create, check out and remove git worktrees via the gh-worktree CLI
 - **github-pr-review** - Review PRs with full context from linked issues
+- **github-pull-requests** - Create PRs with template discovery and CI monitoring
 - **reflecting-on-practice** - Facilitate a weekly reflective-practice session (`/le-skills:reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`
+- **requesting-human-review** - Gate pushes and PRs on human review through a local web UI with inline comments
+- **requesting-markdown-edit** - Open a markdown draft in a browser for the user to edit directly
+- **responding-to-pr-reviews** - Evaluate and address review feedback, then reply and re-push
+- **systematic-debugging** - Find the root cause of a bug or test failure before proposing a fix
+- **terse-writing** - Cut padding, hedging and restated context from PRs, issues, commits and comments
+- **test-driven-development** - Write the failing test first, then the code that passes it
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
 - **writing-github-issues** - Write issues iteratively with template and label discovery
+- **writing-plans** - Turn a spec into a multi-step implementation plan
+- **writing-release-notes** - Edit a draft GitHub release's generated notes into feature or patch release notes
+- **writing-skills** - Create, edit and test skills
 
 ## Installation
 
