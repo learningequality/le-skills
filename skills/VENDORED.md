@@ -158,8 +158,7 @@ normalization below as spurious output.
 
 - **DELETED: `references/specs-documentation.md`, `.template.md`, `.example.md`**
   (289 lines). Do not restore on the next vendor sync. The spec-writing workflow
-  is owned by `le-skills:extracting-design-checklists` and
-  `writing-github-issues`; the template and example also model an
+  is owned by `le-skills:writing-github-issues`; the template and example also model an
   `@axe-core/playwright` suite, which contradicts `references/testing.md`'s
   browser-audit gate after the testing rewrite above. `SKILL.md`'s
   "Specs/Documentation" checklist item — the only reference to the trio — is

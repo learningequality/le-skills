@@ -280,7 +280,7 @@ Two deliberate non-actions:
 `references/specs-documentation.{md,template.md,example.md}` — 289 lines, deleted with the
 one `SKILL.md` item that reached them. No scenario produced a spec or doc artifact and no
 rubric item mentions documentation; the workflow is owned by
-`le-skills:extracting-design-checklists` and `writing-github-issues`; and the template and
+`le-skills:writing-github-issues`; the template and
 example prescribe an `@axe-core/playwright` suite that `references/testing.md` replaced with
 the browser gate, so the trio contradicted the skill shipping around it.
 

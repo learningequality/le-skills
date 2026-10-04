@@ -1,22 +1,6 @@
----
-name: extracting-design-checklists
-description: Use when a design spec (image, screenshot, mockup) is provided for a feature and you need to produce verifiable visual acceptance criteria — during issue writing, before implementation, or when reviewing a PR against a design. Covers design token lookup, component decomposition, state coverage, and responsive breakpoints.
----
-
-# Extracting Design Checklists
-
-## Overview
+# Design Checklist
 
 **Convert design specs into structured, mechanically-verifiable visual checklists.** Each item should be specific enough to verify via DOM inspection or screenshot — no hedging, no "consistent with", no "appropriate".
-
-This skill produces checklists. For *verifying* checklists against a running app, see `le-skills:ui-design-verification`.
-
-## When to Use
-
-- Writing a GitHub issue that has a design spec attached
-- Breaking a design into sub-issues with visual acceptance criteria
-- Preparing to implement a design (checklist = your target)
-- Reviewing a PR that should match a design spec
 
 ## Core Principle: Visual Properties Only
 
@@ -30,7 +14,7 @@ It does NOT cover:
 - Keyboard shortcuts, screen reader behavior (separate AC)
 - Business logic, validation rules, error messages
 
-**Why:** Mixing visual and behavioral criteria produces checklists that can't be mechanically verified. Keep them separate. Behavioral criteria belong in the issue's main Acceptance Criteria section.
+**Why:** Visual properties are mechanically verifiable via DOM inspection and screenshots; mixing them with behavioral criteria dilutes both. Behavioral criteria belong in the issue's main Acceptance Criteria section.
 
 ## Token-First Strategy
 
@@ -64,12 +48,15 @@ digraph token_strategy {
 
 ## Checklist Structure
 
-Organize by **component**, then by **property category** within each component:
+Put it in its own H2 after Acceptance Criteria. Organize by **component**, then by **property category** within each component:
 
 ```markdown
-### Design Checklist: [Feature Name]
+## Acceptance Criteria
+- [ ] [Behavioral criteria here]
 
-#### [Component Name]
+## Design Checklist
+
+### [Component Name]
 **Layout:**
 - [ ] [positioning, dimensions, alignment]
 
@@ -119,7 +106,7 @@ If the spec shows multiple viewport sizes:
 - Link breakpoint values to design system tokens if they exist
 
 ```markdown
-#### Card Grid — Responsive
+### Card Grid — Responsive
 **Desktop (≥1200px):**
 - [ ] 4 columns, gap: $spacing-lg (24px)
 
@@ -135,25 +122,6 @@ If the spec shows only one viewport, note it:
 ```markdown
 *Spec shows desktop only — responsive behavior not specified.*
 ```
-
-## Workflow Integration
-
-### During issue writing (with `writing-github-issues`)
-Add the design checklist as a dedicated section **after** the main Acceptance Criteria:
-
-```markdown
-## Acceptance Criteria
-- [ ] [Behavioral criteria here]
-
-## Design Checklist
-[Output of this skill]
-```
-
-### During implementation
-Use the checklist as your verification target. Check items off as you implement.
-
-### During PR review (with `github-pr-review`)
-Compare the running app against each checklist item. This is where `le-skills:ui-design-verification` takes over.
 
 ## Extracting from Images
 

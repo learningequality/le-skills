@@ -1,31 +1,16 @@
----
-name: ui-design-verification
-description: Use when verifying that a UI implementation matches a design spec — during implementation to check your own work, during PR review to verify conformance, or when screenshots need to be compared against mockups. Covers multi-pass visual comparison, DOM inspection for precise measurements, and checklist-driven verification.
----
-
-# UI Design Verification
-
-## Overview
+# Design Verification
 
 **Verify UI implementations against design specs using structured, multi-pass comparison.** Screenshots catch layout and gestalt; DOM inspection catches precise measurements. Neither alone is sufficient.
-
-This skill verifies. For *producing* the design checklist to verify against, see `le-skills:extracting-design-checklists`.
-
-## When to Use
-
-- Implementing a design — verify your work matches the spec before committing
-- Reviewing a PR — compare implementation screenshots to design spec images
-- Debugging visual discrepancies — systematically identify what's wrong
 
 ## Two Modes
 
 ### Checklist mode (preferred)
-When a design checklist exists (from issue AC or extracted via `extracting-design-checklists`), verify each item. This is mechanical and thorough.
+When the linked issue has a Design Checklist, verify each item. This is mechanical and thorough.
 
 ### Comparison mode (fallback)
 When no checklist exists, compare spec images to implementation directly using the multi-pass methodology below. This is less thorough but catches obvious issues.
 
-Always prefer checklist mode. If you only have spec images, consider running `extracting-design-checklists` first to produce the checklist, then verify against it.
+Always prefer checklist mode. If you only have spec images, build a checklist first per [design-checklist.md](../writing-github-issues/references/design-checklist.md), then verify against it.
 
 ## Scope: Only Verify What Has a Spec
 
@@ -155,26 +140,6 @@ Mark findings accordingly:
 | **imprecise** | Close but not exact — needs DOM verification | Color looks right but might be off, spacing appears correct |
 | **missing** | Cannot verify — not captured in screenshots or not in spec | Interactive states, responsive behavior |
 
-### Report Format
-
-```markdown
-## Design Verification: [Feature Name]
-
-**Spec source:** [link or file reference]
-**Verified against:** [screenshot/live app/PR branch]
-**Method:** [checklist / comparison] + [screenshot-only / screenshot+DOM]
-
-### Pass 1: Content
-- **FAIL** [component]: [what differs] — spec: "[spec text]", impl: "[impl text]"
-- **PASS** [component]: [what matches]
-
-### Pass 2: Layout
-...
-
-### Summary
-- X passes, Y failures, Z items needing DOM verification
-```
-
 ### Checklist Mode Report
 
 When verifying against a design checklist, annotate each item:
@@ -192,22 +157,7 @@ When verifying against a design checklist, annotate each item:
 - [ ] Title includes session date/time — **FAIL** (title shows "Save 2 changes?" without date)
 ```
 
-## Integration Points
-
-### During implementation (self-check)
-1. Run `extracting-design-checklists` on the spec to get your target checklist
-2. Implement the feature
-3. Start a browser session, navigate to the page
-4. Run through each pass, checking items off the checklist
-5. Fix issues, re-verify
-
-### During PR review (with `github-pr-review`)
-Phase 3 (UI Verification) should use this skill when design specs exist in linked issues:
-1. Extract design specs from linked issues (already done in Phase 1)
-2. Extract or locate the design checklist
-3. If no checklist exists, run `extracting-design-checklists` on the spec images
-4. Verify implementation against checklist using multi-pass methodology
-5. Report findings as inline review comments with severity labels
+Post findings as inline review comments with severity labels. Content and layout mismatches (wrong labels, missing elements, different structure) are typically **blocking**. Imprecise matches that need DOM verification are **suggestion** until confirmed.
 
 ## Common Mistakes
 
