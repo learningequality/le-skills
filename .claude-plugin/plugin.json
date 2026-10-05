@@ -1,7 +1,7 @@
 {
   "name": "le-skills",
   "description": "GitHub workflow skills: PR creation, issue writing, PR review, UI screenshots, browser testing",
-  "version": "26.10.04.1",
+  "version": "26.10.05.0",
   "author": {
     "name": "Learning Equality"
   },
