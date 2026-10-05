@@ -672,11 +672,20 @@ class TestSessionCommands:
         page.hover.assert_called_once_with(".tip")
         assert result["hovered"] == ".tip"
 
-    def test_cmd_press(self):
+    def test_cmd_press_reports_focus_after_each_key(self):
         server, page, *_ = self._make_server()
-        result = server.dispatch("press", {"key": "Enter"})
-        page.keyboard.press.assert_called_once_with("Enter")
-        assert result["pressed"] == "Enter"
+        focus = iter(['[menuitem] "Bold" focused', '[menuitem] "Italic" focused'])
+        page.evaluate.side_effect = lambda js, *a: (
+            next(focus) if js == mod.FOCUS_JS else {"tree": "[menu]", "focus": "x"}
+        )
+        result = server.dispatch("press", {"keys": ["Enter", "ArrowDown"]})
+        assert [c.args for c in page.keyboard.press.call_args_list] == [("Enter",), ("ArrowDown",)]
+        assert result["steps"] == [
+            {"key": "Enter", "focus": '[menuitem] "Bold" focused'},
+            {"key": "ArrowDown", "focus": '[menuitem] "Italic" focused'},
+        ]
+        assert result["snapshot"] == "[menu]"
+        assert "focus" not in result
 
     def test_cmd_scroll(self):
         server, page, *_ = self._make_server()
@@ -723,6 +732,48 @@ class TestSessionCommands:
         # Console should be drained after screenshot
         assert len(server.console_messages) == 0
 
+    def test_cmd_screenshot_defaults_to_errors_and_warnings(self):
+        server, page, *_ = self._make_server()
+        for kind in ["log", "error", "info", "warning", "log", "startGroup"]:
+            server.console_messages.append({"type": kind, "text": kind, "location": {}})
+        result = server.dispatch("screenshot", {})
+        assert [m["type"] for m in result["console"]] == ["error", "warning"]
+        assert result["console_omitted"] == {"log": 2, "info": 1, "startGroup": 1}
+        assert server.console_messages == []
+
+    def test_cmd_screenshot_reports_viewport(self):
+        server, page, *_ = self._make_server()
+        page.evaluate.return_value = {"width": 1366, "height": 900, "dpr": 2}
+        result = server.dispatch("screenshot", {})
+        assert result["viewport"] == {"width": 1366, "height": 900, "dpr": 2}
+
+    def test_cmd_console_level_all_returns_everything(self):
+        server, page, *_ = self._make_server()
+        server.console_messages.extend([{"type": "log", "text": "a"}, {"type": "error", "text": "b"}])
+        result = server.dispatch("console", {"level": "all"})
+        assert len(result["console"]) == 2
+        assert "console_omitted" not in result
+
+    def test_cmd_console_level_filters(self):
+        server, page, *_ = self._make_server()
+        server.console_messages.extend([{"type": "log", "text": "a"}, {"type": "error", "text": "b"}])
+        result = server.dispatch("console", {"level": "error"})
+        assert result["console"] == [{"type": "error", "text": "b"}]
+        assert result["console_omitted"] == {"log": 1}
+
+    def test_cmd_console_keep_with_level_keeps_everything(self):
+        server, page, *_ = self._make_server()
+        server.console_messages.extend([{"type": "log", "text": "a"}, {"type": "error", "text": "b"}])
+        server.dispatch("console", {"level": "error", "keep": True})
+        assert len(server.console_messages) == 2
+
+    def test_cmd_console_unknown_level_errors(self):
+        server, page, *_ = self._make_server()
+        server.console_messages.append({"type": "error", "text": "b"})
+        result = server.dispatch("console", {"level": "warn"})
+        assert "warn" in result["error"]
+        assert len(server.console_messages) == 1
+
     def test_cmd_text(self):
         server, page, *_ = self._make_server()
         page.locator.return_value.text_content.return_value = "Hello World"
@@ -763,6 +814,82 @@ class TestSessionCommands:
             )
         mock_auth.assert_called_once_with(page, "http://localhost/login", "admin", "secret")
         assert result["authenticated"] == "http://localhost/login"
+
+
+class TestSnapshotModes:
+    def _make_server(self, *trees):
+        page = MagicMock()
+        page.url = "http://localhost:8000/"
+        snapshots = iter([{"tree": t, "focus": '[button] "Menu" focused'} for t in trees])
+        page.evaluate.side_effect = lambda *a: next(snapshots)
+        page.locator.return_value.first.evaluate.side_effect = lambda *a, **k: next(snapshots)
+        return SessionServer(0, MagicMock(), MagicMock(), MagicMock(), page, (1280, 720)), page
+
+    def test_full_includes_focus(self):
+        server, _ = self._make_server("[main]")
+        result = server.dispatch("hover", {"selector": "#a"})
+        assert result["snapshot"] == "[main]"
+        assert result["focus"] == '[button] "Menu" focused'
+
+    def test_scope_snapshots_the_first_match(self):
+        server, page = self._make_server("[menu]")
+        result = server.dispatch("hover", {"selector": "#a", "scope": "[role=menu]"})
+        page.locator.assert_any_call("[role=menu]")
+        js = page.locator.return_value.first.evaluate.call_args[0][0]
+        assert js == mod.PAGE_SNAPSHOT_JS
+        assert result["snapshot"] == "[menu]"
+
+    def test_scope_matching_nothing_reports_in_snapshot(self):
+        server, page = self._make_server()
+        page.locator.return_value.first.evaluate.side_effect = mod.PlaywrightTimeout("timeout")
+        page.evaluate.side_effect = lambda *a: '[button] "Menu" focused'
+        result = server.dispatch("hover", {"selector": "#a", "scope": ".gone"})
+        assert result["snapshot"] == "(--scope .gone matched nothing)"
+        assert result["focus"] == '[button] "Menu" focused'
+
+    def test_diff_without_baseline_returns_full_snapshot(self):
+        server, _ = self._make_server("[main]")
+        result = server.dispatch("hover", {"selector": "#a", "snapshot": "diff"})
+        assert result["snapshot"] == "[main]"
+        assert "diff" not in result
+
+    def test_diff_returns_only_changed_lines(self):
+        before = '[main]\n  [button] "Menu" -> text=Menu\n  [link] "Home" -> text=Home'
+        after = '[main]\n  [button] "Menu" expanded -> text=Menu\n  [link] "Home" -> text=Home\n[menu] id=m1'
+        server, _ = self._make_server(before, after)
+        server.dispatch("hover", {"selector": "#a"})
+        result = server.dispatch("click", {"selector": "#a", "snapshot": "diff"})
+        assert result["diff"].splitlines() == [
+            '-  [button] "Menu" -> text=Menu',
+            '+  [button] "Menu" expanded -> text=Menu',
+            "+[menu] id=m1",
+        ]
+        assert "snapshot" not in result
+
+    def test_diff_with_no_change(self):
+        server, _ = self._make_server("[main]", "[main]")
+        server.dispatch("hover", {"selector": "#a"})
+        result = server.dispatch("hover", {"selector": "#a", "snapshot": "diff"})
+        assert result["diff"] == "(no change)"
+
+    def test_diff_baselines_are_per_scope(self):
+        server, _ = self._make_server("[main]", "[menu]", "[main]")
+        server.dispatch("hover", {"selector": "#a"})
+        server.dispatch("hover", {"selector": "#a", "scope": ".menu"})
+        result = server.dispatch("hover", {"selector": "#a", "snapshot": "diff"})
+        assert result["diff"] == "(no change)"
+
+    def test_focus_mode_omits_tree(self):
+        server, _ = self._make_server("[main]")
+        result = server.dispatch("hover", {"selector": "#a", "snapshot": "focus"})
+        assert result["focus"] == '[button] "Menu" focused'
+        assert "snapshot" not in result
+
+    def test_none_mode_skips_evaluation(self):
+        server, page = self._make_server()
+        result = server.dispatch("hover", {"selector": "#a", "snapshot": "none"})
+        page.evaluate.assert_not_called()
+        assert set(result) == {"hovered"}
 
 
 class TestFrames:
@@ -824,7 +951,7 @@ class TestFrames:
 
     def test_click_in_frame_snapshots_that_frame(self):
         server, page, _, _, content = self._make_server()
-        content.evaluate.return_value = "[button] hi"
+        content.evaluate.return_value = {"tree": "[button] hi", "focus": "none"}
         result = server.dispatch("click", {"selector": "#b", "frame": "content"})
         content.locator.return_value.evaluate.assert_called_once()
         page.locator.assert_not_called()
@@ -1048,7 +1175,9 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "open", "--session", "s1", "http://localhost/"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=False)
+        mock_send.assert_called_once_with(
+            "s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=False, scope=None, snapshot="full"
+        )
 
     def test_click_routes_to_send_command(self):
         with (
@@ -1056,7 +1185,82 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "#btn"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=False, frame=None)
+        mock_send.assert_called_once_with(
+            "s1", "click", selector="#btn", native=False, frame=None, scope=None, snapshot="full"
+        )
+
+    def test_click_snapshot_options_route(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"clicked": "#btn"}) as mock_send,
+            patch.object(
+                mod.sys,
+                "argv",
+                [
+                    "drive-browser.py",
+                    "click",
+                    "--session",
+                    "s1",
+                    "--scope",
+                    "[role=menu]",
+                    "--snapshot",
+                    "diff",
+                    "#btn",
+                ],
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "click", selector="#btn", native=False, frame=None, scope="[role=menu]", snapshot="diff"
+        )
+
+    def test_snapshot_rejects_unknown_mode(self):
+        with (
+            patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "--snapshot", "x", "#b"]),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            main()
+        assert exc_info.value.code == 2
+
+    def test_press_routes_key_sequence(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"steps": []}) as mock_send,
+            patch.object(
+                mod.sys, "argv", ["drive-browser.py", "press", "--session", "s1", "Enter", "ArrowDown", "ArrowDown"]
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "press", keys=["Enter", "ArrowDown", "ArrowDown"], scope=None, snapshot="full"
+        )
+
+    def test_press_prints_focus_after_each_key(self, capsys):
+        result = {
+            "steps": [
+                {"key": "Enter", "focus": '[menuitem] "Bold" focused'},
+                {"key": "ArrowDown", "focus": '[menuitem] "Italic" focused'},
+            ],
+            "snapshot": "[menu]",
+        }
+        with (
+            patch.object(mod, "_send_command", return_value=result),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "press", "--session", "s1", "Enter", "ArrowDown"]),
+        ):
+            main()
+        assert capsys.readouterr().out.splitlines() == [
+            'Enter -> [menuitem] "Bold" focused',
+            'ArrowDown -> [menuitem] "Italic" focused',
+            "[menu]",
+        ]
+
+    def test_interaction_prints_focus_then_diff(self, capsys):
+        with (
+            patch.object(
+                mod, "_send_command", return_value={"clicked": "#b", "focus": "[button] focused", "diff": "+ [menu]"}
+            ),
+            patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "--snapshot", "diff", "#b"]),
+        ):
+            main()
+        assert capsys.readouterr().out.splitlines() == ["#b", "focus: [button] focused", "+ [menu]"]
 
     def test_click_native_routes_correctly(self):
         with (
@@ -1064,7 +1268,9 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "click", "--session", "s1", "--native", "#btn"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "click", selector="#btn", native=True, frame=None)
+        mock_send.assert_called_once_with(
+            "s1", "click", selector="#btn", native=True, frame=None, scope=None, snapshot="full"
+        )
 
     def test_fill_routes_to_send_command(self):
         with (
@@ -1072,7 +1278,9 @@ class TestSessionCommandsCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "fill", "--session", "s1", "#input", "hello"]),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "fill", selector="#input", value="hello", frame=None)
+        mock_send.assert_called_once_with(
+            "s1", "fill", selector="#input", value="hello", frame=None, scope=None, snapshot="full"
+        )
 
     def test_screenshot_routes_to_send_command(self):
         with (
@@ -1096,7 +1304,23 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "screenshot", output="out.png", full_page=True)
+        mock_send.assert_called_once_with("s1", "screenshot", output="out.png", full_page=True, level="error,warning")
+
+    def test_console_routes_level(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "u", "console": []}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "console", "--session", "s1", "--level", "error"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "console", keep=False, level="error")
+
+    def test_console_level_defaults_to_all(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "u", "console": []}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "console", "--session", "s1"]),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "console", keep=False, level="all")
 
     def test_auth_routes_to_send_command(self):
         with (
@@ -1120,7 +1344,13 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "auth", auth_url="http://localhost/login", username="admin", password="secret"
+            "s1",
+            "auth",
+            auth_url="http://localhost/login",
+            username="admin",
+            password="secret",
+            scope=None,
+            snapshot="full",
         )
 
     def test_js_routes_to_send_command(self):
@@ -1469,11 +1699,13 @@ class TestResizeCommand:
         server = SessionServer(0, pw, browser, context, page, (1280, 720))
         return server, page, context, browser, pw
 
-    def test_resize_changes_viewport(self):
+    def test_resize_reports_measured_viewport(self):
         server, page, *_ = self._make_server()
+        measured = {"width": 412, "height": 900, "dpr": 2}
+        page.evaluate.side_effect = lambda js, *a: measured if js == mod.VIEWPORT_JS else {"tree": "", "focus": "none"}
         result = server.dispatch("resize", {"width": 412, "height": 915})
         page.set_viewport_size.assert_called_once_with({"width": 412, "height": 915})
-        assert result["viewport"] == {"width": 412, "height": 915}
+        assert result["viewport"] == measured
 
     def test_resize_updates_stored_viewport(self):
         server, page, *_ = self._make_server()
@@ -1488,11 +1720,12 @@ class TestResizeCommand:
         browser.new_context.assert_not_called()
         context.new_page.assert_not_called()
 
-    def test_status_after_resize_shows_new_viewport(self):
+    def test_status_reports_measured_viewport(self):
         server, page, *_ = self._make_server()
-        server.dispatch("resize", {"width": 412, "height": 915})
+        page.evaluate.return_value = {"width": 1440, "height": 838, "dpr": 2}
         result = server.dispatch("status", {})
-        assert result["viewport"] == {"width": 412, "height": 915}
+        page.evaluate.assert_called_once_with(mod.VIEWPORT_JS)
+        assert result["viewport"] == {"width": 1440, "height": 838, "dpr": 2}
 
 
 class TestResizeCLI:
@@ -1508,7 +1741,9 @@ class TestResizeCLI:
 
     def test_resize_routes_to_send_command(self):
         with (
-            patch.object(mod, "_send_command", return_value={"viewport": {"width": 412, "height": 915}}) as mock_send,
+            patch.object(
+                mod, "_send_command", return_value={"viewport": {"width": 412, "height": 915, "dpr": 1}}
+            ) as mock_send,
             patch.object(
                 mod.sys,
                 "argv",
@@ -1516,7 +1751,16 @@ class TestResizeCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "resize", width=412, height=915)
+        mock_send.assert_called_once_with("s1", "resize", width=412, height=915, scope=None, snapshot="full")
+
+
+class TestFormatViewport:
+    def test_matching_viewport(self):
+        assert mod._format_viewport({"width": 1366, "height": 900, "dpr": 1}, 1366, 900) == "Viewport: 1366x900 @ DPR 1"
+
+    def test_mismatch_names_requested_size(self):
+        line = mod._format_viewport({"width": 1440, "height": 838, "dpr": 2}, 1366, 900)
+        assert line == "Viewport: 1440x838 @ DPR 2 (requested 1366x900)"
 
 
 class TestEnhancedScroll:
@@ -1585,7 +1829,15 @@ class TestEnhancedScrollCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "scroll", container=".wrapper", top=1600, by=None, selector=None, frame=None
+            "s1",
+            "scroll",
+            container=".wrapper",
+            top=1600,
+            by=None,
+            selector=None,
+            frame=None,
+            scope=None,
+            snapshot="full",
         )
 
     def test_scroll_container_by_routes_correctly(self):
@@ -1599,7 +1851,15 @@ class TestEnhancedScrollCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "scroll", container=".wrapper", top=None, by=500, selector=None, frame=None
+            "s1",
+            "scroll",
+            container=".wrapper",
+            top=None,
+            by=500,
+            selector=None,
+            frame=None,
+            scope=None,
+            snapshot="full",
         )
 
     def test_scroll_element_routes_correctly(self):
@@ -1609,7 +1869,15 @@ class TestEnhancedScrollCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "scroll", container=None, top=None, by=None, selector="#footer", frame=None
+            "s1",
+            "scroll",
+            container=None,
+            top=None,
+            by=None,
+            selector="#footer",
+            frame=None,
+            scope=None,
+            snapshot="full",
         )
 
 
@@ -1666,7 +1934,9 @@ class TestOpenTimeoutCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=60000, no_wait_for_idle=False)
+        mock_send.assert_called_once_with(
+            "s1", "open", url="http://localhost/", timeout=60000, no_wait_for_idle=False, scope=None, snapshot="full"
+        )
 
     def test_open_with_no_wait_for_idle(self):
         with (
@@ -1678,7 +1948,9 @@ class TestOpenTimeoutCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=True)
+        mock_send.assert_called_once_with(
+            "s1", "open", url="http://localhost/", timeout=None, no_wait_for_idle=True, scope=None, snapshot="full"
+        )
 
 
 class TestBatchCommand:
@@ -1778,4 +2050,23 @@ class TestBatchCommand:
             (("s1", "scroll"), {"selector": "#footer", "frame": "content"}),
             (("s1", "js"), {"all_frames": True, "expression": "window.API"}),
             (("s1", "frames"), {}),
+        ]
+
+    def test_batch_press_sequence_and_snapshot_flags(self):
+        input_lines = (
+            "press Tab Tab Enter --snapshot focus\nclick #b --scope .menu --snapshot diff\nconsole --level error\n"
+        )
+        import io
+
+        with (
+            patch.object(mod, "_send_command", return_value={}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(input_lines)),
+        ):
+            main()
+
+        assert mock_send.call_args_list == [
+            (("s1", "press"), {"keys": ["Tab", "Tab", "Enter"], "snapshot": "focus"}),
+            (("s1", "click"), {"selector": "#b", "scope": ".menu", "snapshot": "diff"}),
+            (("s1", "console"), {"level": "error"}),
         ]

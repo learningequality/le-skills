@@ -69,7 +69,9 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
 - **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
-- **screenshot** returns JSON with path, URL, title, and accumulated console messages (drained on each call).
+- **press** takes a key sequence (`press Tab Tab Enter`) and prints one `KEY -> <focused element>` line per key — the main signal for keyboard a11y QA. Add `--snapshot none` to get only those lines.
+- **start** and **resize** print the measured viewport and DPR, with the requested size when they differ.
+- **screenshot** returns JSON with path, URL, title, viewport, and accumulated console messages (drained on each call).
 - **console** drains the same messages with no image. Use it for every console check that isn't paired with a visual one — a JS error is not a visual question, and routing the check through `screenshot` costs a PNG you then have to read.
 - **start --cdp-port N** exposes the session's browser for an ad-hoc Playwright script: `chromium.connect_over_cdp("http://127.0.0.1:N")`. `--port` is the daemon's own control port, not CDP.
 
@@ -98,6 +100,8 @@ Console messages accumulate as the page runs. Both `console` and `screenshot` re
 
 `console --keep` leaves the buffer intact for a later drain.
 
+`--level` filters by message type (`error,warning`, `log`, …, or `all`). `console` defaults to `all`; `screenshot` defaults to `error,warning`. Filtered-out messages are still drained and counted in `console_omitted`, e.g. `{"log": 40, "info": 12}`.
+
 **Check the console after each significant interaction.** Console errors in your own code are bugs — investigate them before moving to the next page. Don't rationalize errors as "pre-existing" or "dev environment" without evidence; check whether the error references code you changed. Unexamined console errors are unverified work.
 
 Reach for `console`, not `screenshot`, unless you also need to look at the page. Both drain the buffer, so a `screenshot` you were taking anyway already answers the question — don't call both.
@@ -110,7 +114,9 @@ Reach for `console`, not `screenshot`, unless you also need to look at the page.
   "screenshot": "capture_20240122_120000.png",
   "url": "http://localhost:8000/page",
   "title": "Page Title",
-  "console": [{"type": "error", "text": "...", "location": {...}}]
+  "viewport": {"width": 1280, "height": 720, "dpr": 1},
+  "console": [{"type": "error", "text": "...", "location": {...}}],
+  "console_omitted": {"log": 12}
 }
 ```
 
@@ -118,27 +124,40 @@ Reach for `console`, not `screenshot`, unless you also need to look at the page.
 
 ## Page Snapshot
 
-Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print a page snapshot — a compact text tree of elements currently visible in the viewport:
+Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
 
 ```
+focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
 [navigation] "Main"
-  [link] "Home" -> text=Home
-  [link] "Settings" -> text=Settings
+  [link] "Home" current=page -> text=Home
 [main]
   [heading] level=1 "Dashboard"
-  [table] "Recent Activity"
-    [row]
-      [cell] "Task 1"
-      [cell] "Complete"
-  [textbox] "Search" value="" -> #search
-  [button] "Create New" -> text=Create New
+  [toolbar] "Formatting"
+    [button] "Bold" pressed -> [aria-label="Bold"]
+    [button] "More" expanded haspopup=menu controls=m1 focused -> #more
+  [textbox] "Body" value="Hello" -> [aria-label="Body"]
+[menu] id=m1
+  [menuitemcheckbox] "Wrap" checked -> text=Wrap
+  [menu-item] invalid-role "Broken"
 ```
 
 - Only elements **on screen** (within the current viewport) are included
 - Interactive elements include a `->` selector hint you can use directly with `click`, `fill`, etc.
-- States like `disabled`, `checked`, `expanded`, `selected` are shown when present
-- Form fields show their current `value`
+- States shown when present: `disabled`, `checked`, `expanded`/`collapsed`, `selected`, `pressed`, `current=`, `haspopup=`, `focused`
+- `controls=ID` on a trigger matches `id=ID` on its popup, even when the popup is portaled to the end of `<body>`
+- `invalid-role` flags a `role` attribute that isn't an ARIA role
+- Decorative nodes (`role="presentation"`/`none`, `alt=""`, `aria-hidden` subtrees) are omitted; an unnamed `[img]` is a missing-alt defect
+- Form fields and contenteditable editors show their current `value`
 - Use `scroll` to reveal more content and get an updated snapshot
+
+Every interaction command takes these to cut the output on a busy page:
+
+| Flag | Prints |
+|------|--------|
+| `--scope SELECTOR` | Only the subtree of the first match, e.g. `--scope '[role=menu]'` |
+| `--snapshot diff` | Only lines changed since the last snapshot of the same scope |
+| `--snapshot focus` | Only the focus line |
+| `--snapshot none` | Nothing |
 
 Use the snapshot to navigate pages without screenshots. Reserve `screenshot` for visual verification (layout, styling, colors).
 

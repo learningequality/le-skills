@@ -7,21 +7,22 @@ Session lifecycle:
     ./drive-browser.py stop --session ID
     ./drive-browser.py status [--session ID]
 
-Navigation & interaction (FRAME = frame name or URL substring, see `frames`):
+Navigation & interaction (FRAME = frame name or URL substring, see `frames`).
+Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
     ./drive-browser.py click --session ID SELECTOR [--native] [--frame FRAME]
     ./drive-browser.py fill --session ID SELECTOR VALUE [--frame FRAME]
     ./drive-browser.py hover --session ID SELECTOR [--frame FRAME]
-    ./drive-browser.py press --session ID KEY
+    ./drive-browser.py press --session ID KEY [KEY ...]
     ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
     ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
     ./drive-browser.py auth --session ID --auth-url URL --username U --password P
 
-Inspection & capture:
-    ./drive-browser.py screenshot --session ID [--output PATH] [--full-page]
-    ./drive-browser.py console --session ID [--keep]
+Inspection & capture (LEVELS = comma-separated console types, or all):
+    ./drive-browser.py screenshot --session ID [--output PATH] [--full-page] [--level LEVELS]
+    ./drive-browser.py console --session ID [--keep] [--level LEVELS]
     ./drive-browser.py frames --session ID
     ./drive-browser.py text --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py html --session ID [SELECTOR] [--frame FRAME]
@@ -53,6 +54,7 @@ Other:
 from __future__ import annotations
 
 import argparse
+import difflib
 import http.server
 import json
 import os
@@ -65,6 +67,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -382,14 +385,34 @@ SYNTHETIC_CLICK_JS = """
 }
 """
 
-PAGE_SNAPSHOT_JS = """
-() => {
+_SNAPSHOT_LIB_JS = """
     const INTERACTIVE = new Set([
         'link', 'button', 'textbox', 'checkbox', 'radio', 'combobox',
         'listbox', 'menuitem', 'tab', 'switch', 'slider', 'spinbutton',
-        'searchbox', 'option', 'menuitemcheckbox', 'menuitemradio',
+        'searchbox', 'option', 'menuitemcheckbox', 'menuitemradio', 'treeitem',
     ]);
-    const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'PATH']);
+    const VALID_ROLES = new Set([
+        'alert', 'alertdialog', 'application', 'article', 'banner', 'blockquote', 'button', 'caption',
+        'cell', 'checkbox', 'code', 'columnheader', 'combobox', 'comment', 'complementary', 'contentinfo',
+        'definition', 'deletion', 'dialog', 'directory', 'document', 'emphasis', 'feed', 'figure', 'form',
+        'generic', 'grid', 'gridcell', 'group', 'heading', 'image', 'img', 'insertion', 'link', 'list',
+        'listbox', 'listitem', 'log', 'main', 'mark', 'marquee', 'math', 'menu', 'menubar', 'menuitem',
+        'menuitemcheckbox', 'menuitemradio', 'meter', 'navigation', 'none', 'note', 'option', 'paragraph',
+        'presentation', 'progressbar', 'radio', 'radiogroup', 'region', 'row', 'rowgroup', 'rowheader',
+        'scrollbar', 'search', 'searchbox', 'sectionfooter', 'sectionheader', 'separator', 'slider',
+        'spinbutton', 'status', 'strong', 'subscript', 'suggestion', 'superscript', 'switch', 'tab',
+        'table', 'tablist', 'tabpanel', 'term', 'textbox', 'time', 'timer', 'toolbar', 'tooltip', 'tree',
+        'treegrid', 'treeitem',
+    ]);
+    const POPUP_ROLES = new Set(['menu', 'menubar', 'listbox', 'dialog', 'alertdialog', 'tooltip', 'tree', 'grid']);
+    const NAME_FROM_CONTENT = new Set([
+        'button', 'cell', 'checkbox', 'columnheader', 'gridcell', 'heading', 'link', 'listitem', 'menuitem',
+        'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'row', 'rowheader', 'switch', 'tab',
+        'tooltip', 'treeitem',
+    ]);
+    const VALUE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+    const NO_VALUE_TYPES = new Set(['checkbox', 'radio', 'submit', 'reset', 'button', 'image']);
+    const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
     const TAG_ROLE = {
         'A': 'link', 'BUTTON': 'button', 'INPUT': null, 'SELECT': 'combobox',
         'TEXTAREA': 'textbox', 'NAV': 'navigation', 'MAIN': 'main',
@@ -408,12 +431,29 @@ PAGE_SNAPSHOT_JS = """
 
     const vw = window.innerWidth, vh = window.innerHeight;
 
+    function deepActiveElement() {
+        let a = document.activeElement;
+        while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+        return a;
+    }
+    const focused = deepActiveElement();
+
     function getRole(el) {
-        const r = el.getAttribute('role');
+        const r = (el.getAttribute('role') || '').trim().split(/\\s+/)[0];
         if (r) return r;
-        if (el.tagName === 'INPUT') return INPUT_ROLE[el.type] || 'textbox';
-        if (/^H[1-6]$/.test(el.tagName)) return 'heading';
-        return TAG_ROLE[el.tagName] || null;
+        const tag = el.tagName.toUpperCase();
+        if (tag === 'INPUT') return INPUT_ROLE[el.type] || 'textbox';
+        if (/^H[1-6]$/.test(tag)) return 'heading';
+        return TAG_ROLE[tag] || null;
+    }
+
+    function isValidRole(r) {
+        return VALID_ROLES.has(r) || r.startsWith('doc-') || r.startsWith('graphics-');
+    }
+
+    function isDecorative(el, role) {
+        return role === 'presentation' || role === 'none'
+            || (el.tagName === 'IMG' && el.getAttribute('alt') === '');
     }
 
     function onScreen(el) {
@@ -426,71 +466,153 @@ PAGE_SNAPSHOT_JS = """
         return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
     }
 
-    function bestSelector(el) {
+    function bestSelector(el, name) {
         const t = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
         if (t) return '[data-testid="' + t + '"]';
         if (el.id) return '#' + CSS.escape(el.id);
         const a = el.getAttribute('aria-label');
         if (a) return '[aria-label="' + a.replace(/"/g, '\\\\"') + '"]';
-        const txt = getName(el);
-        if (txt && txt.length <= 50) return 'text=' + txt;
+        if (name && name.length <= 50) return 'text=' + name;
         return null;
     }
 
-    function getName(el) {
+    function getName(el, role) {
+        const labelledby = el.getAttribute('aria-labelledby');
+        if (labelledby) {
+            const text = labelledby.split(/\\s+/)
+                .map(id => document.getElementById(id))
+                .filter(Boolean)
+                .map(l => l.textContent.trim())
+                .join(' ');
+            if (text) return text;
+        }
         const aria = el.getAttribute('aria-label');
         if (aria) return aria.trim();
+        if (el.tagName === 'IMG' && el.alt) return el.alt.trim();
         const placeholder = el.getAttribute('placeholder');
         if (placeholder) return placeholder.trim();
-        // Direct text nodes first, fall back to full textContent
-        let direct = '';
-        for (const n of el.childNodes) if (n.nodeType === 3) direct += n.textContent;
-        direct = direct.trim();
-        if (direct) return direct;
-        const full = el.textContent.trim().replace(/\\s+/g, ' ');
-        return full;
+        if (role && (NAME_FROM_CONTENT.has(role) || !isValidRole(role))) {
+            // Direct text nodes first, fall back to full textContent
+            let direct = '';
+            for (const n of el.childNodes) if (n.nodeType === 3) direct += n.textContent;
+            direct = direct.trim();
+            if (direct) return direct;
+            const full = el.textContent.trim().replace(/\\s+/g, ' ');
+            if (full) return full;
+        }
+        return (el.getAttribute('title') || '').trim();
+    }
+
+    function ariaToken(el, attr) {
+        const v = el.getAttribute(attr);
+        return v === null || v === 'false' ? null : v;
+    }
+
+    function describe(el, role) {
+        const p = ['[' + role + ']'];
+        if (el.hasAttribute('role') && !isValidRole(role)) p.push('invalid-role');
+        if (role === 'heading') p.push('level=' + (el.getAttribute('aria-level') || el.tagName[1]));
+
+        const name = getName(el, role);
+        if (name && name.length <= 80) p.push('"' + name.replace(/\\s+/g, ' ').trim() + '"');
+
+        if (VALUE_TAGS.has(el.tagName) && !NO_VALUE_TYPES.has(el.type) && el.value !== '') {
+            p.push('value="' + String(el.value).substring(0, 40) + '"');
+        } else if (el.hasAttribute('contenteditable') && el.isContentEditable) {
+            p.push('value="' + el.textContent.replace(/\\s+/g, ' ').trim().substring(0, 40) + '"');
+        }
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true') p.push('disabled');
+        const checked = el.checked ? 'true' : ariaToken(el, 'aria-checked');
+        if (checked) p.push(checked === 'true' ? 'checked' : 'checked=' + checked);
+        const expanded = el.getAttribute('aria-expanded');
+        if (expanded === 'true') p.push('expanded');
+        if (expanded === 'false') p.push('collapsed');
+        if (el.getAttribute('aria-selected') === 'true') p.push('selected');
+        const pressed = ariaToken(el, 'aria-pressed');
+        if (pressed) p.push(pressed === 'true' ? 'pressed' : 'pressed=' + pressed);
+        const current = ariaToken(el, 'aria-current');
+        if (current) p.push('current=' + current);
+        const haspopup = ariaToken(el, 'aria-haspopup');
+        if (haspopup) p.push('haspopup=' + (haspopup === 'true' ? 'menu' : haspopup));
+        const controls = el.getAttribute('aria-controls');
+        if (controls) p.push('controls=' + controls);
+        if (POPUP_ROLES.has(role) && el.id) p.push('id=' + el.id);
+        if (el === focused) p.push('focused');
+
+        if (INTERACTIVE.has(role)) {
+            const s = bestSelector(el, name);
+            if (s) p.push('-> ' + s);
+        }
+        return p.join(' ');
     }
 
     function walk(el, depth) {
-        if (SKIP.has(el.tagName)) return [];
+        const tag = el.tagName.toUpperCase();
+        if (SKIP.has(tag)) return [];
+        if (el.getAttribute('aria-hidden') === 'true') return [];
         if (!isVisible(el)) return [];
 
         const role = getRole(el);
         const lines = [];
         let emitted = false;
 
-        if (role && onScreen(el)) {
-            const p = ['  '.repeat(depth) + '[' + role + ']'];
-            if (role === 'heading') p.push('level=' + el.tagName[1]);
-
-            const name = getName(el);
-            if (name && name.length <= 80) p.push('"' + name.replace(/\\s+/g, ' ').trim() + '"');
-
-            if (el.value !== undefined && el.value !== '') p.push('value="' + String(el.value).substring(0, 40) + '"');
-            if (el.disabled) p.push('disabled');
-            if (el.checked) p.push('checked');
-            if (el.getAttribute('aria-expanded') === 'true') p.push('expanded');
-            if (el.getAttribute('aria-selected') === 'true') p.push('selected');
-
-            if (INTERACTIVE.has(role)) {
-                const s = bestSelector(el);
-                if (s) p.push('-> ' + s);
-            }
-
-            lines.push(p.join(' '));
+        if (role && !isDecorative(el, role) && onScreen(el)) {
+            lines.push('  '.repeat(depth) + describe(el, role));
             emitted = true;
         }
 
+        if (tag === 'SVG') return lines;
         for (const child of el.children) {
             lines.push(...walk(child, emitted ? depth + 1 : depth));
         }
         return lines;
     }
 
-    const lines = walk(document.body, 0);
-    return lines.join('\\n');
-}
+    function focusLine() {
+        if (!focused || focused === document.body || focused === document.documentElement) return 'none';
+        return describe(focused, getRole(focused) || focused.tagName.toLowerCase());
+    }
 """
+
+PAGE_SNAPSHOT_JS = (
+    "(root) => {"
+    + _SNAPSHOT_LIB_JS
+    + "    return {tree: walk(root || document.body, 0).join('\\n'), focus: focusLine()};\n}"
+)
+
+FOCUS_JS = "() => {" + _SNAPSHOT_LIB_JS + "    return focusLine();\n}"
+
+VIEWPORT_JS = "() => ({width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio})"
+
+SNAPSHOT_MODES = ["full", "diff", "focus", "none"]
+
+CONSOLE_TYPES = {
+    "log",
+    "debug",
+    "info",
+    "error",
+    "warning",
+    "dir",
+    "dirxml",
+    "table",
+    "trace",
+    "clear",
+    "startGroup",
+    "startGroupCollapsed",
+    "endGroup",
+    "assert",
+    "profile",
+    "profileEnd",
+    "count",
+    "timeEnd",
+}
+
+
+def _diff_lines(before: str, after: str) -> str:
+    lines = difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+    changed = [line for line in lines if not line.startswith(("---", "+++", "@@"))]
+    return "\n".join(changed) or "(no change)"
+
 
 DEFAULT_PORTS = [3000, 4200, 5000, 5173, 8000, 8080, 8888, 9000]
 
@@ -690,6 +812,7 @@ class SessionServer(http.server.HTTPServer):
         self.recording_actions = False
         self._record_output: str | None = None
         self._accumulated_actions: list[dict] = []
+        self._snapshots: dict[tuple, str] = {}
         self._setup_console_listener()
         super().__init__(("127.0.0.1", port), SessionHandler)
 
@@ -701,9 +824,48 @@ class SessionServer(http.server.HTTPServer):
             lambda msg: self.console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
         )
 
-    def _page_snapshot(self, target=None) -> str:
-        """Return a compact text representation of visible on-screen elements."""
-        return (target or self.page).evaluate(PAGE_SNAPSHOT_JS)
+    def _snapshot(self, target=None, scope: str = None, snapshot: str = "full", frame: str = None) -> dict:
+        """Return the focused element and the on-screen tree (whole, or diffed against the last one)."""
+        if snapshot not in SNAPSHOT_MODES:
+            raise ValueError(f"Unknown snapshot mode {snapshot!r}; expected one of {SNAPSHOT_MODES}")
+        if snapshot == "none":
+            return {}
+        target = target or self.page
+        if scope:
+            try:
+                result = target.locator(scope).first.evaluate(PAGE_SNAPSHOT_JS, timeout=1000)
+            except PlaywrightTimeout:
+                return {"focus": target.evaluate(FOCUS_JS), "snapshot": f"(--scope {scope} matched nothing)"}
+        else:
+            result = target.evaluate(PAGE_SNAPSHOT_JS)
+        tree = result["tree"]
+        previous = self._snapshots.get((frame, scope))
+        self._snapshots[(frame, scope)] = tree
+        out = {"focus": result["focus"]}
+        if snapshot == "diff" and previous is not None:
+            out["diff"] = _diff_lines(previous, tree)
+        elif snapshot != "focus":
+            out["snapshot"] = tree
+        return out
+
+    def _viewport(self) -> dict:
+        return self.page.evaluate(VIEWPORT_JS)
+
+    def _drain_console(self, level: str, keep: bool) -> dict:
+        wanted = None if level == "all" else set(level.split(","))
+        unknown = (wanted or set()) - CONSOLE_TYPES
+        if unknown:
+            raise ValueError(f"Unknown console level(s) {sorted(unknown)}; expected 'all' or {sorted(CONSOLE_TYPES)}")
+        messages = list(self.console_messages)
+        if not keep:
+            self.console_messages.clear()
+        if wanted is None:
+            return {"console": messages}
+        out = {"console": [m for m in messages if m["type"] in wanted]}
+        omitted = Counter(m["type"] for m in messages if m["type"] not in wanted)
+        if omitted:
+            out["console_omitted"] = dict(omitted)
+        return out
 
     def _target(self, frame: str | None):
         """Resolve a frame by exact name, else by URL substring; the page itself when frame is None."""
@@ -737,12 +899,19 @@ class SessionServer(http.server.HTTPServer):
         return {
             "url": self.page.url,
             "title": self.page.title(),
-            "viewport": {"width": self.viewport[0], "height": self.viewport[1]},
+            "viewport": self._viewport(),
             "recording": self.recording,
             "recording_actions": self.recording_actions,
         }
 
-    def cmd_open(self, url: str, timeout: int = None, no_wait_for_idle: bool = False) -> dict:
+    def cmd_open(
+        self,
+        url: str,
+        timeout: int = None,
+        no_wait_for_idle: bool = False,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         """Navigate to a URL."""
         self._drain_recorded_actions()
         goto_kwargs = {}
@@ -751,36 +920,50 @@ class SessionServer(http.server.HTTPServer):
         self.page.goto(url, **goto_kwargs)
         wait_state = "domcontentloaded" if no_wait_for_idle else "networkidle"
         self.page.wait_for_load_state(wait_state)
-        return {"url": self.page.url, "snapshot": self._page_snapshot()}
+        return {"url": self.page.url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
-    def cmd_click(self, selector: str, native: bool = False, frame: str = None) -> dict:
+    def cmd_click(
+        self, selector: str, native: bool = False, frame: str = None, scope: str = None, snapshot: str = "full"
+    ) -> dict:
         """Click an element using synthetic events for framework compatibility."""
         target = self._target(frame)
         if native:
             target.click(selector)
         else:
             target.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
-        return {"clicked": selector, "snapshot": self._page_snapshot(target)}
+        return {"clicked": selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_fill(self, selector: str, value: str, frame: str = None) -> dict:
+    def cmd_fill(self, selector: str, value: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
         """Fill a form field."""
         target = self._target(frame)
         target.fill(selector, value)
-        return {"filled": selector, "snapshot": self._page_snapshot(target)}
+        return {"filled": selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_hover(self, selector: str, frame: str = None) -> dict:
+    def cmd_hover(self, selector: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
         """Hover over an element."""
         target = self._target(frame)
         target.hover(selector)
-        return {"hovered": selector, "snapshot": self._page_snapshot(target)}
+        return {"hovered": selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_press(self, key: str) -> dict:
-        """Press a keyboard key."""
-        self.page.keyboard.press(key)
-        return {"pressed": key, "snapshot": self._page_snapshot()}
+    def cmd_press(self, keys: list[str], scope: str = None, snapshot: str = "full") -> dict:
+        """Press keys in order, reporting the focused element after each."""
+        steps = []
+        for key in keys:
+            self.page.keyboard.press(key)
+            steps.append({"key": key, "focus": self.page.evaluate(FOCUS_JS)})
+        result = self._snapshot(scope=scope, snapshot=snapshot)
+        result.pop("focus", None)
+        return {"pressed": keys, "steps": steps, **result}
 
     def cmd_scroll(
-        self, selector: str = None, container: str = None, top: int = None, by: int = None, frame: str = None
+        self,
+        selector: str = None,
+        container: str = None,
+        top: int = None,
+        by: int = None,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
     ) -> dict:
         """Scroll an element into view, or scroll within a container."""
         target = self._target(frame)
@@ -797,38 +980,45 @@ class SessionServer(http.server.HTTPServer):
                 return {"error": "Either selector or --container is required"}
             target.locator(selector).scroll_into_view_if_needed()
             result = {"scrolled": selector}
-        result["snapshot"] = self._page_snapshot(target)
+        result.update(self._snapshot(target, scope, snapshot, frame))
         return result
 
-    def cmd_resize(self, width: int, height: int) -> dict:
+    def cmd_resize(self, width: int, height: int, scope: str = None, snapshot: str = "full") -> dict:
         """Resize the viewport without restarting the session."""
         self.page.set_viewport_size({"width": width, "height": height})
         self.viewport = (width, height)
-        return {"viewport": {"width": width, "height": height}, "snapshot": self._page_snapshot()}
+        return {"viewport": self._viewport(), **self._snapshot(scope=scope, snapshot=snapshot)}
 
-    def cmd_wait(self, selector: str, timeout: int = 30000, hidden: bool = False, frame: str = None) -> dict:
+    def cmd_wait(
+        self,
+        selector: str,
+        timeout: int = 30000,
+        hidden: bool = False,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         """Wait for an element to be visible (or hidden with --hidden)."""
         state = "hidden" if hidden else "visible"
         target = self._target(frame)
         target.locator(selector).wait_for(state=state, timeout=timeout)
-        return {state: selector, "snapshot": self._page_snapshot(target)}
+        return {state: selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_screenshot(self, output: str = None, full_page: bool = False) -> dict:
+    def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
         """Take a screenshot."""
         if output is None:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = f"capture_{timestamp}.png"
         self.page.screenshot(path=output, full_page=full_page)
-        console = list(self.console_messages)
-        self.console_messages.clear()
         return {
             "screenshot": output,
             "url": self.page.url,
             "title": self.page.title(),
-            "console": console,
+            "viewport": self._viewport(),
+            **self._drain_console(level, keep=False),
         }
 
-    def cmd_console(self, keep: bool = False) -> dict:
+    def cmd_console(self, keep: bool = False, level: str = "all") -> dict:
         """Drain accumulated console messages without capturing an image.
 
         Console access used to be reachable only through `screenshot`, which
@@ -837,10 +1027,7 @@ class SessionServer(http.server.HTTPServer):
         the agent then read into context — measured at 331 screenshots across
         one week of QA runs, 268 of them read back (80%).
         """
-        messages = list(self.console_messages)
-        if not keep:
-            self.console_messages.clear()
-        return {"url": self.page.url, "console": messages}
+        return {"url": self.page.url, **self._drain_console(level, keep)}
 
     def cmd_frames(self) -> dict:
         """List every frame, including cross-origin and out-of-process iframes."""
@@ -964,10 +1151,10 @@ class SessionServer(http.server.HTTPServer):
             "violations": filtered,
         }
 
-    def cmd_auth(self, auth_url: str, username: str, password: str) -> dict:
+    def cmd_auth(self, auth_url: str, username: str, password: str, scope: str = None, snapshot: str = "full") -> dict:
         """Authenticate using the standard login flow."""
         authenticate(self.page, auth_url, username, password)
-        return {"authenticated": auth_url, "snapshot": self._page_snapshot()}
+        return {"authenticated": auth_url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_start_recording(self, output: str = None) -> dict:
         """Start video recording by creating a new context with video enabled."""
@@ -1157,6 +1344,24 @@ def _serve(session_id: str, port: int, width: int, height: int, headful: bool = 
 # --- Session client functions ---
 
 
+def _format_viewport(viewport: dict | None, width: int, height: int) -> str:
+    if not viewport:
+        return "Viewport: unknown"
+    line = f"Viewport: {viewport['width']}x{viewport['height']} @ DPR {viewport['dpr']}"
+    if (viewport["width"], viewport["height"]) != (width, height):
+        line += f" (requested {width}x{height})"
+    return line
+
+
+def _print_snapshot(result: dict):
+    if "focus" in result:
+        print(f"focus: {result['focus']}")
+    if "diff" in result:
+        print(result["diff"])
+    elif "snapshot" in result:
+        print(result["snapshot"])
+
+
 def session_start(
     session_id: str,
     port: int = None,
@@ -1225,8 +1430,9 @@ def session_start(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            urllib.request.urlopen(req, timeout=2)
+            status = json.loads(urllib.request.urlopen(req, timeout=2).read())
             print(f'Started session "{session_id}" (PID {proc.pid}) on port {port}')
+            print(_format_viewport(status.get("viewport"), width, height))
             if cdp_port is not None:
                 print(f"CDP endpoint: http://127.0.0.1:{cdp_port}")
             return
@@ -1366,8 +1572,26 @@ def main():
     def _add_frame_arg(p):
         p.add_argument("--frame", help="Act in the frame with this name or URL substring (see `frames`)")
 
+    def _add_snapshot_args(p):
+        p.add_argument("--scope", help="Snapshot only the subtree of the first element matching this selector")
+        p.add_argument(
+            "--snapshot",
+            default="full",
+            choices=SNAPSHOT_MODES,
+            help="full: whole tree; diff: lines changed since the last snapshot of this scope; "
+            "focus: focused element only; none: nothing (default: full)",
+        )
+
+    def _add_level_arg(p, default):
+        p.add_argument(
+            "--level",
+            default=default,
+            help=f"Comma-separated console types to return, e.g. error,warning, or 'all' (default: {default})",
+        )
+
     open_parser = subparsers.add_parser("open", help="Navigate to a URL")
     _add_session_arg(open_parser)
+    _add_snapshot_args(open_parser)
     open_parser.add_argument("--timeout", type=int, default=None, help="Navigation timeout in ms")
     open_parser.add_argument(
         "--no-wait-for-idle", action="store_true", help="Don't wait for network idle (use domcontentloaded)"
@@ -1381,21 +1605,25 @@ def main():
     )
     click_parser.add_argument("selector", help="CSS/text selector")
     _add_frame_arg(click_parser)
+    _add_snapshot_args(click_parser)
 
     fill_parser = subparsers.add_parser("fill", help="Fill a form field")
     _add_session_arg(fill_parser)
     fill_parser.add_argument("selector", help="CSS/text selector")
     fill_parser.add_argument("value", help="Value to fill")
     _add_frame_arg(fill_parser)
+    _add_snapshot_args(fill_parser)
 
     hover_parser = subparsers.add_parser("hover", help="Hover over an element")
     _add_session_arg(hover_parser)
     hover_parser.add_argument("selector", help="CSS/text selector")
     _add_frame_arg(hover_parser)
+    _add_snapshot_args(hover_parser)
 
-    press_parser = subparsers.add_parser("press", help="Press a keyboard key")
+    press_parser = subparsers.add_parser("press", help="Press keys in order, printing the focused element after each")
     _add_session_arg(press_parser)
-    press_parser.add_argument("key", help="Key to press (e.g., Enter, Escape)")
+    press_parser.add_argument("keys", nargs="+", help="Keys to press (e.g., Enter ArrowDown ArrowDown)")
+    _add_snapshot_args(press_parser)
 
     scroll_parser = subparsers.add_parser("scroll", help="Scroll element into view or scroll within a container")
     _add_session_arg(scroll_parser)
@@ -1404,11 +1632,13 @@ def main():
     scroll_parser.add_argument("--top", type=int, default=None, help="Scroll container to this pixel offset")
     scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
     _add_frame_arg(scroll_parser)
+    _add_snapshot_args(scroll_parser)
 
     resize_parser = subparsers.add_parser("resize", help="Resize viewport without restarting session")
     _add_session_arg(resize_parser)
     resize_parser.add_argument("--width", type=int, required=True, help="New viewport width")
     resize_parser.add_argument("--height", type=int, required=True, help="New viewport height")
+    _add_snapshot_args(resize_parser)
 
     wait_parser = subparsers.add_parser("wait", help="Wait for an element to appear or disappear")
     _add_session_arg(wait_parser)
@@ -1416,18 +1646,21 @@ def main():
     wait_parser.add_argument("--hidden", action="store_true", help="Wait for element to disappear instead")
     wait_parser.add_argument("--timeout", type=int, default=30000, help="Timeout in ms")
     _add_frame_arg(wait_parser)
+    _add_snapshot_args(wait_parser)
 
     # Inspection & capture subcommands
     screenshot_parser = subparsers.add_parser("screenshot", help="Take a screenshot")
     _add_session_arg(screenshot_parser)
     screenshot_parser.add_argument("--output", "-o", help="Output file path")
     screenshot_parser.add_argument("--full-page", action="store_true", help="Capture full page")
+    _add_level_arg(screenshot_parser, "error,warning")
 
     console_parser = subparsers.add_parser("console", help="Drain console messages without a screenshot")
     _add_session_arg(console_parser)
     console_parser.add_argument(
         "--keep", action="store_true", help="Leave messages in the buffer instead of draining them"
     )
+    _add_level_arg(console_parser, "all")
 
     frames_parser = subparsers.add_parser("frames", help="List frames (name, URL, parent index)")
     _add_session_arg(frames_parser)
@@ -1456,6 +1689,7 @@ def main():
     auth_parser.add_argument("--auth-url", required=True, help="Login page URL")
     auth_parser.add_argument("--username", required=True, help="Login username")
     auth_parser.add_argument("--password", required=True, help="Login password")
+    _add_snapshot_args(auth_parser)
 
     # Accessibility auditing
     a11y_parser = subparsers.add_parser("a11y", help="Run axe-core accessibility audit")
@@ -1535,15 +1769,24 @@ def main():
         elif args.command == "batch":
             sid = _get_session_id(args)
             frame_flag = {"--frame": ("frame", str)}
+            snapshot_flags = {"--scope": ("scope", str), "--snapshot": ("snapshot", str)}
+            level_flag = {"--level": ("level", str)}
             _batch_specs = {
                 "open": {
                     "positional": ["url"],
-                    "flags": {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)},
+                    "flags": {
+                        "--timeout": ("timeout", int),
+                        "--no-wait-for-idle": ("no_wait_for_idle", None),
+                        **snapshot_flags,
+                    },
                 },
-                "click": {"positional": ["selector"], "flags": {"--native": ("native", None), **frame_flag}},
-                "fill": {"positional": ["selector", "value"], "flags": frame_flag},
-                "hover": {"positional": ["selector"], "flags": frame_flag},
-                "press": {"positional": ["key"], "flags": {}},
+                "click": {
+                    "positional": ["selector"],
+                    "flags": {"--native": ("native", None), **frame_flag, **snapshot_flags},
+                },
+                "fill": {"positional": ["selector", "value"], "flags": {**frame_flag, **snapshot_flags}},
+                "hover": {"positional": ["selector"], "flags": {**frame_flag, **snapshot_flags}},
+                "press": {"positional": ["keys"], "variadic": True, "flags": snapshot_flags},
                 "scroll": {
                     "positional": ["selector"],
                     "flags": {
@@ -1551,14 +1794,18 @@ def main():
                         "--top": ("top", int),
                         "--by": ("by", int),
                         **frame_flag,
+                        **snapshot_flags,
                     },
                 },
-                "resize": {"positional": [], "flags": {"--width": ("width", int), "--height": ("height", int)}},
+                "resize": {
+                    "positional": [],
+                    "flags": {"--width": ("width", int), "--height": ("height", int), **snapshot_flags},
+                },
                 "screenshot": {
                     "positional": [],
-                    "flags": {"--output": ("output", str), "--full-page": ("full_page", None)},
+                    "flags": {"--output": ("output", str), "--full-page": ("full_page", None), **level_flag},
                 },
-                "console": {"positional": [], "flags": {"--keep": ("keep", None)}},
+                "console": {"positional": [], "flags": {"--keep": ("keep", None), **level_flag}},
                 "frames": {"positional": [], "flags": {}},
                 "text": {"positional": ["selector"], "flags": frame_flag},
                 "html": {"positional": ["selector"], "flags": frame_flag},
@@ -1597,10 +1844,11 @@ def main():
                             else:
                                 i += 1
                                 kwargs[name] = typ(cmd_args[i])
-                    else:
-                        if positional_idx < len(spec["positional"]):
-                            kwargs[spec["positional"][positional_idx]] = arg
-                            positional_idx += 1
+                    elif spec.get("variadic") and positional_idx >= len(spec["positional"]) - 1:
+                        kwargs.setdefault(spec["positional"][-1], []).append(arg)
+                    elif positional_idx < len(spec["positional"]):
+                        kwargs[spec["positional"][positional_idx]] = arg
+                        positional_idx += 1
                     i += 1
 
                 result = _send_command(sid, cmd_name, **kwargs)
@@ -1610,34 +1858,59 @@ def main():
         elif args.command == "open":
             sid = _get_session_id(args)
             result = _send_command(
-                sid, "open", url=args.url, timeout=args.timeout, no_wait_for_idle=args.no_wait_for_idle
+                sid,
+                "open",
+                url=args.url,
+                timeout=args.timeout,
+                no_wait_for_idle=args.no_wait_for_idle,
+                scope=args.scope,
+                snapshot=args.snapshot,
             )
             print(result["url"])
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "click":
             sid = _get_session_id(args)
-            result = _send_command(sid, "click", selector=args.selector, native=args.native, frame=args.frame)
+            result = _send_command(
+                sid,
+                "click",
+                selector=args.selector,
+                native=args.native,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
             print(result["clicked"])
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "fill":
             sid = _get_session_id(args)
-            result = _send_command(sid, "fill", selector=args.selector, value=args.value, frame=args.frame)
+            result = _send_command(
+                sid,
+                "fill",
+                selector=args.selector,
+                value=args.value,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
             print(result["filled"])
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "hover":
             sid = _get_session_id(args)
-            result = _send_command(sid, "hover", selector=args.selector, frame=args.frame)
+            result = _send_command(
+                sid, "hover", selector=args.selector, frame=args.frame, scope=args.scope, snapshot=args.snapshot
+            )
             print(result["hovered"])
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "press":
             sid = _get_session_id(args)
-            result = _send_command(sid, "press", key=args.key)
-            print(result["pressed"])
-            print(result.get("snapshot", ""))
+            result = _send_command(sid, "press", keys=args.keys, scope=args.scope, snapshot=args.snapshot)
+            for step in result["steps"]:
+                print(f"{step['key']} -> {step['focus']}")
+            _print_snapshot(result)
 
         elif args.command == "scroll":
             sid = _get_session_id(args)
@@ -1649,33 +1922,44 @@ def main():
                 by=args.by,
                 selector=args.selector,
                 frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
             )
-            print(json.dumps({k: v for k, v in result.items() if k != "snapshot"}))
-            print(result.get("snapshot", ""))
+            print(json.dumps({k: v for k, v in result.items() if k not in ("snapshot", "diff", "focus")}))
+            _print_snapshot(result)
 
         elif args.command == "resize":
             sid = _get_session_id(args)
-            result = _send_command(sid, "resize", width=args.width, height=args.height)
-            print(json.dumps(result.get("viewport")))
-            print(result.get("snapshot", ""))
+            result = _send_command(
+                sid, "resize", width=args.width, height=args.height, scope=args.scope, snapshot=args.snapshot
+            )
+            print(_format_viewport(result.get("viewport"), args.width, args.height))
+            _print_snapshot(result)
 
         elif args.command == "wait":
             sid = _get_session_id(args)
             result = _send_command(
-                sid, "wait", selector=args.selector, timeout=args.timeout, hidden=args.hidden, frame=args.frame
+                sid,
+                "wait",
+                selector=args.selector,
+                timeout=args.timeout,
+                hidden=args.hidden,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
             )
             state = "hidden" if args.hidden else "visible"
             print(result[state])
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "screenshot":
             sid = _get_session_id(args)
-            result = _send_command(sid, "screenshot", output=args.output, full_page=args.full_page)
+            result = _send_command(sid, "screenshot", output=args.output, full_page=args.full_page, level=args.level)
             print(json.dumps(result, indent=2))
 
         elif args.command == "console":
             sid = _get_session_id(args)
-            result = _send_command(sid, "console", keep=args.keep)
+            result = _send_command(sid, "console", keep=args.keep, level=args.level)
             print(json.dumps(result, indent=2))
 
         elif args.command == "frames":
@@ -1700,9 +1984,17 @@ def main():
 
         elif args.command == "auth":
             sid = _get_session_id(args)
-            result = _send_command(sid, "auth", auth_url=args.auth_url, username=args.username, password=args.password)
+            result = _send_command(
+                sid,
+                "auth",
+                auth_url=args.auth_url,
+                username=args.username,
+                password=args.password,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
             print(f"Authenticated at {result['authenticated']}")
-            print(result.get("snapshot", ""))
+            _print_snapshot(result)
 
         elif args.command == "a11y":
             sid = _get_session_id(args)
