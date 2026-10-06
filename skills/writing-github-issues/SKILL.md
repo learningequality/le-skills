@@ -91,7 +91,7 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
         Write the verdicts by running the checks, not from memory of having built the sections well. This step is the one that gets dropped, because unlike every other step in this workflow it produces nothing anyone can see — the verdict lines are what make it visible. Announcing that you will run them is not running them.
     3. Ask the user how to proceed via `AskUserQuestion`:
         - **Confirm and create issue** — proceed to step 6.
-        - **Edit body in browser** — invoke `le-skills:requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
+        - **Edit body in browser** — invoke `requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
         - **Describe changes** — user describes what to change; revise and re-present.
 
    Do not create the issue until the user picks "Confirm and create issue".
@@ -215,7 +215,7 @@ The load-bearing shape — match it exactly:
 - ❌ "**Out of scope:** filter UI redesign, saved searches (follow-up)."
 - ❌ "Search was rewritten in 2023 and works well; this issue is about filters."
 
-Before presenting, one check: re-read the draft against the template's comment for that section — a form other than the one it asked for, a line naming work this issue will NOT do, or history the user told you restated, is a hit; fix and re-check. See le-skills:terse-writing for the floor rules.
+Before presenting, one check: re-read the draft against the template's comment for that section — a form other than the one it asked for, a line naming work this issue will NOT do, or history the user told you restated, is a hit; fix and re-check. See terse-writing for the floor rules.
 
 **NEVER WRITE FULL ISSUE AT ONCE. NO EXCEPTIONS.**
 

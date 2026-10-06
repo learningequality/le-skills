@@ -44,7 +44,7 @@ Always returns a branch name. Use the result as `--base` when creating the PR.
 
 ## Body contract
 
-**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor for every artifact. The contract below is the PR-specific shape on top of it.
+**REQUIRED:** Apply terse-writing — the mechanical floor for every artifact. The contract below is the PR-specific shape on top of it.
 
 The description gives reviewers what they cannot get from the diff. Every fact appears in exactly one section. Draft each section AT its budget from the start — a section is done when it matches its contract, not when it feels thorough. The contract applies to every section you draft, whether a human authored the others or you are drafting the whole body.
 
@@ -146,7 +146,7 @@ The membership test governs the flag bullets, not just the steps. A named risk �
 3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
 4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; `AskUserQuestion`:
    - **Confirm and create PR** → `gh pr create --draft`.
-   - **Edit body in browser** → `le-skills:requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
+   - **Edit body in browser** → `requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
    - **Describe changes** → revise the relevant sections, re-present.
    - Do not create the PR until the author picks "Confirm and create PR".
 

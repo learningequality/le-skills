@@ -1,6 +1,6 @@
 ---
 name: terse-writing
-description: Use when composing any artifact a human will read and re-read — PR body, issue, commit message, release notes, code review comment, plan, design doc, docstring, code comments — before presenting the draft. Symptoms you need it: padding to look thorough, restating the diff, prose where bullets fit, hedging.
+description: "Use when composing any artifact a human will read and re-read — PR body, issue, commit message, release notes, code review comment, plan, design doc, docstring, code comments — before presenting the draft. Symptoms you need it: padding to look thorough, restating the diff, prose where bullets fit, hedging."
 ---
 
 # Terse Writing

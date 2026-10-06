@@ -118,7 +118,7 @@ normalization below as spurious output.
 
 - **`references/testing.md` rewritten** as a gate over
   `drive-browser.py a11y --session <id> --level AA` from
-  `le-skills:driving-a-browser`. Upstream's opt-out signals, strategy
+  `driving-a-browser`. Upstream's opt-out signals, strategy
   precedence, and runtime probe ladder (Playwright/Node/JSDOM install and
   `axe.run()` scripting) do not carry over — this repo has one browser tool and
   the gate is mandatory. Adds a keyboard-only pass and an explicit list of what
@@ -158,7 +158,7 @@ normalization below as spurious output.
 
 - **DELETED: `references/specs-documentation.md`, `.template.md`, `.example.md`**
   (289 lines). Do not restore on the next vendor sync. The spec-writing workflow
-  is owned by `le-skills:writing-github-issues`; the template and example also model an
+  is owned by `writing-github-issues`; the template and example also model an
   `@axe-core/playwright` suite, which contradicts `references/testing.md`'s
   browser-audit gate after the testing rewrite above. `SKILL.md`'s
   "Specs/Documentation" checklist item — the only reference to the trio — is

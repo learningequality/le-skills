@@ -11,7 +11,7 @@ A plan records the decisions an implementer would otherwise have to make blind, 
 
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
-**Context:** If working in an isolated worktree, it should have been created via the `le-skills:gh-worktree` skill at execution time.
+**Context:** If working in an isolated worktree, it should have been created via the `gh-worktree` skill at execution time.
 
 **Save plans to:** `.plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
@@ -69,7 +69,7 @@ A task is the smallest unit that carries its own test cycle and is worth a fresh
 
 ## Tests in the Plan
 
-REQUIRED SUB-SKILL: le-skills:test-driven-development governs how tests are written; the plan only says which behavior each task proves.
+REQUIRED SUB-SKILL: test-driven-development governs how tests are written; the plan only says which behavior each task proves.
 
 For each task, name the wrong implementation its test would catch. If the only answer is "the literal isn't typed yet" (static copy, a constant, a config entry, a rename), write `Test: none — <reason>`.
 
@@ -77,14 +77,14 @@ Where a task also needs a slow real check — a live run, a model's behavior, a 
 
 ## Commits Are User-Gated
 
-Plans **mark** logical checkpoints — review boundaries — they do not commit, and they do not prompt for commits. Never write a `git commit` command as a plan step, and never instruct the executor to commit or to ask the user to commit. Whether and when the work becomes commits is the user's decision, made separately and later via le-skills:composing-commit-history.
+Plans **mark** logical checkpoints — review boundaries — they do not commit, and they do not prompt for commits. Never write a `git commit` command as a plan step, and never instruct the executor to commit or to ask the user to commit. Whether and when the work becomes commits is the user's decision, made separately and later via composing-commit-history.
 
 ## Plan Document
 
 ````markdown
 # [Feature Name] Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use le-skills:executing-plans to implement this plan task-by-task. Tick each task's checkbox (`- [x]`) when it is done.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use executing-plans to implement this plan task-by-task. Tick each task's checkbox (`- [x]`) when it is done.
 
 **Goal:** [One sentence describing what this builds]
 
@@ -119,7 +119,7 @@ Plans **mark** logical checkpoints — review boundaries — they do not commit,
 
 - [ ] **Clean the branch before review**
 
-Read every comment and docstring added across the branch and apply le-skills:terse-writing: keep only *why*. For each test added, name the wrong implementation it catches; delete any that catch only an untyped literal. Remove unused scaffolding. Run the full suite.
+Read every comment and docstring added across the branch and apply terse-writing: keep only *why*. For each test added, name the wrong implementation it catches; delete any that catch only an untyped literal. Remove unused scaffolding. Run the full suite.
 
 **Checkpoint:** review boundary covering the whole branch.
 ````
@@ -135,7 +135,7 @@ After writing the complete plan, check it against the spec with fresh eyes. This
 3. **Names agree:** a name one task produces is spelled the same where a later task consumes it.
 4. **Precedents named:** every task that adds something with a sibling in the repo names that sibling.
 5. **Tests:** each `Test:` line names a behavior; each slow check's baseline is captured before the implementation.
-6. **Terseness:** apply le-skills:terse-writing across the whole plan, code blocks included.
+6. **Terseness:** apply terse-writing across the whole plan, code blocks included.
 
 Fix issues inline and move on.
 
@@ -143,7 +143,7 @@ Fix issues inline and move on.
 
 After the plan is written and self-reviewed, hand it to the user for direct editing rather than a prose review loop.
 
-- In an interactive environment, run `local-edit.py < .plans/<filename>.md` (the `le-skills:requesting-markdown-edit` skill). The plan is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
+- In an interactive environment, run `local-edit.py < .plans/<filename>.md` (the `requesting-markdown-edit` skill). The plan is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
   - **Exit 0:** write the edited stdout back to the plan file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.
   - **Exit 2 (cancelled):** ask keep-original / retry / describe-changes.
 - **Autonomous/headless execution** (instructed to run without a user, no interactive user, or `--print` mode): skip the editor gate — do not block waiting for input. The self-review above stands in for it; the plan file remains in `.plans/` for later human review (e.g. on the resulting PR).
@@ -151,4 +151,4 @@ After the plan is written and self-reviewed, hand it to the user for direct edit
 
 ## Execution Handoff
 
-After the user approves the plan, execute it: **REQUIRED SUB-SKILL:** le-skills:executing-plans.
+After the user approves the plan, execute it: **REQUIRED SUB-SKILL:** executing-plans.

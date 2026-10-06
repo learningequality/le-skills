@@ -27,7 +27,7 @@ Agent tool (general-purpose):
 
     ## Review Method
 
-    Load `le-skills:github-pr-review` and apply its Phase 1 (context — the
+    Load `github-pr-review` and apply its Phase 1 (context — the
     plan and spec replace `gh pr view` and linked issues), Phase 2
     (question-driven review) and Phase 4's Completeness Checklist to the
     change. Skip anything needing a PR, CI, a running app or a browser, and

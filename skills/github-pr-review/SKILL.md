@@ -37,7 +37,7 @@ Use this to review **local code** with no GitHub PR — e.g. before pushing, or 
 - **Diff source:** `git diff <base>...HEAD` (committed work) or `git diff` (working tree) instead of `gh pr diff`. Find `<base>` with `gh-get-target-branch` (falls back to the repo default). Use `nl -ba` on changed regions for line numbers, exactly as in PR mode.
 - **All review phases apply** — context, code review, UI verification / manual QA, completeness — with the same severity labels and the same evidence bar.
 - **Output:** instead of submitting a GitHub pending review, write findings to `.reviews/<timestamp>.md` in the standard artifact format — `### file:line` then `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This is the same format `local-review.py` emits, so the handoff is uniform.
-- **Handoff:** address the findings with `le-skills:responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
+- **Handoff:** address the findings with `responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
 
 The rest of this skill (phases, severity calibration, UI verification) applies to both PR and local-only reviews.
 
@@ -489,7 +489,7 @@ Be constructive and direct:
 
 ### Conciseness
 
-**REQUIRED:** Apply le-skills:terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
+**REQUIRED:** Apply terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
 
 The review summary and inline comments should be concise:
 - **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.

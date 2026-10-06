@@ -7,7 +7,7 @@ description: Use when triaging Sentry errors for Learning Equality projects (Stu
 
 ## Overview
 
-Read-only triage of the `learningequality` Sentry org over the REST API. Findings go to GitHub through le-skills:writing-github-issues; the agent never writes to Sentry.
+Read-only triage of the `learningequality` Sentry org over the REST API. Findings go to GitHub through the writing-github-issues skill; the agent never writes to Sentry.
 
 ## Setup
 
@@ -152,7 +152,7 @@ For a release:
 
 ## Handing off to GitHub
 
-**REQUIRED SUB-SKILL:** Use le-skills:writing-github-issues for the issue itself.
+**REQUIRED SUB-SKILL:** Use writing-github-issues for the issue itself.
 
 - Sentry evidence is a table: short ID linked to `https://learningequality.sentry.io/issues/<groupId>/`, events, users, under a stated window and environment ("Production, 14 days to 2026-09-24").
 - Updating an existing issue: replace deleted Sentry references (step 2) with the issues firing now.

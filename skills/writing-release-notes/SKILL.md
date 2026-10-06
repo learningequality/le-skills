@@ -266,7 +266,7 @@ When you do add narrative, keep it to a short paragraph or 3–6 bullets. Each b
 
 ## Voice and Brevity
 
-**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor. The rules below are release-note-specific limits on top of it.
+**REQUIRED:** Apply terse-writing — the mechanical floor. The rules below are release-note-specific limits on top of it.
 
 Release notes are read by people without your context. Three rules:
 
