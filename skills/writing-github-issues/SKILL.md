@@ -14,9 +14,9 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 
 **Raw materials provided?** If user provides meeting notes, feedback docs, specs, or other unstructured materials for a feature issue, see `references/prd-mode.md` for the extraction, interview, and transition workflow. Enter PRD mode **before** the normal workflow.
 
-## Template Discovery Is Already Done — Do Not Redo It
+## Template Discovery Runs Once — Do Not Redo It
 
-**The injected template list in Step 1 of Core Workflow IS the authoritative, final answer for this repo.** At skill-load time `gh-list-issue-templates` asks GitHub's `issueTemplates` API, which returns markdown templates (`.github/ISSUE_TEMPLATE/*.md`, `.github/ISSUE_TEMPLATE.md`) and org-inherited ones, never YAML forms; only on an empty answer does the script read the `ISSUE_TEMPLATE` directory for `*.yml` forms, marked `(form template: <file>.yml)`. Anything it lists is final — not stale, not a subset, fetched seconds ago. `Could not list issue templates` is not an answer at all.
+**The `gh-list-issue-templates` output in Step 1 of Core Workflow IS the authoritative, final answer for this repo.** It asks GitHub's `issueTemplates` API, which returns markdown templates (`.github/ISSUE_TEMPLATE/*.md`, `.github/ISSUE_TEMPLATE.md`) and org-inherited ones, never YAML forms; only on an empty answer does the script read the `ISSUE_TEMPLATE` directory for `*.yml` forms, marked `(form template: <file>.yml)`. Anything it lists is final — not stale, not a subset. `Could not list issue templates` is not an answer at all.
 
 GitHub's rule decides which directory it reads: a repo with its own `ISSUE_TEMPLATE` directory stops inheriting the org's, so it can offer fewer templates than its org defines.
 
@@ -30,31 +30,31 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
 - `ls .github/ISSUE_TEMPLATE/`, `ls .github/`
 - `find . -path '*ISSUE_TEMPLATE*'`, `find .github -type f`
 - `cat .github/ISSUE_TEMPLATE/*`, `Read` on any `.github/ISSUE_TEMPLATE/*` path
-- `gh repo view --json issueTemplates` (the injected script already runs this)
-- Re-running `gh-list-issue-templates` after it listed templates or reported none — it ran at load time and returns identical output
+- `gh repo view --json issueTemplates` (`gh-list-issue-templates` already runs this)
+- Re-running `gh-list-issue-templates` after it listed templates or reported none — a second run returns identical output
 - Any retry or variant of the above
 
-**The one carve-out:** when the injected list is empty — and only then — `gh api repos/<owner>/<repo>/contents/.github/ISSUE_TEMPLATE` may be run once. It unlocks nothing else above.
+**The one carve-out:** when the list is empty — and only then — `gh api repos/<owner>/<repo>/contents/.github/ISSUE_TEMPLATE` may be run once. It unlocks nothing else above.
 
-**Why file-tree discovery misleads:** GitHub organizations can define issue templates in a separate `.github` repository at the org level, and those templates are inherited by every repo in the org. They do NOT live in the current repo's file tree. `gh api repos/<owner>/<current-repo>/contents/.github/ISSUE_TEMPLATE` and `ls .github/ISSUE_TEMPLATE/` will miss them entirely — the templates literally aren't there. The `issueTemplates` GraphQL field (which the injected script uses) resolves the org-inherited templates no file-tree check can see. Any file-tree-based discovery will give you a wrong answer on org-template repos and waste turns chasing 404s.
+**Why file-tree discovery misleads:** GitHub organizations can define issue templates in a separate `.github` repository at the org level, and those templates are inherited by every repo in the org. They do NOT live in the current repo's file tree. `gh api repos/<owner>/<current-repo>/contents/.github/ISSUE_TEMPLATE` and `ls .github/ISSUE_TEMPLATE/` will miss them entirely — the templates literally aren't there. The `issueTemplates` GraphQL field (which `gh-list-issue-templates` uses) resolves the org-inherited templates no file-tree check can see. Any file-tree-based discovery will give you a wrong answer on org-template repos and waste turns chasing 404s.
 
-### What to do when the injection looks wrong
+### What to do when the list looks wrong
 
 | Situation | What it means | What to do |
 |-----------|---------------|------------|
-| Injected list is empty (`No issue templates found`) | GitHub registers none and no YAML forms were found | If you doubt it, run the carve-out check once — anything it lists is a file GitHub does not offer as a template. Either way, offer "None (custom headers)" |
-| Injected list reads `Could not list issue templates` | The call failed — nothing was fetched, which is not "none" | Re-run it once; if it fails again, tell the user — do NOT proceed as if there were none |
-| Injected list is missing a template the user names | Their memory is stale, it was renamed, or it isn't a registered template | Show them the list verbatim; ask them to pick or give custom headers. If they insist on a name, call `gh-get-issue-template "<exact name>"` once and trust it — do NOT browse the filesystem |
-| `gh-get-issue-template "Name"` returns "Template not found" | The name does not match the injected list exactly | Re-read the list for exact casing/spelling (`Bug report` vs `Bug Report`) and retry. A `(form template: …)` entry is not fetchable — ask the user for its sections |
+| The list is empty (`No issue templates found`) | GitHub registers none and no YAML forms were found | If you doubt it, run the carve-out check once — anything it lists is a file GitHub does not offer as a template. Either way, offer "None (custom headers)" |
+| The list reads `Could not list issue templates` | The call failed — nothing was fetched, which is not "none" | Re-run it once; if it fails again, tell the user — do NOT proceed as if there were none |
+| The list is missing a template the user names | Their memory is stale, it was renamed, or it isn't a registered template | Show them the list verbatim; ask them to pick or give custom headers. If they insist on a name, call `gh-get-issue-template "<exact name>"` once and trust it — do NOT browse the filesystem |
+| `gh-get-issue-template "Name"` returns "Template not found" | The name does not match the list exactly | Re-read the list for exact casing/spelling (`Bug report` vs `Bug Report`) and retry. A `(form template: …)` entry is not fetchable — ask the user for its sections |
 
 ### Rationalizations (stop if you catch yourself thinking any of these)
 
 | Excuse | Reality |
 |--------|---------|
-| "The injected list may be stale — let me refresh it" | It's not stale — it ran at skill-load time, seconds ago. Re-running returns identical output unless it failed. |
-| "The injected list seems incomplete" | It is what GitHub registers. A YAML form it omits is not fetchable either — ask the user for its sections. |
+| "The list may be stale — let me refresh it" | It's not stale — it was fetched this session. Re-running returns identical output unless it failed. |
+| "The list seems incomplete" | It is what GitHub registers. A YAML form it omits is not fetchable either — ask the user for its sections. |
 | "I'll just verify with `gh api` to make sure" | On a non-empty list, verifying an authoritative API with a less-reliable one is noise, not verification. |
-| "`gh-get-issue-template` failed, so I need to find the templates" | The name was wrong. Re-read the injected list; don't browse the file tree. |
+| "`gh-get-issue-template` failed, so I need to find the templates" | The name was wrong. Re-read the list; don't browse the file tree. |
 | "The user is confident, so I should double-check" | Tell the user the list contradicts them; don't run discovery behind their back. |
 | "`ls .github/ISSUE_TEMPLATE/` is fast and harmless" | Still forbidden: `ls` reads the working directory, which may not be the target repo. |
 | "I'll just `cat` the template file directly" | `gh-get-issue-template` handles the canonical location. Reading files directly bypasses the API. |
@@ -67,9 +67,9 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
 **MANDATORY: Follow this sequence for EVERY issue:**
 
 0. **Multi-issue? Activate tracking** - If creating multiple related issues (sub-issues or a sequence), use `prerequisite-tracking` for inline cross-checks throughout all issue creation
-1. **Ask which template** - The complete list of repo issue templates has already been fetched from GitHub and injected directly below. This IS the definitive result of template discovery for the target repository. Do NOT second-guess it by checking the filesystem, running `ls`, `gh api`, or any other command — except the carve-out above, for an empty list. Do NOT describe it as "built-in", "default", or "fallback" — it is the repo's actual template list. Just read it and present it to the user:
+1. **Ask which template** - The complete list of repo issue templates is the `gh-list-issue-templates` output directly below, fetched from GitHub. This IS the definitive result of template discovery for the target repository. Do NOT second-guess it by checking the filesystem, running `ls`, `gh api`, or any other command — except the carve-out above, for an empty list. Do NOT describe it as "built-in", "default", or "fallback" — it is the repo's actual template list. Just read it and present it to the user. If the next line shows a command in backticks instead of its output, run that command and use its output.
 !`gh-list-issue-templates`
-   Never filter or subset them. If there are more than 3 templates (since AskUserQuestion max is 4 options and one must be "None"), list them in text first, then use AskUserQuestion with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
+   Never filter or subset them. Ask via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex); without one, list every template as numbered options in a message, then wait. With the tool and more than 3 templates (`AskUserQuestion` max is 4 options and one must be "None"), list them in text first, then ask with the most likely options based on context, ALWAYS including "None (custom headers)" as the final option. **NEVER decide which templates to show based on your judgment of what "fits".**
    If user chooses "None (custom headers)": Ask what sections they want, then build iteratively using those custom sections.
 2. **Fetch template content** - `gh-get-issue-template "Template Name"` returns a YAML frontmatter block (`name`, `about`, `title`, `type`, `labels`, `assignees` when set) followed by the body. Parse `## Heading` patterns from the body; keep the frontmatter for step 6. An entry marked `(form template: <file>.yml)` is not fetchable — ask the user for its sections instead of retrying the name.
 3. **Build iteratively** - Go header by header, ASK FIRST then draft (see Interrogative Section Building). Use the available labels below when suggesting labels.
@@ -89,7 +89,7 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
         ```
 
         Write the verdicts by running the checks, not from memory of having built the sections well. This step is the one that gets dropped, because unlike every other step in this workflow it produces nothing anyone can see — the verdict lines are what make it visible. Announcing that you will run them is not running them.
-    3. Ask the user how to proceed via `AskUserQuestion`:
+    3. Ask the user how to proceed (`AskUserQuestion` / `request_user_input`, else numbered options), then wait:
         - **Confirm and create issue** — proceed to step 6.
         - **Edit body in browser** — invoke `requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
         - **Describe changes** — user describes what to change; revise and re-present.
@@ -577,8 +577,9 @@ Using passport.js for OAuth.
 
 ## Labels: Use, Don't Invent
 
-**Available labels for this repository (already fetched and injected below — do NOT run `gh label list` or any API call to re-fetch):**
+**Available labels for this repository (the `gh-label-list` output below — do NOT run `gh label list`, any other API call, or `gh-label-list` a second time):**
 
+If the next line shows a command in backticks instead of its output, run that command and use its output.
 !`gh-label-list`
 
 **Use labels for metadata, not title prefixes:**
@@ -672,8 +673,8 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - **A coined label or a metaphor where a number or a name would do** — "they decay accordingly", "review-time vigilance"
 - Writing full issue with all sections at once
 - Missing Acceptance Criteria section (ALWAYS required)
-- **Running commands to discover/list templates** (`ls .github/ISSUE_TEMPLATE/`, `gh api`, filesystem checks) — the template list is already injected into this skill; treat it as the definitive result, not a fallback. Only an empty list earns the one carve-out check
-- **Describing injected templates as "built-in", "default", or "fallback"** — they are the repo's actual templates, fetched from GitHub at skill load time
+- **Discovering templates any way but `gh-list-issue-templates`, or running it twice** (`ls .github/ISSUE_TEMPLATE/`, `gh api`, filesystem checks) — its output is the definitive result, not a fallback. Only an empty list earns the one carve-out check
+- **Describing the listed templates as "built-in", "default", or "fallback"** — they are the repo's actual templates, fetched from GitHub
 - Showing only a subset of available templates instead of ALL templates
 - No "None (custom headers)" option in template choices
 - Skipping optional sections without asking the user
@@ -683,7 +684,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - Step-by-step numbered implementation instructions
 - "Backend:" in title instead of labels
 - "Blockers", "Dependencies", "Subtasks", or "Tasks" sections in body
-- Inventing labels not in the injected label list
+- Inventing labels not in the `gh-label-list` output
 - Not fetching template before writing
 - "Proposed Implementation Approach" or similar prescriptive section
 - **Inlining GraphQL instead of using `gh-set-issue-type`, `gh-add-sub-issue`, `gh-add-blocked-by`**
@@ -712,7 +713,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - [ ] No copy-paste instructions
 
 **Labels:**
-- [ ] From injected label list only
+- [ ] From `gh-label-list` output only
 - [ ] In labels, not title
 - [ ] Only ONE from each mutually exclusive group (P0/P1/P2, etc.)
 

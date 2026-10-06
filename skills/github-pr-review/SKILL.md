@@ -82,7 +82,7 @@ If linked issues contain images (design mockups, wireframes, UI specs), extract 
 gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/issue-media
 ```
 
-Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
+View each downloaded image with the harness's image-capable tool (Read tool in Claude Code, `read` in Pi, `view_image` in Codex). These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
 
 **Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
 
@@ -298,7 +298,7 @@ If the manifest contains any `images`, `videos`, or `external_videos`, follow Pa
 
 ### Path A: Media IS Present
 
-Read each image path from the manifest's `images` array with the Read tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
+Read each image path from the manifest's `images` array with the same image-capable tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
 
 **Design mockups or a Design Checklist in linked issues?** Follow [design-verification.md](design-verification.md) — checklist mode if a checklist exists, comparison mode otherwise.
 
@@ -331,7 +331,7 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 ```
 
 **3. If generation succeeds:**
-- Read the generated screenshots with the Read tool for visual inspection (same checklist as Path A)
+- View the generated screenshots with the image-capable tool for visual inspection (same checklist as Path A)
 - Post as a **separate PR comment** (not part of the review) using table formatting. `gh pr comment --attach` uploads each file and rewrites the matching body reference; `gh pr review` has no `--attach`, which is why the evidence goes in a comment.
 
   For a single screenshot:

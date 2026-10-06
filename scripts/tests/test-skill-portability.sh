@@ -78,9 +78,25 @@ EOF
   fi
 }
 
+# Only Claude Code runs !`cmd` injections; elsewhere the agent sees the bare command.
+RUN_IT_YOURSELF='If the next line shows a command in backticks instead of its output, run that command and use its output.'
+
+test_injections_tell_agent_to_run_them() {
+  local problems
+  problems=$(find "$SKILLS_DIR" -name '*.md' -exec awk -v want="$RUN_IT_YOURSELF" '
+    FNR == 1 { prev = "" }
+    /^!`/ && index(prev, want) == 0 { print FILENAME ":" FNR }
+    NF { prev = $0 }' {} +)
+  if [[ -z "$problems" ]]; then
+    pass "every injection is preceded by the run-it-yourself sentence"
+  else
+    fail "injections without the run-it-yourself sentence on the line before:"$'\n'"$problems"
+  fi
+}
+
 test_no_plugin_prefixed_skill_refs
-test_frontmatter_passes_pi_rules
-test_frontmatter_is_valid_yaml
+test_frontmatter_valid
+test_injections_tell_agent_to_run_them
 
 echo ""
 echo "========================================="

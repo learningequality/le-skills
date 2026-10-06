@@ -6,7 +6,7 @@ licence, and divergences. The notes immediately following describe superpowers
 only.
 
 Several planning/quality skills here are vendored from the **superpowers** plugin
-and adapted for le-skills (cross-references repointed to le-skills equivalents,
+and adapted for le-skills (cross-references repointed to le-skills equivalents by bare name,
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
 verbosity adjusted).
 
@@ -53,6 +53,9 @@ restore them on the next vendor sync.
 - **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
   `test-driven-development/SKILL.md`'s "fail for a reason worth knowing" and
   "no behavior, no test" sections, rather than restating them.
+- **`writing-skills` runs pressure scenarios without a subagent tool.**
+  RED and GREEN run in-session, in order; the checklist names a todo tool
+  per harness.
 - **`render-graphs.js` stays CommonJS** (`require`, not `import`) —
   intentional, not a missed migration.
 

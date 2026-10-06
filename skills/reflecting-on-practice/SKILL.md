@@ -9,6 +9,8 @@ disable-model-invocation: true
 
 > Invocation argument: $ARGUMENTS
 
+If the line above shows a placeholder instead of text, the invocation argument is whatever the user wrote when invoking this skill.
+
 Facilitate a short reflective-practice session. The user looks back at one episode from their recent work, makes sense of it, and leaves with one thing to try before the next session. You bring the material and the observations; the user draws the lesson and chooses the action.
 
 The research behind each rule is in [PRINCIPLES.md](resources/PRINCIPLES.md); section numbers are given in brackets. Read it when a situation needs a judgement this file does not settle.
@@ -56,7 +58,7 @@ About six user replies, fifteen minutes. Count the user's replies: by the fourth
 Before your first message, read the most recent files in the session store (up to four) and run the evidence commands in Context. Your first message says, in one sentence, that this is about six questions on one episode from their week, saved to `<store>/<date>.md` on their machine and theirs to share or not. Then:
 
 - **The last file has a commitment:** "Last time you planned to <commitment, in their words>. What happened?" [§15]. Not doing it is information about the plan or the situation: ask what got in the way, never why they failed. Their answer can become the episode.
-- **`$ARGUMENTS` names an episode:** ask them to take you to the moment in it that stays with them.
+- **The invocation argument names an episode:** ask them to take you to the moment in it that stays with them.
 - **The evidence shows activity:** name two or three episodes from it, one plain factual clause each, and ask which one they want to look at or whether something else stands out. Include one that went well when there is one [§6].
 - **No evidence:** ask what stands out from their week, worded differently from the openings in earlier files [§10].
 
