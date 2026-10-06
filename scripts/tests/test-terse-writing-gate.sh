@@ -265,6 +265,18 @@ test_alert_denies() {
   pass "a Vale alert denies, carrying the rule message"
 }
 
+# CLAUDE_PLUGIN_ROOT wins over the gate's own path when both are known.
+test_plugin_root_wins_over_gate_path() {
+  mkdir -p "$WORK/linked/scripts"
+  ln -sf "$GATE" "$WORK/linked/scripts/terse-writing-gate.sh"
+  out=$(mk_issue_input "$VERBOSE_MSG" | PATH="$WORK:$PATH" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+    VALE_FAKE_JSON="$ALERT_JSON" LE_TERSE_GATE_AUTONOMOUS="" GITHUB_AGENT_WORKSPACE="" \
+    bash "$WORK/linked/scripts/terse-writing-gate.sh" 2>/dev/null)
+  echo "$out" | grep -q '"permissionDecision": "deny"' \
+    || fail "symlinked gate ignored CLAUDE_PLUGIN_ROOT: $out"
+  pass "CLAUDE_PLUGIN_ROOT locates the Vale configs"
+}
+
 test_clean_allows() {
   out=$(mk_issue_input "$VERBOSE_MSG" | VALE_FAKE_JSON='{}' run_gate_capture)
   [ -z "$out" ] && pass "no alerts allows" || fail "clean content was denied: $out"
@@ -501,6 +513,7 @@ test_review_read_allows
 test_summary_excluded_interactive
 test_summary_measured_autonomous
 test_alert_denies
+test_plugin_root_wins_over_gate_path
 test_clean_allows
 test_deny_repeats_for_same_content
 test_surface_routing
