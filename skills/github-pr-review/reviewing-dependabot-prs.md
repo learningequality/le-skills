@@ -20,7 +20,21 @@ gh pr view <pr-number> --json mergeable --jq .mergeable
 
 If `CONFLICTING` or the PR is more than 30 days old, the branch is stale — the versions in the lockfile may not match what dependabot originally proposed, and CI results are unreliable.
 
-**HARD STOP.** Do NOT proceed to Steps 2-5, Phase 4, or any other part of the review. Do NOT submit a review. The only action is to post a single PR **comment** (using `gh pr comment`, not `gh pr review`) requesting a rebase, with your preliminary analysis for context. Before posting, complete only Phase 1 (context gathering including PR comments) and Step 1 (semver classification) — nothing else.
+**HARD STOP.** Do NOT proceed to Steps 2-5, Phase 4, or any other part of the review. Do NOT submit a review. The only actions are PR **comments** (using `gh pr comment`, not `gh pr review`): the rebase request, then your preliminary analysis for context. Before posting, complete only Phase 1 (context gathering including PR comments) and Step 1 (semver classification) — nothing else.
+
+Dependabot obeys commands only from accounts with write access. Check yours:
+
+```bash
+gh api repos/<owner>/<repo> --jq .permissions.push
+```
+
+If `true`, issue the command yourself, as a comment of its own — dependabot ignores a command that is quoted, code-formatted, or follows other text:
+
+```bash
+gh pr comment <pr-number> --body '@dependabot rebase'
+```
+
+Then post the preliminary analysis:
 
 ```bash
 gh pr comment <pr-number> --body '## Preliminary Dependency Review
@@ -29,12 +43,16 @@ gh pr comment <pr-number> --body '## Preliminary Dependency Review
 **Semver risk:** [classification]
 **Status:** Branch is stale/conflicting — cannot proceed with full review until rebased.
 
-[Any maintainer comments or prior context worth surfacing]
-
-> **Action needed:** A maintainer with push access should run `@dependabot rebase` to update this branch.'
+[Any maintainer comments or prior context worth surfacing]'
 ```
 
-After posting the comment, inform the user that the PR needs a rebase before it can be fully reviewed, and stop. Do not continue with the review.
+If `false`, append this line to the analysis instead of issuing the command:
+
+```
+> **Action needed:** A maintainer with push access should run `@dependabot rebase` to update this branch.
+```
+
+After posting, inform the user that the PR needs a rebase before it can be fully reviewed, and stop. Do not continue with the review.
 
 ## Dependency Review (replaces Phase 2)
 
