@@ -135,6 +135,14 @@ nl -ba path/to/file
 
 Never infer line numbers from diff output. Always use `nl -ba`.
 
+### Read Around the Change
+
+Before the checklist, for each class or module the diff changes, and each class in the changed files that calls the changed code or that the changed code calls:
+1. Read its base-branch version: `git show <merge-base>:path/to/file`. Get `<merge-base>` in PR mode with `git fetch <remote> <baseRefName>`, then `git merge-base HEAD <remote>/<baseRefName>`; in local-only mode with `git merge-base HEAD <base>`.
+2. Write one line per class or module in your notes, not the review: what it was responsible for on the base branch, and what the diff adds to it.
+
+A responsibility the diff adds to one class that another class held on the base branch is a finding: name that class. Still review the moved code for bugs. Before suggesting a fix that adds state to a class, check that class held the responsibility on the base branch; if another class did, suggest the fix there.
+
 ### Dimension Lenses
 
 Each lens below is a focused pass over the files it matches, run in addition to the Phase 2 checklist rather than merged into it — keyed off the classification above:
