@@ -1,6 +1,6 @@
 # Visual Companion
 
-Browser-based visual support for brainstorming, built entirely on `le-skills:driving-a-browser`. The point is to prototype in **real in-repo surfaces with real components** — sandbox-grounded prototypes are more telling than greenfield mockups, and often easier to produce. No bespoke server.
+Browser-based visual support for brainstorming, built entirely on `driving-a-browser`. The point is to prototype in **real in-repo surfaces with real components** — sandbox-grounded prototypes are more telling than greenfield mockups, and often easier to produce. No bespoke server.
 
 ## When to use (decide per question)
 
@@ -64,4 +64,4 @@ Screenshots serve two purposes; the first is unconditional.
 | "The code looks right, I don't need to look" | That's the exact failure mode — render/layout bugs hide behind correct-looking code. |
 | "No human is watching, so the screenshot has no value" | It grounds YOUR reasoning; that value is unconditional. |
 
-See `le-skills:driving-a-browser` for all browser commands (sessions, screenshot, resize, a11y, record) and for attaching captures to GitHub.
+See `driving-a-browser` for all browser commands (sessions, screenshot, resize, a11y, record) and for attaching captures to GitHub.

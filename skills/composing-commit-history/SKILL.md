@@ -93,7 +93,7 @@ diff /tmp/before-history.patch /tmp/after-history.patch
 
 ## Commit Messages
 
-**REQUIRED:** Apply le-skills:terse-writing — a commit message is a read-and-re-read artifact. The rules below are commit-specific on top of it.
+**REQUIRED:** Apply terse-writing — a commit message is a read-and-re-read artifact. The rules below are commit-specific on top of it.
 
 - Imperative mood ("Add X", not "Added X")
 - Match project conventions (`git log --oneline -10` on base branch)

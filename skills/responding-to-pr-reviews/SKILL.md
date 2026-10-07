@@ -9,7 +9,7 @@ description: Use when addressing code review feedback on a pull request, when a 
 
 Address reviewer feedback with scoped, verified changes. The core discipline: **stay within the diff, plan before coding, verify before pushing.**
 
-**Two modes:** responding to a **GitHub PR** (the default flow below), or **local-only** — local code with no PR, where feedback comes from `le-skills:requesting-human-review` or `le-skills:github-pr-review` run locally. The evaluation, scoping, and verification discipline is identical; the source, replies, and finishing differ. See **Local-Only Mode** below for the deltas.
+**Two modes:** responding to a **GitHub PR** (the default flow below), or **local-only** — local code with no PR, where feedback comes from `requesting-human-review` or `github-pr-review` run locally. The evaluation, scoping, and verification discipline is identical; the source, replies, and finishing differ. See **Local-Only Mode** below for the deltas.
 
 ## Workflow
 
@@ -277,7 +277,7 @@ When the PR modifies **skills, prompts, templates, or configuration** that affec
 
 ## Replying to Reviewers
 
-**REQUIRED:** Apply le-skills:terse-writing to every reply. The etiquette below is reply-specific on top of it.
+**REQUIRED:** Apply terse-writing to every reply. The etiquette below is reply-specific on top of it.
 
 **No performative agreement.** State the fix or push back technically — actions over words.
 
@@ -492,7 +492,7 @@ gh-ci logs
 
 ## Local-Only Mode
 
-Use this when responding to a review of **local code with no GitHub PR** — feedback from `le-skills:requesting-human-review` (human comments) or `le-skills:github-pr-review` run locally. Both write a `.reviews/<timestamp>.md` artifact.
+Use this when responding to a review of **local code with no GitHub PR** — feedback from `requesting-human-review` (human comments) or `github-pr-review` run locally. Both write a `.reviews/<timestamp>.md` artifact.
 
 **Deltas from the PR flow:**
 
@@ -517,9 +517,9 @@ Severities: `blocking`, `suggestion`, `nitpick`, `praise`. Parse each `### file:
 
 **Everything else applies unchanged** — Evaluate Before Accepting, Clarify Unclear Items First, scope to the diff, the review-item checklist, simplicity bias, verification, UI re-verification.
 
-**Commit strategy:** commit boundaries stay **user-gated** — stage the fixes and let the user commit, or compose history with `le-skills:composing-commit-history`. Never auto-commit, and there's no PR to force-push to.
+**Commit strategy:** commit boundaries stay **user-gated** — stage the fixes and let the user commit, or compose history with `composing-commit-history`. Never auto-commit, and there's no PR to force-push to.
 
-**Re-surface for another round:** after addressing the items, re-run the local reviewer (`le-skills:requesting-human-review` or `le-skills:github-pr-review` local mode) to produce a fresh `.reviews/` artifact, and repeat. The iteration guardrail below still applies.
+**Re-surface for another round:** after addressing the items, re-run the local reviewer (`requesting-human-review` or `github-pr-review` local mode) to produce a fresh `.reviews/` artifact, and repeat. The iteration guardrail below still applies.
 
 ## Iteration Guardrail
 

@@ -1,6 +1,6 @@
 # le-skills
 
-GitHub workflow skills for Claude Code by Learning Equality.
+GitHub workflow skills for Claude Code, Pi and Codex CLI by Learning Equality.
 
 ## Skills Included
 
@@ -12,7 +12,7 @@ GitHub workflow skills for Claude Code by Learning Equality.
 - **gh-worktree** - Create, check out and remove git worktrees via the gh-worktree CLI
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
-- **reflecting-on-practice** - Facilitate a weekly reflective-practice session (`/le-skills:reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`
+- **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`
 - **requesting-human-review** - Gate pushes and PRs on human review through a local web UI with inline comments
 - **requesting-markdown-edit** - Open a markdown draft in a browser for the user to edit directly
 - **responding-to-pr-reviews** - Evaluate and address review feedback, then reply and re-push
@@ -27,10 +27,25 @@ GitHub workflow skills for Claude Code by Learning Equality.
 
 ## Installation
 
+### Claude Code
+
 ```bash
 /plugin marketplace add github:learningequality/le-skills
 /plugin install le-skills@le-skills
 ```
+
+### Pi and Codex CLI
+
+```bash
+git clone https://github.com/learningequality/le-skills ~/.local/share/le-skills
+bash ~/.local/share/le-skills/scripts/install-agents.sh
+```
+
+This checks out the newest release, links each skill into `~/.agents/skills` and writes a wrapper per helper script into `~/.local/bin`, which must be on your `PATH`. Re-run the same command to update; it prunes skills and helpers a release removed and leaves entries it did not create alone.
+
+It also registers the terse-writing gate: a Pi extension in `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions`, and a PreToolUse hook in `${CODEX_HOME:-~/.codex}/hooks.json` that Codex asks you to trust once under `/hooks`. If `/hooks` lists nothing, also set `codex_hooks = true` under `[features]` in `${CODEX_HOME:-~/.codex}/config.toml`.
+
+Skills reference each other by bare name. Under Claude Code with superpowers also installed, names both ship (`writing-plans`, `brainstorming`, …) can load superpowers' copy; disable one plugin.
 
 ## Requirements
 
@@ -78,7 +93,7 @@ For triaging-sentry-issues, export `SENTRY_AUTH_TOKEN` in your shell profile: a 
 
 ## Scripts
 
-This plugin includes helper scripts. Each skill looks for these scripts in the plugin's `scripts/` directory.
+Skills call these helpers by name from `PATH`. Under Claude Code the plugin's SessionStart hook prepends `scripts/` to `PATH`; under Pi and Codex CLI the installer puts wrappers in `~/.local/bin`.
 
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `gh-get-issue-template` - Fetch issue template body by name

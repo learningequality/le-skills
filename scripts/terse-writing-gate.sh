@@ -177,7 +177,7 @@ deny() {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: ("Terse-writing gate (see le-skills:terse-writing) — " + $t + ". Fix every item, then retry:\n" + $r + "\nThis check is deterministic: it clears when the prose is actually cut.")
+      permissionDecisionReason: ("Terse-writing gate (see the terse-writing skill) — " + $t + ". Fix every item, then retry:\n" + $r + "\nThis check is deterministic: it clears when the prose is actually cut.")
     }
   }'
   exit 0
@@ -302,6 +302,11 @@ notice_once() {
   marker="$state_dir/notice-${session:-nosession}"
   [ -e "$marker" ] && exit 0
   mkdir -p "$state_dir" 2>/dev/null && : > "$marker" 2>/dev/null
+  # Codex fails a hook on any permissionDecision but deny; only a Claude Code plugin sets CLAUDE_PLUGIN_ROOT.
+  if [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+    jq -n --arg m "$1" '{systemMessage: $m}'
+    exit 0
+  fi
   jq -n --arg m "$1" '{
     systemMessage: $m,
     hookSpecificOutput: {
@@ -319,13 +324,14 @@ command -v vale >/dev/null 2>&1 || notice_once \
 # human-authored content. PR bodies and reviews have their own length budgets
 # and blocking rules; the default config blocks nothing, since no rule has
 # been validated for issue or release bodies (see vale/.vale.ini).
+ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)}"
 case "$target" in
-  "GitHub pr body")   config="${CLAUDE_PLUGIN_ROOT:-}/vale/pr.vale.ini" ;;
-  "GitHub PR review") config="${CLAUDE_PLUGIN_ROOT:-}/vale/review.vale.ini" ;;
-  *)                  config="${CLAUDE_PLUGIN_ROOT:-}/vale/.vale.ini" ;;
+  "GitHub pr body")   config="$ROOT/vale/pr.vale.ini" ;;
+  "GitHub PR review") config="$ROOT/vale/review.vale.ini" ;;
+  *)                  config="$ROOT/vale/.vale.ini" ;;
 esac
 [ -f "$config" ] || notice_once \
-  "le-skills terse-writing gate is inactive: its Vale config is missing from the plugin install, so outbound prose is not being checked. Nothing is blocked."
+  "le-skills terse-writing gate is inactive: its Vale config is missing from the le-skills install, so outbound prose is not being checked. Nothing is blocked."
 
 # The gate is active from here, so an unjudgeable submission can be refused
 # without breaking the "a broken gate never blocks" contract above.
@@ -333,9 +339,9 @@ esac
   "- The gate cannot read this review payload, so it cannot judge it. Write the JSON to a literal relative path inside the worktree in one Bash call, then POST it with \`--input <that path>\` in a SEPARATE call. A file written by the same command is read before the command runs, so the gate would judge the wrong bytes."
 
 # Each inline comment is judged on its own config: the writing rules, with no
-# length budget. Absent (an older plugin install), comments go unjudged
+# length budget. Absent (an older install), comments go unjudged
 # rather than falling back to the summary's budget.
-comment_config="${CLAUDE_PLUGIN_ROOT:-}/vale/review-comment.vale.ini"
+comment_config="$ROOT/vale/review-comment.vale.ini"
 
 # --ext=.md so stdin is parsed as Markdown (scopes, headings, lists).
 judge() {  # $1 = config; content on stdin

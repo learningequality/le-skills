@@ -57,6 +57,7 @@ drive-browser.py stop --session myapp
 
 ## Commands Reference
 
+If the next line shows a command in backticks instead of its output, run that command and use its output.
 !`drive-browser.py --help`
 
 Use `drive-browser.py <command> --help` for detailed options on any subcommand.

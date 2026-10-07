@@ -22,12 +22,13 @@ Create PRs using repository templates and monitor CI to completion.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
 7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews their own diff and writes the sections
 8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
-9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then `AskUserQuestion` → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`
 11. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
 ## PR Template
 
+If the next line shows a command in backticks instead of its output, run that command and use its output.
 !`gh-get-pr-template`
 
 ## Determine Base Branch
@@ -44,7 +45,7 @@ Always returns a branch name. Use the result as `--base` when creating the PR.
 
 ## Body contract
 
-**REQUIRED:** Apply le-skills:terse-writing — the mechanical floor for every artifact. The contract below is the PR-specific shape on top of it.
+**REQUIRED:** Apply terse-writing — the mechanical floor for every artifact. The contract below is the PR-specific shape on top of it.
 
 The description gives reviewers what they cannot get from the diff. Every fact appears in exactly one section. Draft each section AT its budget from the start — a section is done when it matches its contract, not when it feels thorough. The contract applies to every section you draft, whether a human authored the others or you are drafting the whole body.
 
@@ -144,9 +145,9 @@ The membership test governs the flag bullets, not just the steps. A named risk �
    - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, to the Body contract.
    - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
 3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
-4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; `AskUserQuestion`:
+4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; the ask, via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex); without one, numbered options in a message, then wait:
    - **Confirm and create PR** → `gh pr create --draft`.
-   - **Edit body in browser** → `le-skills:requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
+   - **Edit body in browser** → `requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
    - **Describe changes** → revise the relevant sections, re-present.
    - Do not create the PR until the author picks "Confirm and create PR".
 
@@ -407,7 +408,7 @@ gh-ci wait
 - Presenting the assembled body with no verdict lines — a line per check, or the checks did not happen
 - Saying you will run the checks instead of running them
 - Treating "handle it" or "just open the PR" as permission to originate the Summary
-- Writing PR body without using the injected template
+- Writing PR body without using the `gh-get-pr-template` output
 - Using `gh pr checks` (broken with fine-grained PATs)
 - Not linking to related issue
 - Not checking issue for target branch before creating PR

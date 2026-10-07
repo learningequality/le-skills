@@ -92,7 +92,7 @@ Flag each (frontend conventions doc):
 
 Target is **WCAG 2.2 AA**. This pass settles what the markup can settle; the
 rendered audit belongs to the QA pass (`manual-qa.md`). Full checklist and
-per-component patterns: `le-skills:building-accessible-ui`.
+per-component patterns: `building-accessible-ui`.
 
 - **New interactive element with no accessible name** — a control labelled only
   by an icon, a glyph, or placeholder text. It needs visible text, or a

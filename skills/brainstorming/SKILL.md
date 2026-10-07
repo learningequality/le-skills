@@ -47,7 +47,7 @@ selected path's prerequisites:
   through the markdown-edit review gate, then reviews the written
   implementation plan and selects its execution method. Conversational
   design approval only permits writing the spec; written-spec approval
-  only permits invoking `le-skills:writing-plans`.
+  only permits invoking `writing-plans`.
 
 A reply approves the stage actually presented. Approval of an idea or
 feature scope does not approve artifacts that do not exist yet. Resume
@@ -56,7 +56,7 @@ to skip the rest of the selected path. Read-only project exploration is
 allowed while those prerequisites remain incomplete.
 
 Constraint skills are not implementation skills. When the request touches
-anything a user sees, load `le-skills:building-accessible-ui` on every
+anything a user sees, load `building-accessible-ui` on every
 path — spike, bounded, and architectural alike — before your first
 question; its component priority and personas change which questions are
 worth asking. Skip only for work with no user-visible surface.
@@ -88,7 +88,7 @@ override it:
 - **Architectural** — new projects, new subsystems, changes that
   restructure how components fit together or alter interfaces others
   depend on. Follow the full process: questions, approaches, sectioned
-  design, written spec, then the `le-skills:writing-plans` skill.
+  design, written spec, then the `writing-plans` skill.
 
 When in doubt between two paths, take the heavier one. The ratchet is
 one-way: hidden complexity discovered mid-task upgrades the path —
@@ -144,13 +144,13 @@ your path and complete them in order.
 5. **Present design** — in sections scaled to their complexity, get user approval after each section (for visual questions, use the Visual Companion — see below)
 6. **Write design doc** — save to `.specs/YYYY-MM-DD-<topic>-design.md` (untracked scratch; do not commit)
 7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see below)
-8. **Review gate** — auto-launch `le-skills:requesting-markdown-edit` so the user edits the spec directly (see below)
-9. **Transition to implementation** — invoke le-skills:writing-plans skill to create implementation plan
+8. **Review gate** — auto-launch `requesting-markdown-edit` so the user edits the spec directly (see below)
+9. **Transition to implementation** — invoke the writing-plans skill to create implementation plan
 
 > **Visual support (architectural path, steps 3-5):** for design questions
 > where seeing beats reading (layouts, mockups, comparisons, polish), use the
 > **Visual Companion** (see below) — live, in-repo prototypes rendered via
-> `le-skills:driving-a-browser`. Decided per question; conceptual/scope
+> `driving-a-browser`. Decided per question; conceptual/scope
 > questions stay in the terminal.
 
 ## Process Flow
@@ -162,14 +162,14 @@ digraph brainstorming {
 
     "Explore project context (spike)" [shape=box];
     "Spike: probe touches UI?" [shape=diamond];
-    "Spike: invoke le-skills:building-accessible-ui" [shape=box];
+    "Spike: invoke building-accessible-ui" [shape=box];
     "Present question + probe (2-3 sentences)" [shape=box];
     "Human approves probe?" [shape=diamond];
     "Investigate; report recommendation" [shape=doublecircle];
 
     "Explore project context (bounded)" [shape=box];
     "Bounded: design touches UI?" [shape=diamond];
-    "Bounded: invoke le-skills:building-accessible-ui" [shape=box];
+    "Bounded: invoke building-accessible-ui" [shape=box];
     "Ask clarifying questions (bounded)" [shape=box];
     "Present short design in chat" [shape=box];
     "Human approves design?" [shape=diamond];
@@ -177,7 +177,7 @@ digraph brainstorming {
 
     "Explore project context" [shape=box];
     "Design touches UI?" [shape=diamond];
-    "Invoke le-skills:building-accessible-ui" [shape=box];
+    "Invoke building-accessible-ui" [shape=box];
     "Ask clarifying questions" [shape=box];
     "Propose 2-3 approaches" [shape=box];
     "Present design sections" [shape=box];
@@ -186,7 +186,7 @@ digraph brainstorming {
     "Spec self-review\n(fix inline)" [shape=box];
     "Markdown-edit review gate" [shape=box];
     "User approves spec?" [shape=diamond];
-    "Invoke le-skills:writing-plans skill" [shape=doublecircle];
+    "Invoke writing-plans skill" [shape=doublecircle];
 
     "Classify: spike / bounded / architectural" -> "Explore project context (spike)" [label="spike"];
     "Classify: spike / bounded / architectural" -> "Explore project context (bounded)" [label="bounded"];
@@ -194,26 +194,26 @@ digraph brainstorming {
     "Hidden complexity? Upgrade path" -> "Classify: spike / bounded / architectural";
 
     "Explore project context (spike)" -> "Spike: probe touches UI?";
-    "Spike: probe touches UI?" -> "Spike: invoke le-skills:building-accessible-ui" [label="yes"];
+    "Spike: probe touches UI?" -> "Spike: invoke building-accessible-ui" [label="yes"];
     "Spike: probe touches UI?" -> "Present question + probe (2-3 sentences)" [label="no"];
-    "Spike: invoke le-skills:building-accessible-ui" -> "Present question + probe (2-3 sentences)";
+    "Spike: invoke building-accessible-ui" -> "Present question + probe (2-3 sentences)";
     "Present question + probe (2-3 sentences)" -> "Human approves probe?";
     "Human approves probe?" -> "Present question + probe (2-3 sentences)" [label="no, revise"];
     "Human approves probe?" -> "Investigate; report recommendation" [label="yes"];
 
     "Explore project context (bounded)" -> "Bounded: design touches UI?";
-    "Bounded: design touches UI?" -> "Bounded: invoke le-skills:building-accessible-ui" [label="yes"];
+    "Bounded: design touches UI?" -> "Bounded: invoke building-accessible-ui" [label="yes"];
     "Bounded: design touches UI?" -> "Ask clarifying questions (bounded)" [label="no"];
-    "Bounded: invoke le-skills:building-accessible-ui" -> "Ask clarifying questions (bounded)";
+    "Bounded: invoke building-accessible-ui" -> "Ask clarifying questions (bounded)";
     "Ask clarifying questions (bounded)" -> "Present short design in chat";
     "Present short design in chat" -> "Human approves design?";
     "Human approves design?" -> "Present short design in chat" [label="no, revise"];
     "Human approves design?" -> "Implement via normal workflow (no spec, no plan doc)" [label="yes"];
 
     "Explore project context" -> "Design touches UI?";
-    "Design touches UI?" -> "Invoke le-skills:building-accessible-ui" [label="yes"];
+    "Design touches UI?" -> "Invoke building-accessible-ui" [label="yes"];
     "Design touches UI?" -> "Ask clarifying questions" [label="no"];
-    "Invoke le-skills:building-accessible-ui" -> "Ask clarifying questions";
+    "Invoke building-accessible-ui" -> "Ask clarifying questions";
     "Ask clarifying questions" -> "Propose 2-3 approaches";
     "Propose 2-3 approaches" -> "Present design sections";
     "Present design sections" -> "User approves design?";
@@ -223,14 +223,14 @@ digraph brainstorming {
     "Spec self-review\n(fix inline)" -> "Markdown-edit review gate";
     "Markdown-edit review gate" -> "User approves spec?";
     "User approves spec?" -> "Write design doc" [label="changes requested"];
-    "User approves spec?" -> "Invoke le-skills:writing-plans skill" [label="approved"];
+    "User approves spec?" -> "Invoke writing-plans skill" [label="approved"];
 }
 ```
 
 **Terminal states are path-bound.** Architectural: the ONLY skill you
-invoke after brainstorming is le-skills:writing-plans — never
+invoke after brainstorming is writing-plans — never
 frontend-design, mcp-builder, or any other implementation skill;
-`le-skills:building-accessible-ui` is loaded *during* design and is not
+`building-accessible-ui` is loaded *during* design and is not
 an exception to this. Bounded: after approval, implementation proceeds
 directly through the normal development workflow; no spec file, no plan
 document. Spike: the terminal state is a reported recommendation.
@@ -303,7 +303,7 @@ Fix any issues inline. No need to re-review — just fix and move on.
 **Review Gate — HARD REQUIREMENT:**
 After the spec self-review passes, hand the spec to the user for direct editing in the markdown editor. Do NOT substitute a prose "does this look good?" summary, and do NOT skip it because the spec "is clearly fine" — the editor exists so the user edits the artifact itself, not your description of it.
 
-- **Interactive:** run `local-edit.py < .specs/<filename>.md` (le-skills:requesting-markdown-edit). The spec is a complete, dialogue-built draft, so this is the intended use.
+- **Interactive:** run `local-edit.py < .specs/<filename>.md` (requesting-markdown-edit). The spec is a complete, dialogue-built draft, so this is the intended use.
   - **Exit 0:** write the edited stdout back to the spec file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.
   - **Exit 2 (cancelled):** ask keep-original / retry / describe-changes.
 - **Autonomous/headless ONLY** (no interactive user — instructed to run without a user, or `--print` mode): skip the editor and rely on self-review; the spec stays in `.specs/` for later human review. Do not self-declare autonomous to dodge the gate — if a user is present, it applies.
@@ -323,7 +323,7 @@ Proceed to implementation once the user approves (interactive) or after self-rev
 
 **Implementation:**
 
-- Invoke the le-skills:writing-plans skill to create a detailed implementation plan
+- Invoke the writing-plans skill to create a detailed implementation plan
 - Do NOT invoke any other skill. writing-plans is the next step.
 
 ## Autonomous Execution
@@ -342,6 +342,6 @@ Autonomous execution does not lower the design bar — YAGNI, alternatives consi
 
 ## Visual Companion
 
-For questions where seeing beats reading, prototype in a **real in-repo surface with real components** and render it via `le-skills:driving-a-browser` — interactive (the user watches a headful session live) or autonomous (render + screenshot to self-ground, and post to an issue/PR when a delivery channel exists). Decide per question; not every UI question is a visual one.
+For questions where seeing beats reading, prototype in a **real in-repo surface with real components** and render it via `driving-a-browser` — interactive (the user watches a headful session live) or autonomous (render + screenshot to self-ground, and post to an issue/PR when a delivery channel exists). Decide per question; not every UI question is a visual one.
 
 Full guide: `visual-companion.md` — surface detection (LE-aware + generic fallback; never the `kolibri-sandbox` content runtime), the interactive and autonomous loops, teardown, and edge cases.

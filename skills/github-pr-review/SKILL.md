@@ -37,7 +37,7 @@ Use this to review **local code** with no GitHub PR — e.g. before pushing, or 
 - **Diff source:** `git diff <base>...HEAD` (committed work) or `git diff` (working tree) instead of `gh pr diff`. Find `<base>` with `gh-get-target-branch` (falls back to the repo default). Use `nl -ba` on changed regions for line numbers, exactly as in PR mode.
 - **All review phases apply** — context, code review, UI verification / manual QA, completeness — with the same severity labels and the same evidence bar.
 - **Output:** instead of submitting a GitHub pending review, write findings to `.reviews/<timestamp>.md` in the standard artifact format — `### file:line` then `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This is the same format `local-review.py` emits, so the handoff is uniform.
-- **Handoff:** address the findings with `le-skills:responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
+- **Handoff:** address the findings with `responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
 
 The rest of this skill (phases, severity calibration, UI verification) applies to both PR and local-only reviews.
 
@@ -82,7 +82,7 @@ If linked issues contain images (design mockups, wireframes, UI specs), extract 
 gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/issue-media
 ```
 
-Read each downloaded image with the Read tool. These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
+View each downloaded image with the harness's image-capable tool (Read tool in Claude Code, `read` in Pi, `view_image` in Codex). These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
 
 **Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
 
@@ -306,7 +306,7 @@ If the manifest contains any `images`, `videos`, or `external_videos`, follow Pa
 
 ### Path A: Media IS Present
 
-Read each image path from the manifest's `images` array with the Read tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
+Read each image path from the manifest's `images` array with the same image-capable tool. For videos, read the paths in the `frames` array. If a video has no extracted frames (`ffmpeg_available` is false), note the video's presence but do not claim visual verification of it.
 
 **Design mockups or a Design Checklist in linked issues?** Follow [design-verification.md](design-verification.md) — checklist mode if a checklist exists, comparison mode otherwise.
 
@@ -339,7 +339,7 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 ```
 
 **3. If generation succeeds:**
-- Read the generated screenshots with the Read tool for visual inspection (same checklist as Path A)
+- View the generated screenshots with the image-capable tool for visual inspection (same checklist as Path A)
 - Post as a **separate PR comment** (not part of the review) using table formatting. `gh pr comment --attach` uploads each file and rewrites the matching body reference; `gh pr review` has no `--attach`, which is why the evidence goes in a comment.
 
   For a single screenshot:
@@ -497,7 +497,7 @@ Be constructive and direct:
 
 ### Conciseness
 
-**REQUIRED:** Apply le-skills:terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
+**REQUIRED:** Apply terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
 
 The review summary and inline comments should be concise:
 - **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.

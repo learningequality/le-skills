@@ -11,7 +11,7 @@ Before claiming any UI work is done:
 3. Run `drive-browser.py a11y --session <id> --level AA`.
 4. Fix what it reports, then re-run.
 
-Sessions, navigation, and the rest of the commands belong to `le-skills:driving-a-browser` — read that skill for them.
+Sessions, navigation, and the rest of the commands belong to `driving-a-browser` — read that skill for them.
 
 ## What satisfies the gate
 
@@ -44,7 +44,7 @@ A clean audit says nothing about these; check them by hand:
 
 ## When the surface cannot be rendered
 
-Exhaust the escalation in `le-skills:driving-a-browser` first — find the start command, start it in the background, re-run `detect-servers`, then ask. "Unrenderable" is a conclusion you reach after that, not an assumption you start from.
+Exhaust the escalation in `driving-a-browser` first — find the start command, start it in the background, re-run `detect-servers`, then ask. "Unrenderable" is a conclusion you reach after that, not an assumption you start from.
 
 Then say so explicitly and mark the work **unaudited**, reporting **the last command you ran and its exact stderr**. "No dev server" and "the environment seems limited" are not reports; the failed command is. Never describe unrendered output as audited, and never report a hand-review in the audit's place.
 

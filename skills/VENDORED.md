@@ -6,7 +6,7 @@ licence, and divergences. The notes immediately following describe superpowers
 only.
 
 Several planning/quality skills here are vendored from the **superpowers** plugin
-and adapted for le-skills (cross-references repointed to le-skills equivalents,
+and adapted for le-skills (cross-references repointed to le-skills equivalents by bare name,
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
 verbosity adjusted).
 
@@ -53,6 +53,9 @@ restore them on the next vendor sync.
 - **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
   `test-driven-development/SKILL.md`'s "fail for a reason worth knowing" and
   "no behavior, no test" sections, rather than restating them.
+- **`writing-skills` runs pressure scenarios without a subagent tool.**
+  RED and GREEN run in-session, in order; the checklist names a todo tool
+  per harness.
 - **`render-graphs.js` stays CommonJS** (`require`, not `import`) —
   intentional, not a missed migration.
 
@@ -118,7 +121,7 @@ normalization below as spurious output.
 
 - **`references/testing.md` rewritten** as a gate over
   `drive-browser.py a11y --session <id> --level AA` from
-  `le-skills:driving-a-browser`. Upstream's opt-out signals, strategy
+  `driving-a-browser`. Upstream's opt-out signals, strategy
   precedence, and runtime probe ladder (Playwright/Node/JSDOM install and
   `axe.run()` scripting) do not carry over — this repo has one browser tool and
   the gate is mandatory. Adds a keyboard-only pass and an explicit list of what
@@ -158,7 +161,7 @@ normalization below as spurious output.
 
 - **DELETED: `references/specs-documentation.md`, `.template.md`, `.example.md`**
   (289 lines). Do not restore on the next vendor sync. The spec-writing workflow
-  is owned by `le-skills:writing-github-issues`; the template and example also model an
+  is owned by `writing-github-issues`; the template and example also model an
   `@axe-core/playwright` suite, which contradicts `references/testing.md`'s
   browser-audit gate after the testing rewrite above. `SKILL.md`'s
   "Specs/Documentation" checklist item — the only reference to the trio — is
