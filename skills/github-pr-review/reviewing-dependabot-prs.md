@@ -15,10 +15,21 @@ In context gathering, also capture:
 Before analyzing the update, check whether the PR branch is current:
 
 ```bash
-gh pr view <pr-number> --json mergeable --jq .mergeable
+gh pr view <pr-number> --json mergeable,baseRefName,headRefOid
 ```
 
-If `CONFLICTING` or the PR is more than 30 days old, the branch is stale — the versions in the lockfile may not match what dependabot originally proposed, and CI results are unreliable.
+Then, with `<base>` = `baseRefName` and `<head-sha>` = `headRefOid`:
+
+```bash
+gh api repos/<owner>/<repo>/compare/<base>...<head-sha> --jq .behind_by
+gh api repos/<owner>/<repo>/commits/<head-sha> --jq '.commit.committer.date | fromdate < now - 30 * 86400'
+```
+
+The branch is stale if `mergeable` is `CONFLICTING`, or if `behind_by` > 0 **and** the head-commit check prints `true` (more than 30 days old). A stale branch's lockfile may not match what dependabot originally proposed, and its CI results are unreliable.
+
+- `behind_by: 0` passes, however old the head.
+- If either call fails, stop and report the error; do not treat the branch as current.
+- Never use the PR's open date. A dependabot rebase gives the head a fresh committer date, so a just-rebased branch passes.
 
 **HARD STOP.** Do NOT proceed to Steps 2-5, Phase 4, or any other part of the review. Do NOT submit a review. The only actions are PR **comments** (using `gh pr comment`, not `gh pr review`): the rebase request, then your preliminary analysis for context. Before posting, complete only Phase 1 (context gathering including PR comments) and Step 1 (semver classification) — nothing else.
 
