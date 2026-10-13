@@ -29,77 +29,26 @@ def get_git_root() -> str:
     return result.stdout.strip()
 
 
-# Skill scratch directories — never surface these as reviewable changes, even when
-# not gitignored: .reviews (this tool), .edits (local-edit), .specs (brainstorming),
-# .plans (writing-plans), .sdd (retired plan workspaces), .scratch.
-SCRATCH_DIRS = (".reviews", ".edits", ".specs", ".plans", ".sdd", ".scratch")
+def git_diff(target: str, *args: str) -> str:
+    """Diff from merge-base(target, HEAD): to HEAD in compose mode, to the index in review mode."""
 
+    def git(*cmd: str) -> str:
+        return subprocess.run(["git", *cmd], capture_output=True, text=True, check=True, cwd=_repo_root).stdout
 
-def get_untracked_files() -> list[str]:
-    """List untracked (newly created, uncommitted) files, excluding gitignored and tool scratch dirs.
-
-    git diff against any ref omits untracked files entirely, so new files would
-    otherwise be silently dropped from review.
-    """
-    result = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard"],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=_repo_root,
-    )
-    files = []
-    for line in result.stdout.strip().split("\n"):
-        if not line:
-            continue
-        if line.split("/", 1)[0] in SCRATCH_DIRS:
-            continue
-        files.append(line)
-    return files
+    base = git("merge-base", target, "HEAD").strip()
+    scope = [base, "HEAD"] if _mode == "compose" else ["--cached", base]
+    return git("diff", *args, *scope)
 
 
 def get_diff(target: str) -> str:
-    """Get unified diff from target ref to working tree (including staged, unstaged, and untracked)."""
-    result = subprocess.run(
-        ["git", "diff", "--src-prefix=a/", "--dst-prefix=b/", target],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=_repo_root,
-    )
-    diff = result.stdout
-    for path in get_untracked_files():
-        untracked = subprocess.run(
-            ["git", "diff", "--no-index", "--src-prefix=a/", "--dst-prefix=b/", "/dev/null", path],
-            capture_output=True,
-            text=True,
-            cwd=_repo_root,
-        )
-        # --no-index exits 1 whenever the files differ (always, here); trust stdout, not returncode.
-        if untracked.stdout:
-            diff += untracked.stdout
-    return diff
+    return git_diff(target, "--src-prefix=a/", "--dst-prefix=b/")
 
 
 def get_changed_files(target: str) -> list[dict]:
-    """Get list of changed files with their status (untracked files reported as added)."""
-    result = subprocess.run(
-        ["git", "diff", "--name-status", target],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=_repo_root,
-    )
     files = []
-    for line in result.stdout.strip().split("\n"):
-        if not line:
-            continue
-        parts = line.split("\t", 1)
-        status = parts[0]
-        name = parts[1] if len(parts) > 1 else ""
-        files.append({"status": status, "name": name})
-    for path in get_untracked_files():
-        files.append({"status": "A", "name": path})
+    for line in git_diff(target, "--name-status").splitlines():
+        status, *paths = line.split("\t")
+        files.append({"status": status, "name": paths[-1]})
     return files
 
 
@@ -210,7 +159,7 @@ def format_comment(c: dict) -> list[str]:
 
 def format_compose_markdown(sections: list[dict], comments: list[dict], target: str) -> str:
     """Format compose sections and inline comments as a Markdown document."""
-    lines = [f"# PR Compose: {target} -> working tree", ""]
+    lines = [f"# PR Compose: {target}...HEAD", ""]
     for s in sections:
         lines.append(f"## Section: {s['heading']}")
         lines.append("")
@@ -226,7 +175,7 @@ def format_compose_markdown(sections: list[dict], comments: list[dict], target: 
 
 def format_review_markdown(comments: list[dict], summary: str, target: str) -> str:
     """Format review comments as a Markdown document."""
-    lines = [f"# Code Review: {target} -> working tree", ""]
+    lines = [f"# Code Review: {target}... + staged", ""]
     if summary:
         lines += ["## Summary", "", summary, ""]
     if comments:
@@ -324,7 +273,11 @@ def main():
     import uvicorn
 
     parser = argparse.ArgumentParser(description="Local code review tool")
-    parser.add_argument("--target", default="HEAD", help="Git ref to diff against (branch, tag, commit)")
+    parser.add_argument(
+        "--target",
+        default="HEAD",
+        help="Base ref; shows commits since merge-base(ref, HEAD) plus staged changes (compose mode: commits only)",
+    )
     parser.add_argument("--port", type=int, default=0, help="Port for the review server (default: auto-assign)")
     parser.add_argument("--no-open", action="store_true", help="Don't open browser automatically")
     parser.add_argument(

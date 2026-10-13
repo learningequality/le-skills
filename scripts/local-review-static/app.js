@@ -67,7 +67,8 @@ async function loadDiff() {
 }
 
 function renderHeader() {
-    document.getElementById("target-ref").textContent = `${state.target} → working tree`;
+    document.getElementById("target-ref").textContent =
+        state.mode === "compose" ? `${state.target}...HEAD` : `${state.target}... + staged`;
     const s = state.stats;
     document.getElementById("stats").textContent =
         `${s.files} file${s.files !== 1 ? "s" : ""} · +${s.additions} -${s.deletions}`;
