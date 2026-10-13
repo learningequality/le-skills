@@ -14,13 +14,6 @@
     --border-color: #d1d9e0;
     --border-subtle: #e1e4e8;
 
-    --diff-add-bg: #e6ffec;
-    --diff-add-num: #ccffd8;
-    --diff-del-bg: #ffebe9;
-    --diff-del-num: #ffd7d5;
-    --diff-hunk-bg: #f0f7ff;
-    --diff-hunk-text: #57606a;
-
     --accent-blue: #0969da;
     --accent-green: #1a7f37;
     --accent-red: #cf222e;
@@ -45,13 +38,6 @@
     --text-muted: #484f58;
     --border-color: #30363d;
     --border-subtle: #21262d;
-
-    --diff-add-bg: #1c2e20;
-    --diff-add-num: #1e3a23;
-    --diff-del-bg: #3d1e1e;
-    --diff-del-num: #4d1e1e;
-    --diff-hunk-bg: #161b22;
-    --diff-hunk-text: #8b949e;
 
     --accent-blue: #58a6ff;
     --accent-green: #3fb950;
@@ -268,135 +254,14 @@ header.toolbar {
     color: var(--text-secondary);
 }
 
-/* --- Diff2Html Color Overrides (layout untouched) --- */
-.d2h-wrapper { background: var(--bg-primary); }
-
-.d2h-file-wrapper {
+.diff-file {
+    margin: 16px;
     border: 1px solid var(--border-color);
     border-radius: 6px;
-    margin: 16px;
     overflow: hidden;
 }
 
-.d2h-file-header {
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-color);
-    padding: 8px 12px;
-}
-
-.d2h-file-name {
-    color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 13px;
-}
-
-.d2h-icon { fill: var(--text-secondary); }
-
-.d2h-file-stats { display: none; }
-.d2h-tag { display: none; }
-
-.d2h-diff-table {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 12px;
-    line-height: 20px;
-}
-
-.d2h-code-linenumber {
-    color: var(--text-muted);
-    background: var(--bg-secondary);
-    border-right: 1px solid var(--border-subtle);
-    position: relative;
-    width: 1%;
-    min-width: 80px;
-    white-space: nowrap;
-}
-
-/* Make old/new line numbers sit side-by-side */
-.d2h-code-linenumber .line-num1,
-.d2h-code-linenumber .line-num2 {
-    display: inline-block;
-    width: 35px;
-    text-align: right;
-    padding: 0 4px;
-}
-
-.d2h-code-linenumber .line-num1 {
-    border-right: 1px solid var(--border-subtle);
-}
-
-.d2h-code-line-ctn {
-    color: var(--text-primary);
-}
-
-/* +/- prefix styling */
-.d2h-code-line-prefix {
-    user-select: none;
-    padding-right: 8px;
-}
-
-.d2h-ins .d2h-code-line-prefix { color: var(--accent-green); }
-.d2h-del .d2h-code-line-prefix { color: var(--accent-red); }
-.d2h-cntx .d2h-code-line-prefix { color: var(--text-muted); }
-
-/* Additions */
-.d2h-ins { background: var(--diff-add-bg); }
-.d2h-ins .d2h-code-linenumber { background: var(--diff-add-num); border-color: var(--border-subtle); }
-.d2h-ins .d2h-code-line-ctn { background: var(--diff-add-bg); }
-.d2h-ins .d2h-code-line-ctn ins { background: rgba(63, 185, 80, 0.25); text-decoration: none; }
-
-/* Deletions */
-.d2h-del { background: var(--diff-del-bg); }
-.d2h-del .d2h-code-linenumber { background: var(--diff-del-num); border-color: var(--border-subtle); }
-.d2h-del .d2h-code-line-ctn { background: var(--diff-del-bg); }
-.d2h-del .d2h-code-line-ctn del { background: rgba(248, 81, 73, 0.25); text-decoration: none; }
-
-/* Context */
-.d2h-cntx { background: var(--bg-primary); }
-.d2h-cntx .d2h-code-linenumber { background: var(--bg-secondary); }
-.d2h-cntx .d2h-code-line-ctn { background: var(--bg-primary); }
-
-/* Hunk headers */
-.d2h-info { background: var(--diff-hunk-bg); color: var(--diff-hunk-text); }
-.d2h-info .d2h-code-linenumber { background: var(--diff-hunk-bg); }
-.d2h-info .d2h-code-line-ctn { background: var(--diff-hunk-bg); color: var(--diff-hunk-text); }
-
-/* Change highlights */
-.d2h-file-diff .d2h-ins.d2h-change { background: var(--diff-add-bg); }
-.d2h-file-diff .d2h-del.d2h-change { background: var(--diff-del-bg); }
-
-/* --- Comment Button --- */
-.comment-btn {
-    position: absolute;
-    right: -4px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--accent-blue);
-    color: #fff;
-    border: none;
-    font-size: 14px;
-    font-weight: bold;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.15s;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-}
-
-.d2h-code-linenumber:hover .comment-btn { opacity: 1; }
-
 /* --- Comment Form --- */
-.comment-form-row td { padding: 0; }
-
-.comment-form-cell {
-    overflow: visible;
-}
-
 .comment-form {
     margin: 8px 16px;
     padding: 12px 16px;
@@ -490,8 +355,6 @@ header.toolbar {
 }
 
 /* --- Comment Display --- */
-.comment-display-row td { padding: 0; }
-
 .comment-display {
     margin: 8px 16px;
     padding: 12px 16px;

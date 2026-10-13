@@ -20,7 +20,7 @@ Create PRs using repository templates and monitor CI to completion.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
 5. **Clean commit history** - `git log --oneline origin/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
-7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews their own diff and writes the sections
+7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews the committed `<base>...HEAD` diff and writes the sections
 8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
 9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`

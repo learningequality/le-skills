@@ -92,6 +92,23 @@ class TestComposeFormat:
         assert "**[blocking]** nope" in result
 
 
+class TestCommentHeading:
+    """Both formatters head a comment with file:line, or file:start-end for a range."""
+
+    @pytest.mark.parametrize(
+        "comment, heading",
+        [
+            ({"file": "f.py", "line": 3}, "### f.py:3"),
+            ({"file": "f.py", "line": 3, "start_line": 3}, "### f.py:3"),
+            ({"file": "f.py", "line": 7, "start_line": 3}, "### f.py:3-7"),
+        ],
+    )
+    def test_heading(self, comment, heading):
+        comment = {**comment, "body": "b", "severity": "nitpick"}
+        assert f"{heading}\n" in mod.format_review_markdown([comment], "", "main")
+        assert f"{heading}\n" in mod.format_compose_markdown([], [comment], "main")
+
+
 class TestComposeEndpoints:
     """Compose mode wiring in /api/diff and /api/submit."""
 
@@ -195,53 +212,83 @@ def _git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
 
 
+def _commit(repo, name, content=None):
+    (repo / name).write_text(content or f"{name}\n")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-qm", name)
+
+
+def _names(target="base"):
+    return {f["name"] for f in mod.get_changed_files(target)}
+
+
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """A git repo with one commit, pointed at by mod._repo_root."""
+    """A review-mode git repo with one commit and a `base` branch at it, pointed at by mod._repo_root."""
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "user.email", "t@t.t")
     _git(tmp_path, "config", "user.name", "t")
-    (tmp_path / "tracked.txt").write_text("v1\n")
-    _git(tmp_path, "add", "tracked.txt")
-    _git(tmp_path, "commit", "-qm", "init")
+    _commit(tmp_path, "tracked.txt", "v1\n")
+    _git(tmp_path, "branch", "base")
     monkeypatch.setattr(mod, "_repo_root", str(tmp_path))
+    monkeypatch.setattr(mod, "_mode", "review")
     return tmp_path
 
 
-class TestUntrackedFiles:
-    """get_diff / get_changed_files must include newly created (untracked) files,
-    except skill scratch directories."""
+class TestReviewScope:
+    """Review mode shows commits since the merge-base plus staged changes, nothing else."""
 
-    def test_untracked_file_appears_in_diff_and_files(self, repo):
-        (repo / "new.py").write_text("print('hi')\n")
-
-        files = mod.get_changed_files("HEAD")
-        assert {"status": "A", "name": "new.py"} in files
-
-        diff = mod.get_diff("HEAD")
-        assert "b/new.py" in diff
-        assert "print('hi')" in diff
-        assert mod.parse_diff_stats(diff)["files"] == 1
-
-    def test_untracked_alongside_tracked_changes(self, repo):
+    def test_staged_change_included(self, repo):
         (repo / "tracked.txt").write_text("v2\n")
+        _git(repo, "add", "tracked.txt")
+
+        assert _names() == {"tracked.txt"}
+        assert "+v2" in mod.get_diff("base")
+
+    def test_staged_new_file_included(self, repo):
         (repo / "new.py").write_text("x = 1\n")
+        _git(repo, "add", "new.py")
 
-        names = {f["name"] for f in mod.get_changed_files("HEAD")}
-        assert names == {"tracked.txt", "new.py"}
+        assert {"status": "A", "name": "new.py"} in mod.get_changed_files("base")
 
-    @pytest.mark.parametrize("scratch", [".reviews", ".edits", ".specs", ".plans", ".sdd", ".scratch"])
-    def test_scratch_dirs_excluded(self, repo, scratch):
-        (repo / scratch).mkdir()
-        (repo / scratch / "junk.md").write_text("scratch\n")
-        (repo / "new.py").write_text("y = 2\n")
+    def test_unstaged_and_untracked_excluded(self, repo):
+        (repo / "tracked.txt").write_text("v2\n")
+        (repo / "stray.lock").write_text("noise\n")
 
-        assert mod.get_untracked_files() == ["new.py"]
+        assert _names() == set()
+        assert mod.get_diff("base") == ""
 
-    def test_gitignored_untracked_excluded(self, repo):
-        (repo / ".gitignore").write_text("ignored.log\n")
-        (repo / "ignored.log").write_text("noise\n")
-        (repo / "new.py").write_text("z = 3\n")
+    def test_commits_since_merge_base_included(self, repo):
+        _commit(repo, "feature.py")
 
-        assert "ignored.log" not in mod.get_untracked_files()
-        assert "new.py" in mod.get_untracked_files()
+        assert _names() == {"feature.py"}
+
+    def test_target_commits_after_branching_excluded(self, repo):
+        _git(repo, "checkout", "-q", "base")
+        _commit(repo, "upstream.py")
+        _git(repo, "checkout", "-q", "-")
+        _commit(repo, "feature.py")
+
+        assert _names() == {"feature.py"}
+
+    def test_rename_reports_new_name(self, repo):
+        _git(repo, "mv", "tracked.txt", "renamed.txt")
+
+        assert mod.get_changed_files("base") == [{"status": "R100", "name": "renamed.txt"}]
+
+
+def test_compose_shows_only_committed_changes(repo, monkeypatch):
+    monkeypatch.setattr(mod, "_mode", "compose")
+    _commit(repo, "feature.py")
+    (repo / "staged.py").write_text("x\n")
+    _git(repo, "add", "staged.py")
+
+    assert _names() == {"feature.py"}
+
+
+@pytest.mark.parametrize("setting", ["diff.mnemonicPrefix", "diff.noprefix"])
+def test_diff_headers_ignore_prefix_config(repo, setting):
+    _git(repo, "config", setting, "true")
+    _commit(repo, "feature.py")
+
+    assert "diff --git a/feature.py b/feature.py\n" in mod.get_diff("base")

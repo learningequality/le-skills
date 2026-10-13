@@ -4,12 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Local Review</title>
-    <!-- Diff2Html -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/diff2html@3.4.47/bundles/css/diff2html.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/diff2html@3.4.47/bundles/js/diff2html-ui.min.js"></script>
-    <!-- Highlight.js -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github.min.css">
-    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -31,7 +25,7 @@
             <div class="sidebar-header">Files</div>
             <ul class="file-list" id="file-list"></ul>
         </aside>
-        <main class="diff-view" id="diff-view">
+        <main class="diff-view" id="diff-view" tabindex="0">
             <div class="diff-loading" id="diff-loading">Loading diff...</div>
         </main>
         <aside class="compose-panel" id="compose-panel" hidden>
@@ -53,6 +47,6 @@
             </div>
         </div>
     </dialog>
-    <script src="/static/app.js"></script>
+    <script type="module" src="/static/app.js"></script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { FileDiff, parsePatchFiles } from "https://cdn.jsdelivr.net/npm/@pierre/diffs@1.5.2/+esm";
+
 // --- State ---
 const state = {
     comments: [],
@@ -11,6 +13,7 @@ const state = {
 };
 
 let nextCommentId = 1;
+const fileViews = new Map();
 
 // --- Initialization ---
 document.addEventListener("DOMContentLoaded", async () => {
@@ -35,12 +38,17 @@ document.addEventListener("DOMContentLoaded", async () => {
                 localStorage.setItem("local-review-theme", "dark");
                 themeBtn.textContent = "\u{2600}\u{FE0F}";
             }
+            for (const { view } of fileViews.values()) view.setThemeType(themeType());
         });
     }
 
     await loadDiff();
     setupEventListeners();
 });
+
+function themeType() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
 
 async function loadDiff() {
     const resp = await fetch("/api/diff");
@@ -59,7 +67,8 @@ async function loadDiff() {
 }
 
 function renderHeader() {
-    document.getElementById("target-ref").textContent = `${state.target} → working tree`;
+    document.getElementById("target-ref").textContent =
+        state.mode === "compose" ? `${state.target}...HEAD` : `${state.target}... + staged`;
     const s = state.stats;
     document.getElementById("stats").textContent =
         `${s.files} file${s.files !== 1 ? "s" : ""} · +${s.additions} -${s.deletions}`;
@@ -133,163 +142,141 @@ function renderFileSidebar() {
 function renderDiff() {
     const container = document.getElementById("diff-view");
     if (!state.diff) {
-        container.innerHTML = `<div class="diff-empty">No changes between ${escapeHtml(state.target)} and working tree. Check that your target ref is correct.</div>`;
+        container.innerHTML = `<div class="diff-empty">No changes in ${escapeHtml(state.target)}...HEAD${state.mode === "compose" ? "" : " or staged"}. Unstaged and untracked files are not shown.</div>`;
         return;
     }
 
-    const diff2htmlUi = new Diff2HtmlUI(container, state.diff, {
-        drawFileList: false,
-        matching: "lines",
-        outputFormat: "line-by-line",
-        highlight: true,
-        renderNothingWhenEmpty: false,
-    });
-    diff2htmlUi.draw();
-    diff2htmlUi.highlightCode();
+    container.innerHTML = "";
+    for (const fileDiff of parsePatchFiles(state.diff).flatMap(p => p.files)) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "diff-file";
+        wrapper.dataset.fileName = fileDiff.name;
+        container.appendChild(wrapper);
 
-    addFileDataAttributes();
-    addCommentButtons();
-}
-
-function addFileDataAttributes() {
-    const fileHeaders = document.querySelectorAll(".d2h-file-header");
-    fileHeaders.forEach(header => {
-        const nameEl = header.querySelector(".d2h-file-name");
-        if (nameEl) {
-            const wrapper = header.closest(".d2h-file-wrapper");
-            if (wrapper) {
-                wrapper.setAttribute("data-file-name", nameEl.textContent.trim());
-            }
-        }
-    });
-}
-
-function addCommentButtons() {
-    const rows = document.querySelectorAll(".d2h-code-linenumber");
-    rows.forEach(cell => {
-        const row = cell.closest("tr");
-        if (!row) return;
-        if (row.querySelector(".d2h-info")) return;
-
-        const btn = document.createElement("button");
-        btn.className = "comment-btn";
-        btn.textContent = "+";
-        btn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            showCommentForm(row);
+        const view = new FileDiff({
+            themeType: themeType(),
+            diffStyle: "unified",
+            overflow: "wrap",
+            enableGutterUtility: true,
+            onGutterUtilityClick: range => {
+                view.setSelectedLines(null);
+                openCommentForm(fileDiff.name, range);
+            },
+            renderAnnotation: ({ metadata }) => metadata.draft ? renderCommentForm(metadata) : renderComment(metadata),
         });
-        cell.style.position = "relative";
-        cell.appendChild(btn);
-    });
+        view.render({ fileDiff, containerWrapper: wrapper });
+        fileViews.set(fileDiff.name, { view, fileDiff, annotations: [] });
+    }
 }
 
 // --- Comment System ---
 
-function getFileAndLine(row) {
-    const wrapper = row.closest(".d2h-file-wrapper");
-    const fileName = wrapper?.getAttribute("data-file-name") || "unknown";
-
-    const lineNumEl = row.querySelector(".d2h-code-linenumber .line-num2");
-    let lineNum = lineNumEl?.textContent?.trim();
-    if (!lineNum) {
-        const cell = row.querySelector(".d2h-code-linenumber");
-        const nums = cell?.textContent?.trim().split(/\s+/);
-        lineNum = nums?.[nums.length - 1] || "?";
-    }
-
-    return { file: fileName, line: parseInt(lineNum) || 0 };
+function setAnnotations(file, annotations) {
+    const entry = fileViews.get(file);
+    entry.annotations = annotations;
+    entry.view.render({ fileDiff: entry.fileDiff, lineAnnotations: annotations });
 }
 
-function showCommentForm(row, defaults) {
-    if (row.nextElementSibling?.classList.contains("comment-form-row")) return;
+function addAnnotation(item) {
+    const entry = fileViews.get(item.file);
+    setAnnotations(item.file, [...entry.annotations, { side: item.side, lineNumber: item.line, metadata: item }]);
+}
 
-    const { file, line } = getFileAndLine(row);
-    const defaultSeverity = defaults?.severity || "suggestion";
-    const defaultBody = defaults?.body || "";
+function replaceAnnotation(oldItem, newItem) {
+    const entry = fileViews.get(oldItem.file);
+    setAnnotations(oldItem.file, entry.annotations.map(a =>
+        a.metadata === oldItem ? { side: newItem.side, lineNumber: newItem.line, metadata: newItem } : a));
+}
 
-    const formRow = document.createElement("tr");
-    formRow.className = "comment-form-row";
-    formRow.innerHTML = `
-        <td colspan="3" class="comment-form-cell">
-            <div class="comment-form">
-                <div class="comment-form-header">${escapeHtml(file)}:${line}</div>
-                <div class="comment-form-severity">
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="blocking"${defaultSeverity === "blocking" ? " checked" : ""}><span class="severity-label blocking">Blocking</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="suggestion"${defaultSeverity === "suggestion" ? " checked" : ""}><span class="severity-label suggestion">Suggestion</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="nitpick"${defaultSeverity === "nitpick" ? " checked" : ""}><span class="severity-label nitpick">Nitpick</span></label>
-                    <label class="severity-option"><input type="radio" name="severity-${line}" value="praise"${defaultSeverity === "praise" ? " checked" : ""}><span class="severity-label praise">Praise</span></label>
-                </div>
-                <textarea class="comment-textarea" placeholder="Add your review comment..." rows="3">${escapeHtml(defaultBody)}</textarea>
-                <div class="comment-form-actions">
-                    <button class="btn comment-cancel">Cancel</button>
-                    <button class="btn btn-primary comment-save">Save</button>
-                </div>
-            </div>
-        </td>
+function removeAnnotation(item) {
+    const entry = fileViews.get(item.file);
+    setAnnotations(item.file, entry.annotations.filter(a => a.metadata !== item));
+}
+
+function location(c) {
+    return c.start_line !== c.line ? `${c.file}:${c.start_line}-${c.line}` : `${c.file}:${c.line}`;
+}
+
+function openCommentForm(file, range) {
+    const side = range.endSide ?? range.side ?? "additions";
+    const sameSide = (range.side ?? side) === side;
+    const start = sameSide ? Math.min(range.start, range.end) : range.end;
+    const end = sameSide ? Math.max(range.start, range.end) : range.end;
+
+    const open = fileViews.get(file).annotations.find(a =>
+        a.metadata.draft && a.side === side && a.lineNumber === end);
+    if (open) return;
+
+    addAnnotation({ draft: true, id: nextCommentId++, file, side, start_line: start, line: end, body: "", severity: "suggestion" });
+}
+
+function renderCommentForm(draft) {
+    const severities = ["blocking", "suggestion", "nitpick", "praise"];
+    const form = document.createElement("div");
+    form.className = "comment-form";
+    form.innerHTML = `
+        <div class="comment-form-header">${escapeHtml(location(draft))}</div>
+        <div class="comment-form-severity">
+            ${severities.map(s => `<label class="severity-option"><input type="radio" name="severity-${draft.id}" value="${s}"${draft.severity === s ? " checked" : ""}><span class="severity-label ${s}">${s[0].toUpperCase() + s.slice(1)}</span></label>`).join("")}
+        </div>
+        <textarea class="comment-textarea" placeholder="Add your review comment..." rows="3">${escapeHtml(draft.body)}</textarea>
+        <div class="comment-form-actions">
+            <button class="btn comment-cancel">Cancel</button>
+            <button class="btn btn-primary comment-save">Save</button>
+        </div>
     `;
 
-    row.after(formRow);
+    const textarea = form.querySelector(".comment-textarea");
+    setTimeout(() => textarea.focus());
 
-    const textarea = formRow.querySelector(".comment-textarea");
-    textarea.focus();
+    const cancel = () => draft.editing ? replaceAnnotation(draft, draft.editing) : removeAnnotation(draft);
+    const save = () => {
+        const body = textarea.value.trim();
+        if (!body) return;
+        const severity = form.querySelector(`input[name="severity-${draft.id}"]:checked`)?.value || "suggestion";
+        const { draft: _, editing, ...fields } = draft;
+        const comment = { ...fields, body, severity };
+        state.comments = state.comments.filter(c => c !== editing);
+        state.comments.push(comment);
+        replaceAnnotation(draft, comment);
+    };
 
     textarea.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
-            formRow.remove();
+            e.stopPropagation();
+            cancel();
         } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            saveComment(formRow, file, line);
+            save();
         }
     });
-
-    formRow.querySelector(".comment-cancel").addEventListener("click", () => formRow.remove());
-    formRow.querySelector(".comment-save").addEventListener("click", () => saveComment(formRow, file, line));
+    form.querySelector(".comment-cancel").addEventListener("click", cancel);
+    form.querySelector(".comment-save").addEventListener("click", save);
+    return form;
 }
 
-function saveComment(formRow, file, line) {
-    const body = formRow.querySelector(".comment-textarea").value.trim();
-    if (!body) return;
-
-    const severityEl = formRow.querySelector('input[name^="severity-"]:checked');
-    const severity = severityEl ? severityEl.value : "suggestion";
-
-    const comment = {
-        id: nextCommentId++,
-        file,
-        line,
-        body,
-        severity,
-    };
-    state.comments.push(comment);
-
-    formRow.className = "comment-display-row";
-    formRow.innerHTML = `
-        <td colspan="3" class="comment-display-cell">
-            <div class="comment-display">
-                <div class="comment-meta">
-                    <span class="comment-severity-badge ${severity}">${severity}</span>
-                    <span class="comment-location">${escapeHtml(file)}:${line}</span>
-                </div>
-                <div class="comment-body">${escapeHtml(body)}</div>
-                <div class="comment-actions">
-                    <button class="btn-small comment-edit" data-id="${comment.id}">Edit</button>
-                    <button class="btn-small comment-delete" data-id="${comment.id}">Delete</button>
-                </div>
-            </div>
-        </td>
+function renderComment(comment) {
+    const el = document.createElement("div");
+    el.className = "comment-display";
+    el.innerHTML = `
+        <div class="comment-meta">
+            <span class="comment-severity-badge ${comment.severity}">${comment.severity}</span>
+            <span class="comment-location">${escapeHtml(location(comment))}</span>
+        </div>
+        <div class="comment-body">${escapeHtml(comment.body)}</div>
+        <div class="comment-actions">
+            <button class="btn-small comment-edit">Edit</button>
+            <button class="btn-small comment-delete">Delete</button>
+        </div>
     `;
 
-    formRow.querySelector(".comment-delete").addEventListener("click", () => {
-        state.comments = state.comments.filter(c => c.id !== comment.id);
-        formRow.remove();
+    el.querySelector(".comment-delete").addEventListener("click", () => {
+        state.comments = state.comments.filter(c => c !== comment);
+        removeAnnotation(comment);
     });
-
-    formRow.querySelector(".comment-edit").addEventListener("click", () => {
-        const editDefaults = { body: comment.body, severity: comment.severity };
-        state.comments = state.comments.filter(c => c.id !== comment.id);
-        const prevRow = formRow.previousElementSibling;
-        formRow.remove();
-        if (prevRow) showCommentForm(prevRow, editDefaults);
+    el.querySelector(".comment-edit").addEventListener("click", () => {
+        replaceAnnotation(comment, { ...comment, draft: true, editing: comment });
     });
+    return el;
 }
 
 function escapeHtml(str) {

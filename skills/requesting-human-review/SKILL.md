@@ -31,13 +31,15 @@ This is not a self-review. This is handing the diff to a human and waiting for t
 
 ## How to Invoke
 
+The diff is commits since `merge-base(<git-ref>, HEAD)` plus **staged** changes. Unstaged edits and untracked files are never shown — `git add` exactly the files your work touched before launching, so stray working-tree files stay out of the review.
+
 ```bash
-# Diff everything from a base ref to the current working tree
+git add <files you changed or created>
 local-review.py --target <git-ref>
 
 # Examples
-local-review.py --target main              # all changes since main
-local-review.py --target HEAD~5            # last 5 commits + uncommitted
+local-review.py --target main              # branch commits + staged
+local-review.py --target HEAD~5            # last 5 commits + staged
 local-review.py --target abc123f           # since a specific commit
 local-review.py --target v1.0              # since a tag
 
@@ -54,7 +56,7 @@ local-review.py --target main --no-open
 |----------|--------|
 | Feature branch vs base branch | `--target $(gh-get-target-branch)` |
 | Review recent work in a plan | `--target <commit-before-work-started>` |
-| Review only uncommitted changes | `--target HEAD` |
+| Review only staged changes | `--target HEAD` |
 
 **Find the right commit:** `git log --oneline` to identify where the reviewable work begins. For the base branch, use `gh-get-target-branch` (checks issue body for target branch, falls back to repo default).
 
@@ -93,7 +95,7 @@ After the review is submitted, read the output. Comments have severity labels:
 
 ## After Review: Addressing Feedback
 
-The submitted review is saved to `.reviews/<timestamp>.md` — `### file:line` headers with `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This artifact is the standard handoff into `responding-to-pr-reviews` (Local-Only Mode), which reads it the same way it reads GitHub PR comments: classify, evaluate before accepting, scope to the diff, fix, verify, then re-surface for another review round.
+The submitted review is saved to `.reviews/<timestamp>.md` — `### file:line` (or `file:start-end`) headers with `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This artifact is the standard handoff into `responding-to-pr-reviews` (Local-Only Mode), which reads it the same way it reads GitHub PR comments: classify, evaluate before accepting, scope to the diff, fix, verify, then re-surface for another review round.
 
 Use that skill rather than addressing comments ad hoc when there are several items or any blocking ones — its checklist ensures nothing is silently dropped. For a single trivial comment, just fix it.
 
