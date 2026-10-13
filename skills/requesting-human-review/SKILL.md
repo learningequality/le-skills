@@ -93,7 +93,7 @@ After the review is submitted, read the output. Comments have severity labels:
 
 ## After Review: Addressing Feedback
 
-The submitted review is saved to `.reviews/<timestamp>.md` — `### file:line` headers with `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This artifact is the standard handoff into `responding-to-pr-reviews` (Local-Only Mode), which reads it the same way it reads GitHub PR comments: classify, evaluate before accepting, scope to the diff, fix, verify, then re-surface for another review round.
+The submitted review is saved to `.reviews/<timestamp>.md` — `### file:line` (or `file:start-end`) headers with `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This artifact is the standard handoff into `responding-to-pr-reviews` (Local-Only Mode), which reads it the same way it reads GitHub PR comments: classify, evaluate before accepting, scope to the diff, fix, verify, then re-surface for another review round.
 
 Use that skill rather than addressing comments ad hoc when there are several items or any blocking ones — its checklist ensures nothing is silently dropped. For a single trivial comment, just fix it.
 

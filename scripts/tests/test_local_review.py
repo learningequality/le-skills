@@ -92,6 +92,23 @@ class TestComposeFormat:
         assert "**[blocking]** nope" in result
 
 
+class TestCommentHeading:
+    """Both formatters head a comment with file:line, or file:start-end for a range."""
+
+    @pytest.mark.parametrize(
+        "comment, heading",
+        [
+            ({"file": "f.py", "line": 3}, "### f.py:3"),
+            ({"file": "f.py", "line": 3, "start_line": 3}, "### f.py:3"),
+            ({"file": "f.py", "line": 7, "start_line": 3}, "### f.py:3-7"),
+        ],
+    )
+    def test_heading(self, comment, heading):
+        comment = {**comment, "body": "b", "severity": "nitpick"}
+        assert f"{heading}\n" in mod.format_review_markdown([comment], "", "main")
+        assert f"{heading}\n" in mod.format_compose_markdown([], [comment], "main")
+
+
 class TestComposeEndpoints:
     """Compose mode wiring in /api/diff and /api/submit."""
 
@@ -245,3 +262,11 @@ class TestUntrackedFiles:
 
         assert "ignored.log" not in mod.get_untracked_files()
         assert "new.py" in mod.get_untracked_files()
+
+
+@pytest.mark.parametrize("setting", ["diff.mnemonicPrefix", "diff.noprefix"])
+def test_diff_headers_ignore_prefix_config(repo, setting):
+    _git(repo, "config", setting, "true")
+    (repo / "tracked.txt").write_text("v2\n")
+
+    assert "diff --git a/tracked.txt b/tracked.txt\n" in mod.get_diff("HEAD")

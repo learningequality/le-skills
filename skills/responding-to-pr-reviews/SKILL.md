@@ -513,7 +513,7 @@ Use this when responding to a review of **local code with no GitHub PR** — fee
 **[blocking]** <comment body>
 ```
 
-Severities: `blocking`, `suggestion`, `nitpick`, `praise`. Parse each `### file:line` + `**[severity]**` item into the Phase 2 review-item checklist exactly as you would PR comments.
+Severities: `blocking`, `suggestion`, `nitpick`, `praise`. A heading may be a range, `### file:start-end`. Parse each `### file:line` + `**[severity]**` item into the Phase 2 review-item checklist exactly as you would PR comments.
 
 **Everything else applies unchanged** — Evaluate Before Accepting, Clarify Unclear Items First, scope to the diff, the review-item checklist, simplicity bias, verification, UI re-verification.
 

@@ -61,7 +61,7 @@ def get_untracked_files() -> list[str]:
 def get_diff(target: str) -> str:
     """Get unified diff from target ref to working tree (including staged, unstaged, and untracked)."""
     result = subprocess.run(
-        ["git", "diff", target],
+        ["git", "diff", "--src-prefix=a/", "--dst-prefix=b/", target],
         capture_output=True,
         text=True,
         check=True,
@@ -199,6 +199,15 @@ async def diff_endpoint(request):
     return JSONResponse(payload)
 
 
+def format_comment(c: dict) -> list[str]:
+    line = c.get("line", "?")
+    start = c.get("start_line")
+    location = f"{start}-{line}" if start is not None and start != line else line
+    severity = c.get("severity", "suggestion")
+    label = f"**[{severity}]** " if severity else ""
+    return [f"### {c['file']}:{location}", f"{label}{c['body']}", ""]
+
+
 def format_compose_markdown(sections: list[dict], comments: list[dict], target: str) -> str:
     """Format compose sections and inline comments as a Markdown document."""
     lines = [f"# PR Compose: {target} -> working tree", ""]
@@ -211,11 +220,7 @@ def format_compose_markdown(sections: list[dict], comments: list[dict], target: 
     if comments:
         lines += ["## Inline comments", ""]
         for c in comments:
-            severity = c.get("severity", "suggestion")
-            label = f"**[{severity}]** " if severity else ""
-            lines.append(f"### {c['file']}:{c.get('line', '?')}")
-            lines.append(f"{label}{c['body']}")
-            lines.append("")
+            lines += format_comment(c)
     return "\n".join(lines)
 
 
@@ -227,11 +232,7 @@ def format_review_markdown(comments: list[dict], summary: str, target: str) -> s
     if comments:
         lines += ["## Comments", ""]
         for c in comments:
-            severity = c.get("severity", "suggestion")
-            label = f"**[{severity}]** " if severity else ""
-            lines.append(f"### {c['file']}:{c.get('line', '?')}")
-            lines.append(f"{label}{c['body']}")
-            lines.append("")
+            lines += format_comment(c)
     else:
         lines += ["No comments — LGTM!", ""]
     return "\n".join(lines)
