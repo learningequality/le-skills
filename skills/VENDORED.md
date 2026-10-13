@@ -10,13 +10,6 @@ and adapted for le-skills (cross-references repointed to le-skills equivalents b
 save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
 verbosity adjusted).
 
-Dropped: `writing-plans/plan-document-reviewer-prompt.md` and
-`brainstorming/spec-document-reviewer-prompt.md`. Both dispatch a subagent to
-review a document you just wrote, and upstream replaced that with an inline
-checklist ("This is a checklist you run yourself — not a subagent dispatch")
-without deleting the files — so they are unreferenced upstream too. Do not
-restore them on the next vendor sync.
-
 ### Divergences from upstream
 
 - **`subagent-driven-development` is dropped**, with its workspace, ledger and
@@ -36,18 +29,25 @@ restore them on the next vendor sync.
 - **`executing-plans/final-reviewer-prompt.md` replaces upstream's
   `requesting-code-review/code-reviewer.md`** as the whole-branch review
   template.
-- **`brainstorming` loads `building-accessible-ui` on every UI-touching path.**
-  Bounded and architectural checklists both insert a "Load UI constraints"
-  step before the first question; architectural also keeps the
-  `requesting-markdown-edit` review gate on the written spec.
-- **Upstream's "visual companion just-in-time" checklist item is replaced by
-  the local "Load UI constraints" item.** Visual Companion itself is not
-  retired — it moved to a parenthetical on the design-presentation step,
-  invoked per question rather than as its own checklist gate.
+- **`brainstorming` loads `building-accessible-ui`** before the first
+  question whenever the work touches anything a user sees.
+- **`brainstorming`'s builder check raises every question.** Upstream's
+  agent settles "minor" questions itself and marks them as its calls; here
+  minor ones go to the human after the major ones, each with a proposed
+  answer.
+- **`brainstorming` hands the written design over through
+  `requesting-markdown-edit`**, after the builder check round.
+- **`brainstorming`'s quick, clear task goes "through the normal workflow
+  (test-driven-development applies)"**; upstream's bare "Do it" skipped the
+  test in scenario B.
+- **`brainstorming` keeps an Autonomous Execution section**; upstream 7.0.0
+  has none.
+- **`brainstorming`'s visual companion is `driving-a-browser`** on a real
+  in-repo surface (`visual-companion.md`), not upstream's `scripts/server.cjs`.
+  Upstream's just-in-time offer is kept.
 - **Brainstorming's pressure-scenario transcripts live in
-  `tests/brainstorming-router/`.** Scenario B ran against a fixture outside
-  the repo (a scratchpad `fixture-cli`) and is not reproducible from a clean
-  checkout.
+  `tests/brainstorming/`.** Scenario B ran against this repo's
+  `scripts/gh-label-list`; the others used empty scratch directories.
 - **`testing-anti-patterns.md` deleted, replaced by `writing-good-tests.md`.**
   Do not restore the old file on the next sync.
 - **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
@@ -62,7 +62,7 @@ restore them on the next vendor sync.
 ## Upstream: superpowers
 
 - Project: superpowers
-- Version vendored from: 6.4.1 (planning skills originally vendored at 5.1.0; 6.0.2 before this sync)
+- Version vendored from: 7.0.0 (planning skills originally vendored at 5.1.0; 6.4.1 before this sync)
 - Author: Jesse Vincent
 - License: MIT
 
