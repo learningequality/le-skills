@@ -127,6 +127,7 @@ For lockfile changes (yarn.lock, package-lock.json, Pipfile.lock, etc.):
 
 Some dependency updates require code changes (API migrations, config updates). If the PR only contains lockfile/manifest changes but the changelog mentions breaking changes:
 - Flag as **blocking**: "This major version bump includes breaking changes (see changelog) but no code migration was performed."
+- Recommend closing it: dependabot will not write the migration, so the upgrade is tracked in an issue instead (see [When to Recommend Closing](#when-to-recommend-closing)).
 
 ## Phase 4 Modifications
 
@@ -145,6 +146,16 @@ gh-ci status <branch>
 | Failing — test failures | Possible behavior change. Flag as **blocking**, quote failing tests. |
 | Failing — lint only | Usually not caused by the update. Note but don't block for it. |
 | No CI runs | Flag as **blocking** — cannot verify compatibility without CI. |
+
+### Verdict
+
+Never submit `REQUEST_CHANGES` on a dependabot PR. This overrides the verdict table in SKILL.md. Dependabot pushes no fixes, so the request is never answered and the PR sits blocked.
+
+| Recommendation | When | Verdict |
+|----------------|------|---------|
+| Approve | See the Decision Table | `APPROVE` |
+| Hold | A blocker a CI re-run or a rebase may clear | `COMMENT` |
+| Close | See [When to Recommend Closing](#when-to-recommend-closing) | `COMMENT` |
 
 ## Review Output: Audit Trail
 
@@ -190,7 +201,7 @@ The review comment MUST include a structured audit trail so a human can verify t
 
 ### Recommendation
 
-[APPROVE / REQUEST_CHANGES / CLOSE] — [one-line rationale]
+[APPROVE / HOLD / CLOSE] — [one-line rationale]
 ```
 
 **Proportionality:** Scale the template to the risk. For low-risk updates (patch, minor with no API changes), the changelog analysis can be a single sentence and the compatibility assessment a brief note. For major version bumps or updates with breaking changes, use the full template. Always include: sources consulted, breaking changes (even if "none found"), and recommendation. Omit sections that don't apply.
@@ -206,7 +217,7 @@ For **grouped updates**: include a separate changelog analysis subsection for ea
 | Minor, dev dependency | Passing | Approve with note on new features |
 | Minor, production | Passing | Approve, note any deprecations |
 | Major (any) | Passing | Approve only if no breaking changes affect this project |
-| Any | Failing | Request changes — quote the failures |
+| Any | Failing | Close if the fix needs code changes; otherwise hold for a re-run — quote the failures |
 | Grouped with mixed risk | Passing | Approve if all members are safe; otherwise recommend splitting |
 
 ### Tone
@@ -215,6 +226,7 @@ Dependabot is a bot — skip the interpersonal review language ("great work", "l
 
 ### When to Recommend Closing
 
+- The update needs code changes in this project (an API migration, config changes) — dependabot will not make them
 - Major version bump requires a React/framework upgrade the project isn't ready for
 - Grouped update has irreconcilable incompatibilities
 - The update introduces new peer dependencies the project can't satisfy
