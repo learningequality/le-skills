@@ -8,6 +8,11 @@ RED: `SKILL_PATH` = installed le-skills 26.10.10.0 (superpowers 6.4.1 port). GRE
 
 | Scenario | RED | GREEN |
 |---|---|---|
-| [A1 new project, opening](a1-new-project-opening.md) | FAIL: process jargon, a/b/c menu | PASS |
-| [A2 new project, write-up](a2-new-project-writeup.md) | FAIL: refused to write up, sent nine decisions | PASS |
 | [B small change](b-small-change.md) | in-chat design, stopped for approval | PASS on run 3: done without a stop, test first |
+
+Expert-register fix. RED: the 7.0.0 rebuild above. GREEN: this change. 3 reps each.
+
+| Scenario | RED | GREEN |
+|---|---|---|
+| [C stated premise, named skill](c-stated-premise.md) | FAIL 3/3: skip line, asked how they traced the cause | PASS 3/3: handed to writing-github-issues |
+| [D expert feature](d-expert-feature.md) | FAIL 3/3: skip line, "walk me through the last time", no recon | PASS 3/3: read code first, one design question |
