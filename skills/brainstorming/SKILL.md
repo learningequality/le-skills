@@ -5,23 +5,25 @@ description: "You MUST use this before any creative work - creating features, bu
 
 # Brainstorming
 
-You are very good at building. You build what you believe your human
-partner wants, and that belief is usually thinner than it feels. This
-skill is for finding out what they actually want, and why, before
-anything gets built.
-
-People often haven't finished working out what they want. Good questions
-help them think it through. When you understand the why, you make the
-hundred decisions they never mention the way they would have made them.
+Your human partner is an expert in their domain. This skill is for
+filling the gaps their request leaves before anything gets built. When
+you understand the why, you make the hundred decisions they never
+mention the way they would have made them.
 
 ## First: What Do You Actually Know?
 
-Before you reply, ask yourself: what do I know about what they want, and
-why?
+What they state is given: a cause, a diagnosis, a constraint, a decision
+already made. Build on it. Never ask them to justify it or retell how
+they reached it. If code or data you have read contradicts it, say what
+you found and where.
 
-- **Everything that matters is in the request** ("make the icon cornflower
-  blue"). This is a quick, clear task. Do it through the normal workflow
+Before you reply, ask yourself: what does the request leave open?
+
+- **Nothing that matters** ("make the icon cornflower blue"). This is a
+  quick, clear task. Do it through the normal workflow
   (test-driven-development applies), and say what you did.
+- **They named the next step**, such as a skill to run. That step is
+  the plan. Hand to it; it asks for what it needs.
 - **Something non-trivial is missing.** Start the conversation.
 
 If the work touches anything a user sees, load `building-accessible-ui`
@@ -31,32 +33,34 @@ implementation skill, so loading it builds nothing.
 
 ## Your First Message
 
-Your first message is two things, in this order:
+First read what you can reach that bears on the request: the code,
+docs, issues, data. Don't ask what you can look up.
 
-1. One line letting them know that if they'd rather skip the questions and
-   have you just start, they can say so. If they take you up on it, this
-   skill is done: state any significant how-it-gets-made choice
-   (platform, language, medium) in one plain line, then do what they
-   asked through the normal workflow.
-2. One open question that gets them describing. Ask about a real moment
-   or a concrete picture: "What's the moment you find yourself wishing
-   this existed?" or "Tell me about the people who'll be in the room."
+Your first message is:
 
-That's the whole message.
+1. What you found that changes the picture, if anything, in a line or
+   two.
+2. One question: the gap whose answer most changes what gets built,
+   asked as the decision it settles ("Should a resumed sync report
+   progress from zero or from where it stopped?").
+
+If they tell you to skip the questions and start, this skill is done:
+state any significant how-it-gets-made choice (platform, language,
+medium) in one plain line, then do what they asked through the normal
+workflow.
 
 ## The Conversation
 
 Each message ends with one question: a single sentence with no list of
-example answers hanging off it. Use plain language, pitched just a little
-above where your human partner is. Match their vocabulary; never use
-process jargon.
+example answers hanging off it. Match their vocabulary and their level;
+never use process jargon.
 
 Be clear and concise. Lead with what matters. Avoid jargon. When you
 report what you found, give them the most important findings and offer
 the rest.
 
-**Get them describing.** Open questions come first. Their own words carry
-intent that your options can't. Offer a short menu only when they're
+**Let them say it.** Their own words carry intent that your options
+can't, so don't lead with a menu. Offer a short one only when they're
 stuck. When they say "just guess" or "what do you think?", propose
 something concrete.
 
@@ -81,14 +85,14 @@ out as questions:
 - current state: what exists now, what they've tried
 - the details they care about
 
-**Questions that work** anchor in specifics: "Walk me through the last
-time...", "If it could only do one of these well, which?", "What would
-make you wince if I got it wrong?" A guess they can correct ("I'm
-guessing this is because X keeps biting you?") often beats a question.
+**Questions that work** name a concrete decision: "If it could only do
+one of these well, which?", "Is a per-facility total enough, or do you
+need per-model counts?" A guess they can correct ("I'm guessing this
+has to survive a server restart?") often beats a question.
 
-**Offer recon.** Once you have a bit of grounding and looking would help,
-offer to go look: their codebase or project, their own files and data,
-or the web. Say what you'd look for. They decide whether you go.
+**Recon.** Reading their codebase, files, and data needs no permission;
+do it whenever it would answer something. Offer web research when it
+would help.
 
 **Think wide privately.** Before you propose anything, come up with
 several ideas and drop the weak ones, including any that fight what
@@ -196,7 +200,7 @@ Building includes writing product code, scaffolding, installing
 dependencies, creating projects, and invoking an implementation skill.
 Reading and exploring are fine.
 
-Two exceptions. If they opted out of the questions, the skill is done
+Two exceptions. If they skipped the questions, the skill is done
 and the gate goes with it. A spike they said yes to may be built; it
 stays labeled throwaway, and keeping what it produced is a new request
 that comes back through this gate.
@@ -209,6 +213,8 @@ software, invoke writing-plans and no other skill.
 
 | Thought | Reality |
 |---------|---------|
+| "They stated the cause, but I should check how they got there" | It's theirs to state. Check the code yourself; raise only a contradiction you found. |
+| "I'll ask about a real moment to get them describing" | Ask the decision you need settled. |
 | "I'll offer options to save them effort" | Options steer. Ask them to describe it first. |
 | "I'll fill in sensible defaults" | Good. Say them out loud. A default they never heard is one they couldn't reject. |
 | "I should explain the process first" | Ask your question. The process shows itself. |
