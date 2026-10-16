@@ -154,7 +154,15 @@ Each lens below is a focused pass over the files it matches, run in addition to 
 
 If the PR has linked issues (from Phase 1), verify scope in two dimensions:
 
-**File scope:** Compare the changed file list against the scope described in those issues — title, body, acceptance criteria, and any explicit file lists. Files that fall outside the stated scope are a **blocking** finding: out-of-scope changes must be removed from the PR and submitted separately.
+**File scope:** Compare the changed file list against the scope described in those issues — title, body, acceptance criteria, and any explicit file lists. Grade each change to a file outside that scope by the first row that matches:
+
+| Out-of-scope change | Severity |
+|---|---|
+| PR targets a non-default branch (e.g. a release branch) | **blocking**: remove it; it belongs on the default branch |
+| Fixes a bug on a code path the in-scope change runs, with a test that fails without the fix | not a finding |
+| Changes behavior: output, ordering, API, stored data | **suggestion**: move it to its own PR |
+| Behavior-preserving (rename, typo, dead code, unused import) in its own commit | not a finding |
+| Behavior-preserving, inside a commit that also does in-scope work | **nitpick**: split it into its own commit |
 
 **Feature scope:** Check whether the PR introduces functionality not described in any acceptance criterion or the issue body. New abstractions, optimizations, helper utilities, or behavioral additions that aren't called for add review burden and maintenance surface. Flag as **suggestion** — the author may have good reasons, but the reviewer and issue tracker should be aware of unspecified additions.
 
