@@ -414,7 +414,7 @@ drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-revi
 ### Integration with Review Output
 
 - Visual findings become inline comments on the relevant UI source files, using the same severity labels as Phase 2
-- The review summary (in the `body` of the review submission) includes a brief "Visual Inspection" note when this phase ran, stating what was verified and any concerns. **If Phase 3 was skipped (no UI files), state that explicitly.** If Phase 3 ran, summarize what was compared and the outcome.
+- When this phase ran, the review summary (in the `body` of the review submission) includes a brief "Visual Inspection" note summarizing what was compared and the outcome. When it was skipped, say nothing about UI.
 
 ### Phase 3b: Manual QA
 
@@ -508,7 +508,7 @@ Be constructive and direct:
 **REQUIRED:** Apply terse-writing to the summary and every comment. The rules below are review-specific limits on top of it.
 
 The review summary and inline comments should be concise:
-- **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, visual inspection, and manual QA results briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
+- **Summary body:** A brief opener (one sentence), then a bulleted list of findings by severity. Reference inline comments rather than restating them. Note CI status, and visual inspection and manual QA results when those phases ran, briefly to build trust (e.g., "CI passing.", "Screenshot checks out.") — but scale commentary to content: a PR with 20 screenshots warrants a sentence about what was visually verified, while a single screenshot needs only a phrase. Don't elaborate on any of these unless there's a problem.
 - **Inline comments:** State the issue, the evidence, and (required for blocking) actionable guidance. Don't explain the codebase back to the author, restate the diff, or enumerate multiple hypothetical options when one clear recommendation suffices.
 - **Comments on lines not in diff** (displaced into the review body): Same rules as inline comments — even stricter, since body space is shared. Format: `**file:line** — **severity:** [finding]`. One or two sentences max.
 - **Cut ruthlessly:** If a sentence doesn't change the author's behavior, delete it.
