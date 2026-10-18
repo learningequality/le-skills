@@ -36,7 +36,7 @@ Use this to review **local code** with no GitHub PR — e.g. before pushing, or 
 
 - **Diff source:** `git diff <base>...HEAD` (committed work) or `git diff` (working tree) instead of `gh pr diff`. Find `<base>` with `gh-get-target-branch` (falls back to the repo default). Use `nl -ba` on changed regions for line numbers, exactly as in PR mode.
 - **All review phases apply** — context, code review, UI verification / manual QA, completeness — with the same severity labels and the same evidence bar.
-- **Output:** instead of submitting a GitHub pending review, write findings to `.reviews/<timestamp>.md` in the standard artifact format — `### file:line` then `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`praise`). This is the same format `local-review.py` emits, so the handoff is uniform.
+- **Output:** instead of submitting a GitHub pending review, write findings to `.reviews/<timestamp>.md` in the standard artifact format — `### file:line` then `**[severity]** body` (severities `blocking`/`suggestion`/`nitpick`/`pre-existing`/`praise`). This is the same format `local-review.py` emits, so the handoff is uniform. A review with no findings writes the single line `No findings.`
 - **Handoff:** address the findings with `responding-to-pr-reviews` in its Local-Only Mode (which reads the same `.reviews/` artifact).
 
 The rest of this skill (phases, severity calibration, UI verification) applies to both PR and local-only reviews.
@@ -200,7 +200,8 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
 - For each potential bug, state the specific code evidence (file, line, behavior) that confirms the issue. "I think X could happen" without code proof is not sufficient for **blocking** severity — use **suggestion** and phrase as a question instead.
 - **Evidence requirement:** For each potential bug, state the specific evidence from the codebase (callers, imports, related functions — not just the diff) that confirms the behavior is wrong. If you cannot point to concrete code evidence, downgrade to **suggestion** and phrase as a question: "This looks like it might [bug description] — can you confirm whether [specific assumption]?"
-- When a bug is found in changed code, check whether the same pattern exists in related files (siblings in the same directory, callers, or files sharing the same base function). If it does, note it — even if those files aren't in the diff.
+- When a bug is found in changed code, check whether the same pattern exists in related files (siblings in the same directory, callers, or files sharing the same base function). If it does, raise each instance outside the diff as **pre-existing**.
+- On a bug-fix PR, does the change fix where the bad state originates, or guard where it surfaces (a null check, a catch, a retry at the crash site)? Trace the bad value back to its source. A guard at the symptom is a **suggestion** naming the source you traced; **blocking** when another caller still reaches the bad state through that source.
 
 **Design:**
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
@@ -241,11 +242,10 @@ Every finding gets a severity:
   - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality)
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
-- **praise** - Specific positive feedback tied to review criteria (e.g., good defensive coding, elegant design choice, thorough error handling)
+- **pre-existing** - A bug in code this PR neither changed nor introduced: a sibling file with the same pattern, a latent bug on the path the change runs. Never blocks and never withholds `APPROVE`; the author may fix it here or leave it
+- **praise** - Optional. Specific positive feedback tied to review criteria (e.g., good defensive coding, elegant design choice, thorough error handling)
 
-Every review MUST include at least one **praise** finding identifying something done well, tied to a specific review criterion. This ensures thorough reading and builds reviewer trust. If you genuinely cannot find anything praiseworthy after thorough review, note the specific aspect you examined most closely.
-
-Ask: "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
+Ask: "Was this here before the PR?" → pre-existing. "Does this violate acceptance criteria or introduce bugs?" → blocking. "Is this a worthwhile improvement but not required?" → suggestion. "Is this something done well that I want to highlight?" → praise.
 
 Every **blocking** finding MUST include actionable guidance that helps the author understand and resolve the issue. This can take several forms: explaining why the current code is problematic, pointing to an existing pattern in the codebase to follow, linking to relevant documentation, or providing an illustrative code example. The goal is to instruct and guide, not to dictate a specific fix. If you cannot provide enough guidance for the author to act on, downgrade to **suggestion** and phrase as a question.
 
@@ -537,14 +537,14 @@ EOF
 | Findings | Event |
 |----------|-------|
 | Any **blocking** issues | `REQUEST_CHANGES` |
-| Only **suggestions**, **nitpicks**, and/or **praise** | `COMMENT` |
-| No issues found | `APPROVE` |
+| Any **suggestions** or **nitpicks**, no blocking | `COMMENT` |
+| Only **pre-existing** and/or **praise**, or none | `APPROVE` |
 
 **Self-check before setting event:**
-1. Count your inline comments by severity (excluding praise)
+1. Count your inline comments by severity (excluding pre-existing and praise)
 2. If you have ANY blocking findings → `REQUEST_CHANGES`
 3. If you have suggestions or nitpicks but NO blocking → `COMMENT`
-4. ONLY use `APPROVE` when you have zero suggestions, zero nitpicks, and zero blocking findings (praise-only is fine for APPROVE)
+4. ONLY use `APPROVE` when you have zero suggestions, zero nitpicks, and zero blocking findings (pre-existing and praise are fine for APPROVE)
 
 > **Common mistake:** Do NOT approve a PR "with suggestions." If you have suggestions, the event MUST be `COMMENT`, not `APPROVE`. The `COMMENT` event still signals a positive review — it just preserves your suggestions as actionable items rather than burying them under an approval.
 
