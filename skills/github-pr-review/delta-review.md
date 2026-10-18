@@ -43,7 +43,7 @@ For **each** prior finding from your previous review(s), classify its current st
 
 ## Severity-Based Persistence Policy
 
-For non-blocking findings (**suggestion**, **nitpick**, **praise**) classified as **ACKNOWLEDGED**:
+For non-blocking findings (**suggestion**, **nitpick**, **pre-existing**, **praise**) classified as **ACKNOWLEDGED**:
 - **Do not re-raise them** in subsequent review rounds
 - In the structured preamble, list them as: "Previously noted, acknowledged by author"
 - Move on to reviewing new changes
