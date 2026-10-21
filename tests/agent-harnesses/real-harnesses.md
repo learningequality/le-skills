@@ -29,3 +29,32 @@ Each `~/.local/bin` wrapper run with `PATH` limited to `~/.local/bin` and system
 - `DefaultResourceLoader`: both `pi/*.js` extensions loaded, no errors; 20 skills, `diagnostics: []`.
 - `PATH` starts with the clone's `scripts/`, one entry after a second `reload()`.
 - Pi's bash tool resolves `gh-ci` and `drive-browser.py` to the clone's `scripts/`.
+
+## Mistral Vibe and Antigravity CLI (agy)
+
+`mistral-vibe` 3.0.1, agy 1.2.14 and `codex-cli` 0.163.0, temp `HOME`s unless noted.
+
+### Plugin manifest
+
+- Vibe, `inspect_plugin` and `NativePluginResolver` on `~/.vibe/plugins/le-skills` symlinked to a clone: loads with the root `plugin.json`, 20 skills as `le_skills:<name>`. Without it Vibe falls back to `.claude-plugin/plugin.json` and rejects the plugin: "version must be a semantic version" (`26.10.21.0`). The same version in the root `plugin.json` passes.
+- agy: `agy plugin validate` and `agy plugin install` accept the root `plugin.json` and report 21 skills (20 `SKILL.md`s in the copy). `install` copies the clone, `.git` included.
+- Codex: `codex debug prompt-input` lists the same `le-skills:<name>` skills with and without the root `plugin.json`.
+
+### Skills
+
+- Vibe `SkillManager` after `install-agents.sh --no-fetch`: 20 bare-name skills from `~/.agents/skills`. With the plugin also installed, each skill appears under both names.
+- Vibe, the same live session as the gate row below: lists all four `writing-*` skills by bare name, and `command -v gh-ci` resolves to the `~/.local/bin` wrapper.
+- agy, real `HOME`, scratch workspace with `.agents/skills/<name>` symlinks into the clone: `agy -p` lists all four `writing-*` skills. The global `~/.gemini/antigravity-cli/skills` links were not run live.
+
+### Gate
+
+The body denied in [Gate](#gate), real `vale`:
+
+| Entry point | Result |
+|---|---|
+| Vibe: `load_hooks_from_fs` on the installer's `~/.vibe/hooks.toml` block, command run with a `file_system.bash` payload | `{"decision":"deny"}` with both Vale messages |
+| Vibe: the block's `match` | selects `file_system.bash` and `process.start`, not `file_system.write_file` |
+| agy: `agy -p`, real `HOME`, scratch workspace `.agents/hooks.json` holding the installer's entry | `tool call denied by pre-tool hook` with both Vale messages, seen by the model |
+| Vibe: `vibe --prompt-file`, temp `HOME` after `install-agents.sh --no-fetch`, Claude Sonnet 4.6 through an `api_style = "anthropic"` provider | the bash call is denied with both Vale messages, seen by the model |
+
+Vibe parses a Claude plugin's `hooks/hooks.json` but never runs plugin hooks, so the installer registers the gate in `~/.vibe/hooks.toml`. Payload shapes: Vibe's from `mistralai_vibe_local_harness/vibe/_foreign_hooks.py`, confirmed by the live session; agy's from a logging hook in a live run. Both treat empty stdout as allow, which the live agy run confirmed even though agy's docs mark `decision` as required.
