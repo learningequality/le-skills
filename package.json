@@ -1,0 +1,19 @@
+{
+  "name": "le-skills",
+  "private": true,
+  "description": "GitHub workflow skills by Learning Equality",
+  "repository": "https://github.com/learningequality/le-skills",
+  "license": "MIT",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ],
+    "extensions": [
+      "./pi/helpers-on-path.js",
+      "./pi/terse-writing-gate.js"
+    ]
+  }
+}

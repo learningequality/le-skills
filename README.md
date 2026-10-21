@@ -30,20 +30,32 @@ GitHub workflow skills for Claude Code, Pi and Codex CLI by Learning Equality.
 ### Claude Code
 
 ```bash
-/plugin marketplace add github:learningequality/le-skills
+/plugin marketplace add git@github.com:learningequality/le-skills.git
 /plugin install le-skills@le-skills
 ```
 
-### Pi and Codex CLI
+### Pi
 
 ```bash
-git clone https://github.com/learningequality/le-skills ~/.local/share/le-skills
+pi install git:git@github.com:learningequality/le-skills
+```
+
+Update with `pi update --extensions`. Every merge to `main` is a release; append `@v<version>` to pin one.
+
+The package loads the skills, puts the helper scripts on `PATH` for the session and registers the terse-writing gate as an extension.
+
+If you installed with `install-agents.sh` before, re-run it once to remove the old gate link from `~/.pi/agent/extensions`. If you also use it for Codex, Pi finds the skills in both places and warns about duplicate names; turn off the package's skills with `pi config`.
+
+### Codex CLI
+
+```bash
+git clone git@github.com:learningequality/le-skills.git ~/.local/share/le-skills
 bash ~/.local/share/le-skills/scripts/install-agents.sh
 ```
 
 This checks out the newest release, links each skill into `~/.agents/skills` and writes a wrapper per helper script into `~/.local/bin`, which must be on your `PATH`. Re-run the same command to update; it prunes skills and helpers a release removed and leaves entries it did not create alone.
 
-It also registers the terse-writing gate: a Pi extension in `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions`, and a PreToolUse hook in `${CODEX_HOME:-~/.codex}/hooks.json` that Codex asks you to trust once under `/hooks`. If `/hooks` lists nothing, also set `codex_hooks = true` under `[features]` in `${CODEX_HOME:-~/.codex}/config.toml`.
+It also registers the terse-writing gate as a PreToolUse hook in `${CODEX_HOME:-~/.codex}/hooks.json` that Codex asks you to trust once under `/hooks`. If `/hooks` lists nothing, also set `codex_hooks = true` under `[features]` in `${CODEX_HOME:-~/.codex}/config.toml`.
 
 Skills reference each other by bare name. Under Claude Code with superpowers also installed, names both ship (`writing-plans`, `brainstorming`, …) can load superpowers' copy; disable one plugin.
 
@@ -93,7 +105,7 @@ For triaging-sentry-issues, export `SENTRY_AUTH_TOKEN` in your shell profile: a 
 
 ## Scripts
 
-Skills call these helpers by name from `PATH`. Under Claude Code the plugin's SessionStart hook prepends `scripts/` to `PATH`; under Pi and Codex CLI the installer puts wrappers in `~/.local/bin`.
+Skills call these helpers by name from `PATH`. Under Claude Code the plugin's SessionStart hook prepends `scripts/` to `PATH`, and under Pi the package's extension does; under Codex CLI the installer puts wrappers in `~/.local/bin`.
 
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `gh-get-issue-template` - Fetch issue template body by name

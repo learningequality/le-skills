@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const TIMEOUT_MS = Number(process.env.LE_TERSE_GATE_TIMEOUT_MS) || 30000;
 
-// The installed file is a symlink into the clone.
+// realpath: a symlinked copy still finds the package's scripts/.
 let gate = null;
 try {
   gate = join(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))), "scripts", "terse-writing-gate.sh");
