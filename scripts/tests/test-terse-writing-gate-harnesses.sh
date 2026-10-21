@@ -2,8 +2,9 @@
 set -euo pipefail
 
 # One padded `gh pr create` body through each harness's entry point: Claude
-# Code and Codex call the gate script directly (covered by the Codex payload,
-# which has no CLAUDE_PLUGIN_ROOT), Pi through pi/terse-writing-gate.js.
+# Code, Codex, Vibe and agy call the gate script directly (Claude is covered by
+# the Codex payload, which has no CLAUDE_PLUGIN_ROOT), Pi through
+# pi/terse-writing-gate.js.
 # A fake `vale` on PATH always alerts, so each entry point must deny.
 
 RED='\033[0;31m'
@@ -62,6 +63,69 @@ test_codex_notice_has_no_decision() {
   printf '%s' "$out" | jq -e '(.systemMessage | contains("vale is not installed")) and .hookSpecificOutput == null' >/dev/null \
     || fail "Codex notice was not a bare systemMessage: $out"
   pass "Codex notice carries no permissionDecision"
+}
+
+# --- Vibe and Antigravity CLI (agy) -------------------------------------------
+
+vendor_denied_with_alert() {
+  jq -e --arg m "$ALERT_MSG" '.decision == "deny" and (.reason | contains($m)) and .hookSpecificOutput == null' \
+    >/dev/null 2>&1
+}
+
+# Payload shapes from Vibe 3.0.1's _foreign_hooks.py and a live agy 1.2.14 run.
+vibe_payload() {  # $1 = tool name, $2 = command
+  jq -n --arg t "$1" --arg c "$2" '{session_id:"v1", parent_session_id:null, transcript_path:"",
+    cwd:"/tmp", hook_event_name:"pre_tool", tool_name:$t, tool_call_id:"c1", tool_input:{command:$c}}'
+}
+
+agy_payload() {  # $1 = tool name, $2 = command
+  jq -n --arg t "$1" --arg c "$2" '{toolCall:{name:$t, args:{CommandLine:$c, Cwd:"/tmp", WaitMsBeforeAsync:5000}},
+    stepIdx:3, conversationId:"a1", workspacePaths:["/tmp"], transcriptPath:"", artifactDirectoryPath:"",
+    modelName:"gemini-3.8-flash-low"}'
+}
+
+test_vibe_bash_denies() {
+  vibe_payload file_system.bash "$CMD" | bash "$GATE" | vendor_denied_with_alert \
+    || fail "Vibe file_system.bash payload was not denied"
+  pass "Vibe file_system.bash payload denied"
+}
+
+test_vibe_process_start_denies() {
+  vibe_payload process.start "$CMD" | bash "$GATE" | vendor_denied_with_alert \
+    || fail "Vibe process.start payload was not denied"
+  pass "Vibe process.start payload denied"
+}
+
+test_vibe_other_tool_allows() {
+  out=$(vibe_payload file_system.write_file "$CMD" | bash "$GATE")
+  [ -z "$out" ] || fail "Vibe non-shell tool was judged: $out"
+  pass "Vibe non-shell tool allowed silently"
+}
+
+test_vibe_notice_is_system_message() {
+  out=$(vibe_payload file_system.bash "$CMD" | PATH="/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache-vibe-novale" bash "$GATE")
+  printf '%s' "$out" | jq -e '(.system_message | contains("vale is not installed")) and .decision == null' >/dev/null \
+    || fail "Vibe notice was not a system_message: $out"
+  pass "Vibe notice is a system_message and allows"
+}
+
+test_agy_run_command_denies() {
+  agy_payload run_command "$CMD" | bash "$GATE" | vendor_denied_with_alert \
+    || fail "agy run_command payload was not denied"
+  pass "agy run_command payload denied"
+}
+
+test_agy_other_tool_allows() {
+  out=$(agy_payload write_to_file "$CMD" | bash "$GATE")
+  [ -z "$out" ] || fail "agy non-shell tool was judged: $out"
+  pass "agy non-shell tool allowed silently"
+}
+
+test_agy_notice_allows_silently() {
+  out=$(agy_payload run_command "$CMD" | PATH="/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache-agy-novale" bash "$GATE" 2>"$WORK/agy-err")
+  [ -z "$out" ] || fail "agy notice wrote to stdout: $out"
+  grep -q "vale is not installed" "$WORK/agy-err" || fail "agy notice not on stderr"
+  pass "agy notice goes to stderr and allows"
 }
 
 # --- Pi ---------------------------------------------------------------------
@@ -167,7 +231,9 @@ test_pi_allows_when_gate_hangs() {
   pass "Pi extension allows when the gate hangs past the timeout"
 }
 
-TESTS=(test_codex_payload_denies test_codex_notice_has_no_decision)
+TESTS=(test_codex_payload_denies test_codex_notice_has_no_decision
+  test_vibe_bash_denies test_vibe_process_start_denies test_vibe_other_tool_allows test_vibe_notice_is_system_message
+  test_agy_run_command_denies test_agy_other_tool_allows test_agy_notice_allows_silently)
 if [ -n "$NODE" ]; then
   TESTS+=(test_pi_denies test_pi_denies_without_session_id test_pi_ignores_other_tools test_pi_allows_when_gate_missing
     test_pi_allows_when_spawn_fails test_pi_allows_when_gate_hangs test_pi_notifies_system_message)

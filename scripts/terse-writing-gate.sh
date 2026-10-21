@@ -21,6 +21,23 @@
 
 input=$(cat)
 
+# Vibe and Antigravity CLI (agy) send their own payloads. Rewrite each into
+# the Claude/Codex shape the rest of the gate reads; deny() and notice_once()
+# answer in the caller's own format. Both treat empty stdout as allow.
+protocol=claude
+if printf '%s' "$input" | jq -e '.toolCall.name? | type == "string"' >/dev/null 2>&1; then
+  protocol=agy
+  input=$(printf '%s' "$input" | jq -c '{
+    tool_name: (if .toolCall.name == "run_command" then "Bash" else .toolCall.name end),
+    tool_input: {command: (.toolCall.args.CommandLine // "")},
+    cwd: (.toolCall.args.Cwd // .workspacePaths[0]? // ""),
+    session_id: (.conversationId // "")
+  }' 2>/dev/null) || exit 0
+elif printf '%s' "$input" | jq -e '.tool_name | test("^(file_system\\.bash|process\\.start)$")' >/dev/null 2>&1; then
+  protocol=vibe
+  input=$(printf '%s' "$input" | jq -c '.tool_name = "Bash"' 2>/dev/null) || exit 0
+fi
+
 tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)
 [ -n "$tool" ] || exit 0
 
@@ -173,13 +190,10 @@ inline_value() {
 # --- Emit a denial ------------------------------------------------------------
 # $1 = surface name, $2 = the "- …" lines telling the author what to fix.
 deny() {
-  jq -n --arg r "$2" --arg t "$1" '{
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: ("Terse-writing gate (see the terse-writing skill) — " + $t + ". Fix every item, then retry:\n" + $r + "\nThis check is deterministic: it clears when the prose is actually cut.")
-    }
-  }'
+  local filter='{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+  [ "$protocol" = claude ] || filter='{decision: "deny", reason: $reason}'
+  jq -n --arg r "$2" --arg t "$1" \
+    '("Terse-writing gate (see the terse-writing skill) — " + $t + ". Fix every item, then retry:\n" + $r + "\nThis check is deterministic: it clears when the prose is actually cut.") as $reason | '"$filter"
   exit 0
 }
 
@@ -302,6 +316,11 @@ notice_once() {
   marker="$state_dir/notice-${session:-nosession}"
   [ -e "$marker" ] && exit 0
   mkdir -p "$state_dir" 2>/dev/null && : > "$marker" 2>/dev/null
+  case "$protocol" in
+    vibe) jq -n --arg m "$1" '{system_message: $m}'; exit 0 ;;
+    # agy's PreToolUse output has no user-facing message field.
+    agy) printf 'le-skills: %s\n' "$1" >&2; exit 0 ;;
+  esac
   # Codex fails a hook on any permissionDecision but deny; only a Claude Code plugin sets CLAUDE_PLUGIN_ROOT.
   if [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
     jq -n --arg m "$1" '{systemMessage: $m}'
