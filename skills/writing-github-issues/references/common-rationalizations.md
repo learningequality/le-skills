@@ -8,7 +8,7 @@
 | "Asking questions slows things down" | Rework from wrong assumptions is slower. Ask first. |
 | "The context is obvious" | Make it explicit. Confirm your understanding. |
 | "I'll draft and they can correct me" | Tempts blind acceptance. Ask first to surface their intent. |
-| "I'll just list templates in text" | Use the multiple-choice tool (`AskUserQuestion`, `request_user_input`); only without one, numbered options in text. Always include custom option. |
+| "I'll just list templates in text" | Use the multiple-choice tool (`AskUserQuestion`, `request_user_input`, `ask_user_question`, `ask_question`); only without one, numbered options in text. Always include custom option. |
 | "Steps help developers" | Steps = prescriptive. Criteria let devs think. |
 | "Proposed Implementation guides development" | Guidance = prescriptive. Forbidden section name. |
 | "These are standard labels" | Always `gh label list`. Never invent. |

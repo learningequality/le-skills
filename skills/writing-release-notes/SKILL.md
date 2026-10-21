@@ -90,7 +90,7 @@ This produces the same content the GitHub UI would have generated — use it as 
 
 PR titles tell you *what* changed; they rarely tell you *why* or what readers should care about. Before drafting any narrative, ask the user what other materials exist.
 
-Ask (`AskUserQuestion` / `request_user_input`, else numbered options), then wait. A direct prose ask is enough if a question already covers it. Offer options like:
+Ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options), then wait. A direct prose ask is enough if a question already covers it. Offer options like:
 
 - **Design docs / specs / planning docs** — internal docs that name the feature, frame the problem, or list scoped-in/-out workflows. These are the best source for the High-level overview and theme names.
 - **Marketing or comms copy** — if a blog post, social post, or newsletter blurb has been drafted, reuse its phrasing for the overview so the messaging stays consistent.
@@ -305,7 +305,7 @@ If the user explicitly says "just draft the whole thing", they can override — 
 
 ## Final Step: Confirm and Apply
 
-After the user confirms the full body, ask (`AskUserQuestion` / `request_user_input`, else numbered options) with three options, then wait (same pattern as `github-pull-requests`):
+After the user confirms the full body, ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options) with three options, then wait (same pattern as `github-pull-requests`):
 
 - **Confirm and apply** — write the body to a temp file and run `gh release edit <draft-tag-or-name> --notes-file <file> --repo <owner>/<repo> --draft`. The draft stays a draft; the UI URL hash rotates whenever a draft is edited, so report the new URL from the command output.
 - **Edit body in browser** — invoke `local-edit.py` from this repo's `scripts/` directory (see the `requesting-markdown-edit` skill). On exit 0, use returned stdout as the new body and address any sidecar comments before re-presenting. On exit 2, the edit was cancelled — re-present the multiple-choice prompt with the original body.

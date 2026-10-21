@@ -22,7 +22,7 @@ Create PRs using repository templates and monitor CI to completion.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
 7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews the committed `<base>...HEAD` diff and writes the sections
 8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
-9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
+9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`
 11. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
 
@@ -145,7 +145,7 @@ The membership test governs the flag bullets, not just the steps. A named risk �
    - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, to the Body contract.
    - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
 3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
-4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; the ask, via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex); without one, numbered options in a message, then wait:
+4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; the ask, via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user_question` in Vibe, `ask_question` in agy); without one, numbered options in a message, then wait:
    - **Confirm and create PR** → `gh pr create --draft`.
    - **Edit body in browser** → `requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
    - **Describe changes** → revise the relevant sections, re-present.
