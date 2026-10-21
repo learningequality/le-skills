@@ -40,6 +40,7 @@ jobs:
       - name: Update version in plugin.json and marketplace.json
         run: |
           VERSION="${{ steps.version.outputs.version }}"
+          jq --arg v "$VERSION" '.version = $v' plugin.json > tmp && mv tmp plugin.json
           jq --arg v "$VERSION" '.version = $v' .claude-plugin/plugin.json > tmp && mv tmp .claude-plugin/plugin.json
           jq --arg v "$VERSION" '.plugins[0].version = $v' .claude-plugin/marketplace.json > tmp && mv tmp .claude-plugin/marketplace.json
 
@@ -48,7 +49,7 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .claude-plugin/plugin.json .claude-plugin/marketplace.json
+          git add plugin.json .claude-plugin/plugin.json .claude-plugin/marketplace.json
           git commit -m "chore: release v${VERSION} [skip-release]"
           git tag -a "v${VERSION}" -m "Release v${VERSION}"
           git push origin main --follow-tags
