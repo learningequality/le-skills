@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update le-skills for Pi and Codex CLI.
+# Install or update le-skills for Codex CLI. Pi installs it as a package.
 # Usage: bash scripts/install-agents.sh [--no-fetch]
 #
 # Checks out the newest v* release tag of this clone, links every skill into
@@ -83,12 +83,17 @@ for helper in "$CLONE"/scripts/*; do
   chmod +x "$BIN_DEST/$name"
 done
 
+# Earlier releases linked the Pi gate here; the Pi package loads it now.
 PI_EXT="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/le-skills-terse-writing-gate.js"
-mkdir -p "${PI_EXT%/*}"
-if [ -e "$PI_EXT" ] && [[ "$(readlink "$PI_EXT")" != "$CLONE/pi/"* ]]; then
-  echo "le-skills: skipping Pi gate: $PI_EXT already exists" >&2
-else
-  ln -sfn "$CLONE/pi/terse-writing-gate.js" "$PI_EXT"
+if [ -L "$PI_EXT" ]; then
+  target="$(readlink "$PI_EXT")"
+  for root in "${roots[@]}"; do
+    if [[ "$target" == "$root/pi/"* ]]; then
+      rm "$PI_EXT"
+      echo "le-skills: removed $PI_EXT; for Pi, run: pi install git:git@github.com:learningequality/le-skills" >&2
+      break
+    fi
+  done
 fi
 
 # Codex trusts a hook by its definition hash, so this command must not change between releases.

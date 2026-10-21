@@ -100,6 +100,11 @@ echo "$MINE" > "$BIN/gh-other"
 chmod +x "$BIN/gh-other"
 ln -s "$WORK_DIR/nowhere" "$BIN/gh-dangling"
 
+# A Pi gate link from an earlier release, which install must remove.
+PI_EXT="$HOME/.pi/agent/extensions/le-skills-terse-writing-gate.js"
+mkdir -p "${PI_EXT%/*}"
+ln -s "$CLONE/pi/terse-writing-gate.js" "$PI_EXT"
+
 # A user's own Codex hooks, which install and update must keep.
 CODEX_HOOKS="$HOME/.codex/hooks.json"
 mkdir -p "$HOME/.codex"
@@ -118,7 +123,6 @@ EOF
 USER_PRE=$(jq -c '.hooks.PreToolUse[0]' "$CODEX_HOOKS")
 USER_STOP=$(jq -c '.hooks.Stop' "$CODEX_HOOKS")
 GATE_CMD="bash $(printf %q "$CLONE/scripts/terse-writing-gate.sh")"
-PI_EXT="$HOME/.pi/agent/extensions/le-skills-terse-writing-gate.js"
 
 gate_entries() {
   jq --arg c "$GATE_CMD" \
@@ -155,7 +159,8 @@ check "warns about skipped gh-other" grep -q "gh-other" "$WORK_DIR/out"
 check "no wrapper written through a dangling symlink" test ! -e "$WORK_DIR/nowhere"
 check "Codex gate registered once" test "$(gate_entries)" = 1
 check "user's Codex hooks kept on install" user_hooks_kept
-check "Pi extension linked" test "$(readlink "$PI_EXT")" = "$CLONE/pi/terse-writing-gate.js"
+check "earlier release's Pi gate link removed" test ! -L "$PI_EXT"
+check "points Pi users at the package" grep -q "pi install" "$WORK_DIR/out"
 
 # --- Publish v2 (adds gamma, removes beta and gh-old) and an untagged commit ---
 
@@ -188,7 +193,7 @@ check "foreign zeta link kept" test "$(readlink "$SKILLS/zeta")" = "$WORK_DIR/el
 check "foreign gh-other still left alone" test "$(<"$BIN/gh-other")" = "$MINE"
 check "Codex gate still registered once after update" test "$(gate_entries)" = 1
 check "user's Codex hooks kept on update" user_hooks_kept
-check "Pi extension still linked after update" test "$(readlink "$PI_EXT")" = "$CLONE/pi/terse-writing-gate.js"
+check "Pi gate not linked on update" test ! -e "$PI_EXT"
 
 # --- Re-run with a user hook after ours, through a symlinked hooks.json ---
 
@@ -214,7 +219,6 @@ check "symlinked hooks.json stays a symlink" test -L "$CODEX_HOOKS"
 ln -s "$CLONE" "$WORK_DIR/clone-link"
 PATH="$BIN:$PATH" bash "$WORK_DIR/clone-link/scripts/install-agents.sh" --no-fetch > "$WORK_DIR/out" 2>&1
 check "symlinked clone path: no skill skipped" eval '! grep -q "skipping skill" "$WORK_DIR/out"'
-check "symlinked clone path: no Pi gate skipped" eval '! grep -q "skipping Pi gate" "$WORK_DIR/out"'
 check "symlinked clone path: links resolve to the clone" linked gamma
 
 # --- PATH warning ---
@@ -233,11 +237,17 @@ run_installer --no-fetch
 check "wrong-shape hooks.json reported as such" grep -q "unexpected shape" "$WORK_DIR/out"
 cp "$WORK_DIR/hooks.good" "$CODEX_HOOKS"
 
-# --- Relocated Pi agent dir ---
+# --- Pi gate links: under a relocated agent dir, and someone else's ---
 
+mkdir -p "$WORK_DIR/pi-agent/extensions"
+ln -s "$CLONE/pi/terse-writing-gate.js" "$WORK_DIR/pi-agent/extensions/le-skills-terse-writing-gate.js"
 PI_CODING_AGENT_DIR="$WORK_DIR/pi-agent" run_installer --no-fetch
-check "Pi extension linked under PI_CODING_AGENT_DIR" \
-  test "$(readlink "$WORK_DIR/pi-agent/extensions/le-skills-terse-writing-gate.js")" = "$CLONE/pi/terse-writing-gate.js"
+check "Pi gate link removed under PI_CODING_AGENT_DIR" \
+  test ! -L "$WORK_DIR/pi-agent/extensions/le-skills-terse-writing-gate.js"
+ln -s "$WORK_DIR/elsewhere/gate.js" "$PI_EXT"
+run_installer --no-fetch
+check "foreign Pi gate link kept" test "$(readlink "$PI_EXT")" = "$WORK_DIR/elsewhere/gate.js"
+rm "$PI_EXT"
 
 # --- Another collection's dangling link to a same-named skill ---
 

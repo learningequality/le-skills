@@ -21,3 +21,11 @@ The body denied by `test-vale-rules.sh` ("invented PR section" plus "unchanged-n
 ## Helpers
 
 Each `~/.local/bin` wrapper run with `PATH` limited to `~/.local/bin` and system dirs: all start, and `gh-list-issue-templates`, `gh-get-pr-template` and `gh-label-list` return this repo's data.
+
+## Pi package
+
+`@earendil-works/pi-coding-agent` 1.3.0, temp `HOME`, a clone with `npm install --omit=dev --omit=peer` run in it (what `pi install git:` does), then `pi install <clone>`:
+
+- `DefaultResourceLoader`: both `pi/*.js` extensions loaded, no errors; 20 skills, `diagnostics: []`.
+- `PATH` starts with the clone's `scripts/`, one entry after a second `reload()`.
+- Pi's bash tool resolves `gh-ci` and `drive-browser.py` to the clone's `scripts/`.
