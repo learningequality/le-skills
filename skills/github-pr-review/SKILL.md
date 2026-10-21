@@ -82,7 +82,7 @@ If linked issues contain images (design mockups, wireframes, UI specs), extract 
 gh issue view <issue-number> --json body --jq .body | extract-pr-media.py --output-dir /tmp/issue-media
 ```
 
-View each downloaded image with the harness's image-capable tool (Read tool in Claude Code, `read` in Pi, `view_image` in Codex). These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
+View each downloaded image with the harness's image-capable tool (Read tool in Claude Code, `read` in Pi, `view_image` in Codex, `read_file` in Vibe, `view_file` in agy). These are the **visual acceptance criteria** for Phase 3 — the reference against which you compare the actual rendered UI during manual QA. Save the paths for use in Phase 3.
 
 **Check for a Design Checklist.** If the linked issue has a "Design Checklist" section (structured visual acceptance criteria), save it alongside the design mockups. This checklist is the primary verification target for Phase 3 — it converts subjective "does it look right?" into mechanical "does each property match?"
 

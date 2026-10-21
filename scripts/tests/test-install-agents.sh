@@ -37,7 +37,11 @@ WORK_DIR=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 export HOME="$WORK_DIR/home"
-unset CODEX_HOME PI_CODING_AGENT_DIR
+unset CODEX_HOME PI_CODING_AGENT_DIR VIBE_HOME
+# Vibe and agy are detected on PATH; drop any real install so only the dirs
+# this test creates decide.
+CLEAN_PATH=$(IFS=:; for d in $PATH; do [ -x "$d/agy" ] || [ -x "$d/vibe" ] || printf '%s:' "$d"; done)
+export PATH="${CLEAN_PATH%:}"
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
@@ -46,6 +50,9 @@ mkdir -p "$HOME"
 ORIGIN="$WORK_DIR/origin"
 CLONE="$WORK_DIR/clone"
 SKILLS="$HOME/.agents/skills"
+AGY_SKILLS="$HOME/.gemini/antigravity-cli/skills"
+VIBE_HOOKS="$HOME/.vibe/hooks.toml"
+AGY_HOOKS="$HOME/.gemini/config/hooks.json"
 BIN="$HOME/.local/bin"
 
 add_skill() {
@@ -139,6 +146,44 @@ linked() {
   test "$(readlink "$SKILLS/$1")" = "$CLONE/skills/$1"
 }
 
+agy_linked() {
+  test "$(readlink "$AGY_SKILLS/$1")" = "$CLONE/skills/$1"
+}
+
+# A user's own Vibe hook, which must survive every run.
+mkdir -p "$HOME/.vibe"
+cat > "$VIBE_HOOKS" << 'EOF'
+[[hooks]]
+name = "my-audit"
+type = "post_tool"
+match = "*"
+command = "my-audit"
+EOF
+
+vibe_gate_count() {
+  python3 -c '
+import sys, tomllib
+hooks = tomllib.load(open(sys.argv[1], "rb"))["hooks"]
+names = [h["name"] for h in hooks]
+assert "my-audit" in names, names
+ours = [h for h in hooks if h["name"] == "le-skills-terse-writing-gate"]
+for h in ours:
+    assert h["type"] == "pre_tool" and h["match"] == "re:bash|process_start", h
+    assert h["command"] == sys.argv[2], (h["command"], sys.argv[2])
+print(len(ours))' "$VIBE_HOOKS" "$GATE_CMD"
+}
+
+# A user's own agy hook.
+mkdir -p "${AGY_HOOKS%/*}"
+echo '{"my-lint": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "my-lint"}]}]}}' > "$AGY_HOOKS"
+
+agy_gate_ok() {
+  jq -e --arg c "$GATE_CMD" '
+    .["my-lint"].PostToolUse[0].hooks[0].command == "my-lint"
+    and .["le-skills-terse-writing-gate"].PreToolUse == [{matcher: "run_command", hooks: [{type: "command", command: $c, timeout: 30}]}]
+  ' "$AGY_HOOKS" > /dev/null
+}
+
 run_installer() {
   PATH="$BIN:$PATH" bash "$CLONE/scripts/install-agents.sh" "$@" > "$WORK_DIR/out" 2>&1
 }
@@ -160,6 +205,9 @@ check "no wrapper written through a dangling symlink" test ! -e "$WORK_DIR/nowhe
 check "Codex gate registered once" test "$(gate_entries)" = 1
 check "user's Codex hooks kept on install" user_hooks_kept
 check "earlier release's Pi gate link removed" test ! -L "$PI_EXT"
+check "alpha linked into agy's skills dir" agy_linked alpha
+check "Vibe gate registered once" test "$(vibe_gate_count)" = 1
+check "agy gate registered, user's agy hook kept" agy_gate_ok
 check "points Pi users at the package" grep -q "pi install" "$WORK_DIR/out"
 
 # --- Publish v2 (adds gamma, removes beta and gh-old) and an untagged commit ---
@@ -194,6 +242,29 @@ check "foreign gh-other still left alone" test "$(<"$BIN/gh-other")" = "$MINE"
 check "Codex gate still registered once after update" test "$(gate_entries)" = 1
 check "user's Codex hooks kept on update" user_hooks_kept
 check "Pi gate not linked on update" test ! -e "$PI_EXT"
+check "gamma linked into agy's skills dir" agy_linked gamma
+check "removed beta pruned from agy's skills dir" test ! -L "$AGY_SKILLS/beta"
+check "Vibe gate still registered once after update" test "$(vibe_gate_count)" = 1
+
+# --- Vibe and agy re-runs ---
+
+cp "$VIBE_HOOKS" "$WORK_DIR/vibe.before"
+cp "$AGY_HOOKS" "$WORK_DIR/agy.before"
+run_installer --no-fetch
+check "re-run leaves hooks.toml byte-for-byte" cmp -s "$WORK_DIR/vibe.before" "$VIBE_HOOKS"
+check "re-run leaves agy hooks.json byte-for-byte" cmp -s "$WORK_DIR/agy.before" "$AGY_HOOKS"
+
+jq '.["le-skills-terse-writing-gate"].enabled = false' "$WORK_DIR/agy.before" > "$AGY_HOOKS"
+run_installer --no-fetch
+check "user's enabled=false on the agy gate kept" \
+  jq -e '.["le-skills-terse-writing-gate"].enabled == false' "$AGY_HOOKS" > /dev/null
+cp "$WORK_DIR/agy.before" "$AGY_HOOKS"
+
+printf '\n[[hooks]]\nname = "my-late"\ntype = "post_agent"\ncommand = "my-late"\n' >> "$VIBE_HOOKS"
+sed -i 's|^command = "bash .*terse-writing-gate.sh"$|command = "bash /old/scripts/terse-writing-gate.sh"|' "$VIBE_HOOKS"
+run_installer --no-fetch
+check "moved clone: Vibe gate replaced, one entry" test "$(vibe_gate_count)" = 1
+check "user's later Vibe hook kept" grep -q 'name = "my-late"' "$VIBE_HOOKS"
 
 # --- Re-run with a user hook after ours, through a symlinked hooks.json ---
 
@@ -270,6 +341,14 @@ check "moved clone: links follow the clone" linked gamma
 check "moved clone: alpha relinked" linked alpha
 check "moved clone: foreign zeta kept" test "$(readlink "$SKILLS/zeta")" = "$WORK_DIR/elsewhere/zeta"
 check "moved clone: foreign dangling my-skill kept" test -L "$SKILLS/my-skill"
+
+# --- Harnesses absent: nothing created for them ---
+
+FRESH="$WORK_DIR/fresh-home"
+mkdir -p "$FRESH"
+HOME="$FRESH" PATH="$BIN:$PATH" bash "$CLONE/scripts/install-agents.sh" --no-fetch > "$WORK_DIR/out" 2>&1
+check "no Vibe: ~/.vibe not created" test ! -e "$FRESH/.vibe"
+check "no agy: ~/.gemini not created" test ! -e "$FRESH/.gemini"
 
 # --- Newest tag predates the installer ---
 
