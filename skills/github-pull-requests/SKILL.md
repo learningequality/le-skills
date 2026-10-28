@@ -115,6 +115,7 @@ Before presenting or creating anything, run these checks on the assembled body a
 2. **Verification is method names** — look at the verification sentence. Any digit in it is a hit.
 3. **One section per fact** — take each fact and measurement in turn: a second statement of it anywhere is a hit.
 4. **Sections at budget** — count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
+5. **Flags are unclosable** — name each flag bullet's reason: a decision that isn't yours, outside the issue, or not reproducible. A bullet with none is a hit: fix it on the branch, then re-run this check.
 
 Each verdict line is `pass`, or the hit and what you changed:
 
@@ -123,13 +124,14 @@ Identifiers only in References — hit: "Fixes #4102" opened the Summary; moved 
 Verification is method names — hit: "412 passed in 51s"; cut to "the full test suite"
 One section per fact — pass
 Sections at budget — pass
+Flags are unclosable — hit: token-prompt hang reproduced; fixed on the branch, now step 2
 ```
 
 Write the verdicts by running the checks, not from memory of having drafted to the contract. Announcing that you will run them is not running them.
 
 **The membership test for every line:** the reviewer acts on it, or it is not in the body. Your process — hypotheses ruled out, approaches considered, TDD order, tool runs — is session history, not body content; it appears only as the method names in AI usage's second sentence.
 
-The membership test governs the flag bullets, not just the steps. A named risk — what could go wrong, under what conditions, and why you could not close it — stays. An author-facing to-do ("someone must register X before merge") does not, however important it is, and least of all when you have already said it in chat.
+The membership test governs the flag bullets, not just the steps. A flag is a risk you cannot close in this PR: what could go wrong, under what conditions, and which reason stops you — it needs a decision that isn't yours, it is outside the issue, or you could not reproduce it. A failure you have observed, or whose fix you can name, has none of these reasons; a bug in code this branch adds is never outside the issue. Fix it on the branch with a test before creating the PR; its check becomes a verification step. An author-facing to-do ("someone must register X before merge") is not a flag either, however important it is, and least of all when you have already said it in chat.
 
 ## Authoring the body
 
@@ -335,7 +337,7 @@ Scan the diff and flag areas needing extra review attention:
 | Concurrency/async code | Race conditions | "Async handling in X" |
 | Input validation | Security, edge cases | "Validation logic in X" |
 
-**In "Reviewer guidance" section:** after the verification steps, flag any of the above whose risk is still open — what could go wrong and why you could not close it. Anchor with `file:line` only where the reviewer would not otherwise find it. A change you tested and are confident in is a step, not a flag; nothing to flag means no bullets.
+**In "Reviewer guidance" section:** after the verification steps, flag any of the above you cannot close in this PR, by the flag test under Body contract. Anchor with `file:line` only where the reviewer would not otherwise find it. A change you tested and are confident in is a step, not a flag; nothing to flag means no bullets.
 
 ## Creating the PR
 
