@@ -28,7 +28,7 @@ Use whenever you need to turn the current branch state into review-ready commits
 
 The same flow handles every starting point: get all the change into one uncommitted pile, then re-commit it in logical groups, verifying the net diff is unchanged.
 
-In all commands, use `origin/<base>` if the base branch has a remote tracking branch, otherwise `<base>` directly (e.g., `main`).
+In all commands, use `upstream/<base>` if that remote tracking branch exists, else `origin/<base>`, otherwise `<base>` directly (e.g., `main`): on a fork, `origin`'s base branch can be stale.
 
 ### 1. Collapse any existing commits into the working state
 
