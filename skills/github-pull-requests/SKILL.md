@@ -14,13 +14,15 @@ Create PRs using repository templates and monitor CI to completion.
 
 **Steps 1-5 prepare the branch. Skip any step whose condition is already met — just move on silently.**
 
+`<remote>` is `upstream` when `git remote` lists it, else `origin`: on a fork, `origin`'s base branch can be stale.
+
 1. **Determine base branch** - `gh-get-target-branch <issue>` or `gh-get-target-branch` (no issue). Always returns a branch name — falls back to repo default if no target branch in the issue.
 2. **Feature branch** - `git branch --show-current`. If on the base branch, `git checkout -b <name>`. Already on a feature branch → skip.
-3. **Up to date with base** - `git fetch origin <base> && git log HEAD..origin/<base> --oneline`. Behind → `git rebase origin/<base>`. Up to date → skip.
+3. **Up to date with base** - `git fetch <remote> <base> && git log HEAD..<remote>/<base> --oneline`. Behind → `git rebase <remote>/<base>`. Up to date → skip.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
-5. **Clean commit history** - `git log --oneline origin/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
+5. **Clean commit history** - `git log --oneline <remote>/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
 6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
-7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <base>` so the author reviews the committed `<base>...HEAD` diff and writes the sections
+7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <remote>/<base>` so the author reviews the committed `<remote>/<base>...HEAD` diff and writes the sections
 8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
 9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`

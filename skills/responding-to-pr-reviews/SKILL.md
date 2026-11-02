@@ -86,11 +86,13 @@ gh api repos/{owner}/{repo}/pulls/{pr_number}/comments \
 
 The target branch is `baseRefName` from the PR metadata. **Read the actual value — do not assume or guess it.** It could be `main`, `develop`, `release-v0.19.x`, or anything else.
 
+`<remote>` is `upstream` when `git remote` lists it, else `origin`: on a fork, `origin`'s base branch can be stale.
+
 ```bash
 # CORRECT: diff against the PR's actual target branch
 gh pr diff <pr-number>
 # or
-git diff origin/<baseRefName>...HEAD
+git diff <remote>/<baseRefName>...HEAD
 
 # WRONG: assuming main
 git diff main  # Only correct if baseRefName IS main
@@ -226,7 +228,7 @@ Before moving to the next comment, verify the current change doesn't break anyth
 pre-commit run --files <paths you edited>
 
 # Already committed:
-pre-commit run --from-ref origin/<baseRefName> --to-ref HEAD
+pre-commit run --from-ref <remote>/<baseRefName> --to-ref HEAD
 
 # Then run the project's test suite (scoped if possible)
 ```
@@ -369,9 +371,9 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
 ls .pre-commit-config.yaml prek.toml 2>/dev/null
 
 # Run whichever is configured, scoped to the PR's diff
-pre-commit run --from-ref origin/<baseRefName> --to-ref HEAD
+pre-commit run --from-ref <remote>/<baseRefName> --to-ref HEAD
 # or:
-prek run --from-ref origin/<baseRefName> --to-ref HEAD
+prek run --from-ref <remote>/<baseRefName> --to-ref HEAD
 ```
 
 Not `--all-files` — see **After Each Change: Run Checks** above.
