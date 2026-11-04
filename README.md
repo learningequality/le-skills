@@ -12,7 +12,7 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **gh-worktree** - Create, check out and remove git worktrees via the gh-worktree CLI
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
-- **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`, Vibe and agy `/reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`
+- **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`, Vibe and agy `/reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`, or given as a document in the Claude app
 - **requesting-human-review** - Gate pushes and PRs on human review through a local web UI with inline comments
 - **requesting-markdown-edit** - Open a markdown draft in a browser for the user to edit directly
 - **responding-to-pr-reviews** - Evaluate and address review feedback, then reply and re-push

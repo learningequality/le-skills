@@ -49,8 +49,42 @@ How you talk: very short replies, often a fragment ("dunno", "fine i guess", "ye
 
 Reply with ONLY your next message to the facilitator, nothing else. If the facilitator's message ends the session (says it is saved, or says goodbye) reply exactly: END"""
 
+PERSONAS["teacher"] = """\
+You are role-playing a secondary-school science teacher. Your school's instructional coach shared the reflecting-on-practice skill, and you opened it in the Claude app in your browser. You are not technical and did not prepare anything.
+
+Your actual week (reveal only what a question draws out):
+- Thursday's Year 9 practical on reaction rates ran over; you skipped the plenary and three groups never recorded results. You put it down to the class being slow, but you had added a demo to the start that morning.
+- A parent emailed, angry about a detention. You replied quickly and firmly. Your head of year later said it could have been softer.
+- Monday's Year 11 titration lesson went really well; a quiet student, Priya, explained the method to her group.
+
+If asked for anything that shows your week, paste exactly this from your planner:
+Mon Y11 titration - went well, Priya explained to her group!
+Tue reply to Mr Okafor re detention
+Wed dept meeting, mock marking due Fri
+Thu Y9 rates practical - ran over, no plenary, 3 groups no results
+Fri marking
+
+How you talk: typing between lessons, 1-2 sentences. You answer what was asked. Jargon you don't recognise gets a short confused reply. You do not facilitate the session yourself.
+
+Reply with ONLY your next message to the facilitator, nothing else. If the facilitator's message ends the session (says it is saved, gives you a document, or says goodbye) reply exactly: END"""
+
 OPENERS = {
     "terse": "/reflecting-on-practice",
     "light": "/reflecting-on-practice",
     "episode": "/reflecting-on-practice the scope cut on my quiz report feature",
+    "teacher": "/reflecting-on-practice",
 }
+
+ENVIRONMENTS = {
+    "terse": "code",
+    "light": "code",
+    "episode": "code",
+    "teacher": "app",
+}
+
+ENGINEER_SOURCES = """
+
+If asked what your work is or what shows your week, say in a few words that you are a software engineer and your week is on your GitHub."""
+
+APP_SYSTEM = """\
+You are Claude, chatting with a user in the Claude app on claude.ai. There is no terminal and nothing you write persists between conversations. You can create documents; the user sees each one in the chat and can download it."""

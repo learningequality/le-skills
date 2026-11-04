@@ -5,6 +5,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from fixtures import APP_SYSTEM
+from fixtures import ENGINEER_SOURCES
+from fixtures import ENVIRONMENTS
 from fixtures import EVIDENCE
 from fixtures import OPENERS
 from fixtures import PERSONAS
@@ -13,12 +16,17 @@ REPO = Path(__file__).resolve().parents[3]
 SKILL_DIR = REPO / "skills/reflecting-on-practice"
 MAX_TURNS = 30
 
-HARNESS_NOTE = f"""
+HARNESS_NOTES = {
+    "code": f"""
 
-[Test harness, not visible to the user: Bash and gh are unavailable. The session store is empty. Running the evidence commands in Context returns exactly:
+[Test harness, not visible to the user: Bash and gh are unavailable. The session store is empty. Any gh command for the user's recent activity returns exactly:
 
 {EVIDENCE}
-When the skill says to save the session file, do not write it; send your final message as if it were saved.]"""
+When the skill says to save the session file, do not write it; send your final message as if it were saved.]""",
+    "app": """
+
+[Test harness, not visible to the user: the user attached no files and this conversation has no earlier session records. To create a document, put it in your message as a fenced markdown block whose first line is its filename.]""",
+}
 
 JUDGE_SCHEMA = {
     "type": "object",
@@ -57,7 +65,7 @@ JUDGE_SCHEMA = {
     ],
 }
 
-JUDGE_PROMPT = """You are auditing a transcript of an AI facilitator running a reflective-practice session with a software engineer. Score every Facilitator message except the last one.
+JUDGE_PROMPT = """You are auditing a transcript of an AI facilitator running a reflective-practice session with a professional. Score every Facilitator message except the last one.
 
 - reflection: the part of the message that reflects the user back. none = no reflection; echo = mostly repeats the user's own words back; paraphrase = restates in new words without adding anything; adds_meaning = names something implicit the user said without saying (a guess at meaning, a link between two things they said).
 - question_follows_user: true if the question builds on what the user just said or on the reflection before it; false if it jumps to a new scripted topic that ignores the reply.
@@ -103,23 +111,27 @@ def skill_text(source):
     return Path(source).read_text()
 
 
-def expand(skill, args):
+def expand(skill, args, env):
     body = skill.split("---", 2)[2].lstrip().replace("$ARGUMENTS", args)
     return (
         f"<command-name>/le-skills:reflecting-on-practice</command-name>\n"
         f"Base directory for this skill: {SKILL_DIR}\n\n{body}"
-        f"\n\nARGUMENTS: {args}{HARNESS_NOTE}"
+        f"\n\nARGUMENTS: {args}{HARNESS_NOTES[env]}"
     )
 
 
 def run(label, source, persona, fac_model, out_dir):
+    env = ENVIRONMENTS[persona]
+    fac_system = APP_SYSTEM if env == "app" else None
+    persona_prompt = PERSONAS[persona] + (ENGINEER_SOURCES if env == "code" else "")
     fac_extra = ["--add-dir", str(SKILL_DIR)]
     args = OPENERS[persona].partition(" ")[2]
     transcript = [("User", OPENERS[persona])]
     fac_data, fac_sess = claude(
-        expand(skill_text(source), args),
+        expand(skill_text(source), args, env),
         model=fac_model,
         cwd=out_dir,
+        system=fac_system,
         tools="Read",
         extra=fac_extra,
     )
@@ -132,7 +144,7 @@ def run(label, source, persona, fac_model, out_dir):
             model="sonnet",
             cwd=out_dir,
             session=sim_sess,
-            system=None if sim_sess else PERSONAS[persona],
+            system=None if sim_sess else persona_prompt,
         )
         user_msg = sim_data["result"].strip()
         if user_msg == "END":
@@ -143,6 +155,7 @@ def run(label, source, persona, fac_model, out_dir):
             model=fac_model,
             cwd=out_dir,
             session=fac_sess,
+            system=fac_system,
             tools="Read",
             extra=fac_extra,
         )
