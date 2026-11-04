@@ -67,10 +67,10 @@ digraph respond_to_review {
 
 ```bash
 # Get PR metadata — especially baseRefName (target branch)
-gh pr view <pr-number> --json baseRefName,headRefName,commits
+gh pr view <pr-number> --json baseRefName,headRefName,headRefOid,headRepository,commits
 
-# Checkout the PR branch
-gh pr checkout <pr-number>
+# <head-sha> = headRefOid
+[ "$(git rev-parse HEAD)" = "<head-sha>" ] || gh pr checkout <pr-number>
 
 # Get the diff — this is your primary context, not file reads
 gh pr diff <pr-number>
@@ -347,7 +347,7 @@ When you have multiple fixups across different commits, `git absorb` can automat
 
 ```bash
 git add <files>
-git absorb --and-rebase
+git absorb --and-rebase --base <remote>/<baseRefName> $(git symbolic-ref -q HEAD >/dev/null || echo --force-detach)
 # Fallback if absorb fails:
 GIT_SEQUENCE_EDITOR=: git rebase --autosquash <baseRefName>
 ```
@@ -475,12 +475,15 @@ If you skipped this because "the changes were minor" or "only CSS", go back and 
 
 ### 8. Push
 
+- `<push-remote>` is the remote whose URL names Phase 1's `headRepository.nameWithOwner`; on a fork PR that is the fork. With no such remote, it is `git@github.com:<headRepository.nameWithOwner>.git` when `gh config get git_protocol` prints `ssh`, else `https://github.com/<headRepository.nameWithOwner>.git`.
+- `<head-sha>` is the SHA you last pushed this session, else Phase 1's `headRefOid`.
+
 ```bash
 # If you rebased/amended: force-push safely
-git push --force-with-lease
+git push --force-with-lease=<headRefName>:<head-sha> <push-remote> HEAD:<headRefName>
 
 # If you only added new commits: regular push
-git push
+git push <push-remote> HEAD:<headRefName>
 ```
 
 ### CI Monitoring

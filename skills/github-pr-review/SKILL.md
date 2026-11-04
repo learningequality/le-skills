@@ -47,7 +47,7 @@ Before reviewing code, understand the PR's purpose.
 
 ```bash
 # Get PR metadata including linked issues
-gh pr view <pr-number> --json number,title,body,baseRefName,headRefName,url,milestone,closingIssuesReferences
+gh pr view <pr-number> --json number,title,body,baseRefName,headRefName,headRefOid,url,milestone,closingIssuesReferences
 
 # For each linked issue, fetch details
 gh issue view <issue-number> --json title,body,labels
@@ -88,10 +88,12 @@ View each downloaded image with the harness's image-capable tool (Read tool in C
 
 ### CI Status (check early)
 
+With `<head-sha>` = `headRefOid`:
+
 ```bash
-gh-ci status <branch>
+gh-ci status <head-sha>
 # If any failures:
-gh-ci failures <branch>
+gh-ci failures <head-sha>
 ```
 
 Check CI early so failures inform your code review. Failing tests point to specific code paths worth scrutinizing in Phase 2. Note the CI status in your summary.
@@ -116,8 +118,10 @@ If no issues are linked or no acceptance criteria are stated, note this and proc
 
 ### Setup
 
+With `<head-sha>` = Phase 1's `headRefOid`:
+
 ```bash
-gh pr checkout <pr-number>
+[ "$(git rev-parse HEAD)" = "<head-sha>" ] || gh pr checkout <pr-number>
 gh pr diff <pr-number> --name-only
 ```
 
@@ -431,13 +435,13 @@ Manual QA findings use the same severity labels as Phase 2.
 Re-check CI for any checks that were still running during Phase 1.
 
 ```bash
-gh-ci status <branch>
+gh-ci status <head-sha>
 
 # If failures found:
-gh-ci failures <branch>
+gh-ci failures <head-sha>
 
 # If logs needed:
-gh-ci logs <branch>
+gh-ci logs <head-sha>
 ```
 
 For any failing check, investigate and add a **blocking** comment with suggested resolution.
