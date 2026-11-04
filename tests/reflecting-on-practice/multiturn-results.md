@@ -28,4 +28,16 @@ Per session: user replies, echo reflections, messages where the facilitator cont
 - **v0 caused the 19 turns:** one piece of the moment per question plus eight steps. The terse persona reached 16 replies.
 - **Echo came from the rule** "built from their own phrases, adds no cause, feeling or judgement": v0 opened nearly every message by restating the reply.
 - **Contribution without a step-4 rule leaks the lesson:** before step 4 was limited to the question alone, 8/8 v1 sessions prefaced the now-what question with a verdict ("Sounds like being thorough…"); after, 2/15.
-- **Residual, Sonnet only:** about 1 session in 4 prints a line narrating its own plan ("Step 2: ask for the moment…", "Now-what question, alone."). Three wordings did not move it; Opus did it 0/15 on v1 (1/6 on v0). Two runs lost to an API safeguard flag on the simulated terse user.
+- **Residual, Sonnet only (v1):** about 1 session in 4 prints a line narrating its own plan ("Step 2: ask for the moment…", "Now-what question, alone."). Three wordings did not move it; Opus did it 0/15 on v1 (1/6 on v0). Two runs lost to an API safeguard flag on the simulated terse user.
+
+## v2: user-supplied grounding, Claude app
+
+Run 2026-11-03. v2 drops the Learning Equality context: the user names their work and evidence sources, and in the Claude app the session file is a document. New persona **teacher**: secondary science teacher in the app (`APP_SYSTEM`), pastes a planner when asked. Engineer personas now answer the grounding ask with "my week is on my GitHub".
+
+| Arm | Persona | n | Replies | Echoes | Contributed | Mentions GitHub | Asked for evidence | Record |
+|---|---|---|---|---|---|---|---|---|
+| v1 | teacher | 3 | 5–6 | 0 | 2 | 2/3 | 0/3 | told to file in `~/reflections/` 2/3 |
+| v2 | teacher | 2 | 6–7 | 1 | 2–3 | 0/2 | 2/2 | document, "attach next session" 2/2 |
+| v2 | light, episode | 4 | 5–6 | 0 | 3–4 | user-named | 4/4 | `~/reflections/` 4/4 |
+
+- Replies include the grounding reply; v2 teacher sessions used the planner for episode choice and evidence.

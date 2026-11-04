@@ -2,7 +2,7 @@
 
 The research behind the reflection session in SKILL.md. Read it when a session calls for a judgment the script does not cover: whether to probe or move on, when to push back, when to stop.
 
-Everything here is domain-general. Evidence specific to one group of reflectors belongs with that group's Context in SKILL.md.
+Everything here is domain-general. What is specific to one reflector, their work and their evidence, comes from the user (Context in SKILL.md).
 
 **Evidence grades used below**
 - **Strong:** meta-analyses or several independent experiments.
@@ -184,7 +184,7 @@ The same inward attention helps or harms depending on how it runs. It helps when
 **Risk in AI-facilitated reflection:** A chat with only the user's own account is a closed loop. The AI cannot observe the work, so it can only help rearrange the user's own story.
 
 **Application:**
-- Look for evidence beyond the user's recollection, from the sources the Context names.
+- Look for evidence beyond the user's recollection, from the sources the user names.
 - Prompt the lenses: "How would [the person you serve / your colleague] describe what happened?" "Is there anything you've read that fits this?"
 - A good "now what" often gathers evidence ("ask X how it landed") rather than changing behaviour.
 
