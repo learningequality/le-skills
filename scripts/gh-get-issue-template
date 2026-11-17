@@ -6,23 +6,25 @@
 # `issueTemplates` GraphQL API, which resolves both repo-level and
 # org-inherited templates. Fields are only emitted when the API provides them.
 #
-# Usage: gh-get-issue-template <template_name>
+# Usage: gh-get-issue-template <template_name> [owner/repo]
+#   (default repo: $GH_REPO, else the current repo)
 #
 # Example:
 #   gh-get-issue-template "Report a bug"
-#   gh-get-issue-template "Technical Task Issue"
+#   gh-get-issue-template "Technical Task Issue" learningequality/kolibri
 
 set -uo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "Usage: gh-get-issue-template <template_name>" >&2
+  echo "Usage: gh-get-issue-template <template_name> [owner/repo]" >&2
   echo "Example: gh-get-issue-template 'Report a bug'" >&2
   exit 1
 fi
 
 template_name="$1"
 
-nameWithOwner=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
+target="${2:-${GH_REPO:-}}"
+nameWithOwner=${target:-$(gh repo view --json nameWithOwner -q '.nameWithOwner')}
 owner="${nameWithOwner%%/*}"
 repo="${nameWithOwner#*/}"
 

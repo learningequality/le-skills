@@ -1,7 +1,7 @@
 ---
 name: writing-github-issues
 description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
-allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bash(gh-label-list), Bash(gh-set-issue-type:*), Bash(gh-set-issue-field:*), Bash(gh-add-sub-issue:*), Bash(gh-add-blocked-by:*)
+allowed-tools: Bash(gh-list-issue-templates:*), Bash(gh-get-issue-template:*), Bash(gh-label-list:*), Bash(gh-set-issue-type:*), Bash(gh-set-issue-field:*), Bash(gh-add-sub-issue:*), Bash(gh-add-blocked-by:*)
 ---
 
 # Writing GitHub Issues
@@ -19,6 +19,8 @@ allowed-tools: Bash(gh-list-issue-templates), Bash(gh-get-issue-template:*), Bas
 **The `gh-list-issue-templates` output in Step 1 of Core Workflow IS the authoritative, final answer for this repo.** It asks GitHub's `issueTemplates` API, which returns markdown templates (`.github/ISSUE_TEMPLATE/*.md`, `.github/ISSUE_TEMPLATE.md`) and org-inherited ones, never YAML forms; only on an empty answer does the script read the `ISSUE_TEMPLATE` directory for `*.yml` forms, marked `(form template: <file>.yml)`. Anything it lists is final — not stale, not a subset. `Could not list issue templates` is not an answer at all.
 
 GitHub's rule decides which directory it reads: a repo with its own `ISSUE_TEMPLATE` directory stops inheriting the org's, so it can offer fewer templates than its org defines.
+
+**Filing on a repo other than the current one?** The injected template and label lists below are for the current repo. Run `gh-list-issue-templates owner/repo` and `gh-label-list owner/repo` once each and use their output instead, and pass the repo to `gh-get-issue-template "Name" owner/repo`.
 
 ### Forbidden template-discovery commands
 
@@ -718,7 +720,7 @@ If you catch yourself rationalizing a shortcut, check `references/common-rationa
 - [ ] Only ONE from each mutually exclusive group (P0/P1/P2, etc.)
 
 **Helper scripts:**
-- `gh-get-issue-template <template-name>` - Fetch issue template body by name
+- `gh-get-issue-template <template-name> [owner/repo]` - Fetch issue template body by name
 - `gh-set-issue-type <issue-number> <type-name>` - Set issue type from template
 - `gh-set-issue-field <issue-ref> <field> <option>` - Set Importance or Urgency
 - `gh-add-sub-issue <parent-issue> <child-issue>` - Add parent/child relationship

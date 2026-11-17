@@ -33,7 +33,7 @@ cat > "$MOCK_DIR/gh" << 'MOCK_SCRIPT'
 #!/usr/bin/env bash
 # Mock gh. Any subcommand not stubbed here is a network call the script should
 # not be making, so it fails the test loudly instead of reaching GitHub.
-echo >> "$MOCK_CALL_LOG"  # gh_calls() counts invocations
+echo "${*//$'\n'/ }" >> "$MOCK_CALL_LOG"  # one line per call; gh_calls() counts them
 if [[ "$1" == "repo" && "$2" == "view" ]]; then
   if [[ "${MOCK_REPO_STATUS:-0}" != "0" ]]; then
     exit "$MOCK_REPO_STATUS"
@@ -115,8 +115,9 @@ cat > "$MOCK_DIR/tree-no-repo.json" << 'JSON'
 {"data":{"repository":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository with the name 'learningequality/.github'."}]}
 JSON
 
-# $1 = repo fixture, $2 = gh exit status (default 0). Callers override the tree
-# fixtures with TREE/ORG_TREE and a transport failure with GRAPHQL_STATUS.
+# $1 = repo fixture, $2 = gh exit status (default 0), the rest are passed to the
+# script. Callers override the tree fixtures with TREE/ORG_TREE and a transport
+# failure with GRAPHQL_STATUS.
 run_script() {
   : > "$MOCK_DIR/calls.log"
   MOCK_REPO_JSON="$1" MOCK_REPO_STATUS="${2:-0}" \
@@ -126,7 +127,7 @@ run_script() {
     MOCK_PYTHON_STATUS="${PYTHON_STATUS:-}" \
     MOCK_CALL_LOG="$MOCK_DIR/calls.log" \
     PATH="$MOCK_DIR:$PATH" \
-    "$SCRIPT_UNDER_TEST" 2>"$MOCK_DIR/stderr.log"
+    "$SCRIPT_UNDER_TEST" "${@:3}" 2>"$MOCK_DIR/stderr.log"
 }
 
 gh_calls() { wc -l < "$MOCK_DIR/calls.log" | tr -d ' '; }
@@ -284,6 +285,24 @@ test_org_dotgithub_does_not_fall_back_to_itself() {
   report "the org's own .github repo has no org above it to check"
 }
 
+test_repo_argument_targets_that_repo() {
+  run_script "$MOCK_DIR/registered.json" 0 vercel-labs/agent-browser > /dev/null
+  assert first-gh-call "$(head -1 "$MOCK_DIR/calls.log")" contains "repo view vercel-labs/agent-browser "
+  report "a repo argument lists that repo's templates"
+}
+
+test_gh_repo_targets_that_repo() {
+  GH_REPO=vercel-labs/agent-browser run_script "$MOCK_DIR/registered.json" > /dev/null
+  assert first-gh-call "$(head -1 "$MOCK_DIR/calls.log")" contains "repo view vercel-labs/agent-browser "
+  report "GH_REPO lists that repo's templates"
+}
+
+test_no_target_uses_current_repo() {
+  GH_REPO="" run_script "$MOCK_DIR/registered.json" > /dev/null
+  assert first-gh-call "$(head -1 "$MOCK_DIR/calls.log")" contains "repo view --json"
+  report "with no argument or GH_REPO, the current repo is listed"
+}
+
 echo "Running tests for gh-list-issue-templates..."
 echo ""
 
@@ -300,6 +319,9 @@ test_broken_parser_is_not_reported_as_empty
 test_missing_org_github_repo_is_not_a_failure
 test_empty_message_names_both_repos_checked
 test_org_dotgithub_does_not_fall_back_to_itself
+test_repo_argument_targets_that_repo
+test_gh_repo_targets_that_repo
+test_no_target_uses_current_repo
 
 echo ""
 echo "========================================="
