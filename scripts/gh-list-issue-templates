@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# List all GitHub issue templates for the current repo
+# List all GitHub issue templates for a repo
+# Usage: gh-list-issue-templates [owner/repo]   (default: $GH_REPO, else the current repo)
 # Output: formatted list of template names and descriptions
 # Exit: 0 listed or none found, 1 the GitHub call failed
 
@@ -12,7 +13,8 @@ cannot_list() {
   exit 1
 }
 
-repo_json=$(gh repo view --json nameWithOwner,issueTemplates 2>/dev/null) || cannot_list
+target="${1:-${GH_REPO:-}}"
+repo_json=$(gh repo view ${target:+"$target"} --json nameWithOwner,issueTemplates 2>/dev/null) || cannot_list
 
 templates=$(jq -r '.issueTemplates[] | "   - **" + .name + "** — " + (.about // "")' \
   <<< "$repo_json") || cannot_list

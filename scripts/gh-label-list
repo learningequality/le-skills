@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# List all labels for the current repo, sorted by name
+# List all labels for a repo, sorted by name
+# Usage: gh-label-list [owner/repo]   (default: $GH_REPO, else the current repo)
 
 set -uo pipefail
 
-gh label list --sort name 2>/dev/null || echo "Could not fetch labels."
+gh label list ${1:+--repo "$1"} --sort name 2>/dev/null || echo "Could not fetch labels."
