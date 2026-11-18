@@ -244,7 +244,7 @@ by omission.
 After green only:
 - Remove duplication
 - Improve names
-- Extract helpers
+- Inline helpers, modules and callback parameters with a single caller
 
 Keep tests green. Don't add behavior.
 
