@@ -139,9 +139,21 @@ After writing the complete plan, check it against the spec with fresh eyes. This
 
 Fix issues inline and move on.
 
+## Verification
+
+After self-review, dispatch [plan-verifier-prompt.md](plan-verifier-prompt.md) as one subagent on the most capable available model — name it explicitly, since an omitted model inherits the session's. It checks the plan's claims, reach and tests against the code; your self-review cannot, because you wrote them. Without a subagent tool, run its four checks yourself as a separate pass and say so.
+
+Sort each finding:
+
+- **A FALSE claim, an unaccounted caller or path, a test that cannot fail:** fix the plan.
+- **A decision the request's words point against, or an assumption no one verified whose answer changes what gets built:** a question for your human partner, with the answer you propose. All such questions go in one message, most consequential first. Autonomous: record each as a blocking open question; never settle it yourself.
+- **A finding you think is wrong:** keep the plan only when you can cite code or text the reviewer could have read. That you intended it is not evidence.
+
+One pass: do not re-dispatch after fixing.
+
 ## Review Gate
 
-After the plan is written and self-reviewed, hand it to the user for direct editing rather than a prose review loop.
+After the plan is verified, hand it to the user for direct editing rather than a prose review loop.
 
 - In an interactive environment, run `local-edit.py < .plans/<filename>.md` (the `requesting-markdown-edit` skill). The plan is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
   - **Exit 0:** write the edited stdout back to the plan file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.

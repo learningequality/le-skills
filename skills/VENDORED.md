@@ -26,6 +26,9 @@ verbosity adjusted).
 - **Raises end in a question, not a verdict.** Upstream's "Rulings, not
   stalls" and `Ruling:` lines are dropped; a plan/spec conflict and the final
   reviewer's Declined-to-Judge list go to the human.
+- **`writing-plans` dispatches `plan-verifier-prompt.md`** after self-review:
+  a fresh reviewer checks the plan's claims, reach and tests against the code.
+  Upstream has no plan reviewer.
 - **`executing-plans/final-reviewer-prompt.md` replaces upstream's
   `requesting-code-review/code-reviewer.md`** as the whole-branch review
   template.
