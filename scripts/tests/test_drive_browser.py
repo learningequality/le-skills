@@ -1,6 +1,10 @@
+import http.client
 import importlib.machinery
 import importlib.util
+import io
 import json
+import os
+import time
 import urllib.error
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -1038,6 +1042,8 @@ class TestA11yCommand:
         "inapplicable": [{"id": "aria-hidden-focus", "tags": ["wcag2a"]}],
     }
 
+    AXE_SOURCE = "/* axe-core */"
+
     def _make_server(self):
         """Create a SessionServer with mock Playwright objects."""
         page = MagicMock()
@@ -1054,6 +1060,62 @@ class TestA11yCommand:
         server, page, *_ = self._make_server()
         server.dispatch("a11y", {})
         page.add_script_tag.assert_called_once_with(url=self.AXE_CDN_URL)
+
+    def _make_csp_server(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "AXE_CACHE_PATH", tmp_path / "axe-core.min.js")
+        server, page, *_ = self._make_server()
+        page.add_script_tag.side_effect = Exception("Refused by CSP")
+        return server, page
+
+    def _serve_axe_source(self):
+        return patch.object(mod.urllib.request, "urlopen", return_value=io.BytesIO(self.AXE_SOURCE.encode()))
+
+    def _injected_sources(self, page):
+        return [c.args[0] for c in page.evaluate.call_args_list if c.args[0] != "axe.run()"]
+
+    def _write_stale_cache(self):
+        mod.AXE_CACHE_PATH.write_text("stale")
+        day_old = time.time() - mod.AXE_CACHE_MAX_AGE_SECONDS - 60
+        os.utime(mod.AXE_CACHE_PATH, (day_old, day_old))
+
+    def test_csp_fallback_reuses_cache_within_a_day(self, tmp_path, monkeypatch):
+        server, page = self._make_csp_server(tmp_path, monkeypatch)
+        with self._serve_axe_source() as fetch:
+            server.dispatch("a11y", {})
+            server.dispatch("a11y", {})
+        fetch.assert_called_once_with(mod.AXE_CDN_URL, timeout=30)
+        assert self._injected_sources(page) == [self.AXE_SOURCE, self.AXE_SOURCE]
+
+    def test_csp_fallback_redownloads_cache_older_than_a_day(self, tmp_path, monkeypatch):
+        server, page = self._make_csp_server(tmp_path, monkeypatch)
+        self._write_stale_cache()
+        with self._serve_axe_source():
+            server.dispatch("a11y", {})
+        assert self._injected_sources(page) == [self.AXE_SOURCE]
+
+    def test_csp_fallback_uses_stale_cache_when_offline(self, tmp_path, monkeypatch):
+        server, page = self._make_csp_server(tmp_path, monkeypatch)
+        self._write_stale_cache()
+        with patch.object(mod.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")):
+            result = server.dispatch("a11y", {})
+        assert "error" not in result
+        assert self._injected_sources(page) == ["stale"]
+        assert list(tmp_path.iterdir()) == [mod.AXE_CACHE_PATH]
+
+    def test_csp_fallback_surfaces_non_network_error_despite_stale_cache(self, tmp_path, monkeypatch):
+        server, page = self._make_csp_server(tmp_path, monkeypatch)
+        self._write_stale_cache()
+        with patch.object(mod.urllib.request, "urlopen", side_effect=TypeError("bug")):
+            result = server.dispatch("a11y", {})
+        assert "error" in result
+        assert self._injected_sources(page) == []
+
+    def test_csp_fallback_interrupted_download_leaves_no_cache(self, tmp_path, monkeypatch):
+        server, _ = self._make_csp_server(tmp_path, monkeypatch)
+        with patch.object(mod.urllib.request, "urlopen", side_effect=http.client.IncompleteRead(b"")):
+            result = server.dispatch("a11y", {})
+        assert "error" in result
+        assert list(tmp_path.iterdir()) == []
 
     def test_runs_axe_core(self):
         server, page, *_ = self._make_server()

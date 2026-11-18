@@ -55,14 +55,17 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import http.client
 import http.server
 import json
 import os
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -794,6 +797,7 @@ SEVERITY_ORDER = ["critical", "serious", "moderate", "minor"]
 
 AXE_CDN_URL = "https://cdn.jsdelivr.net/npm/axe-core@latest/axe.min.js"
 AXE_CACHE_PATH = Path.home() / ".drive-browser" / "axe-core.min.js"
+AXE_CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 
 
 class SessionServer(http.server.HTTPServer):
@@ -1081,9 +1085,18 @@ class SessionServer(http.server.HTTPServer):
             pass  # CSP or network blocked CDN — fall back to inline injection
 
         # Download and cache axe-core locally, then inject via evaluate()
-        if not AXE_CACHE_PATH.exists():
+        if not AXE_CACHE_PATH.exists() or time.time() - AXE_CACHE_PATH.stat().st_mtime > AXE_CACHE_MAX_AGE_SECONDS:
             AXE_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            urllib.request.urlretrieve(AXE_CDN_URL, AXE_CACHE_PATH)
+            fd, tmp_name = tempfile.mkstemp(dir=AXE_CACHE_PATH.parent, suffix=".part")
+            try:
+                with os.fdopen(fd, "wb") as out, urllib.request.urlopen(AXE_CDN_URL, timeout=30) as resp:
+                    shutil.copyfileobj(resp, out)
+                os.replace(tmp_name, AXE_CACHE_PATH)
+            except (OSError, http.client.HTTPException):
+                if not AXE_CACHE_PATH.exists():
+                    raise
+            finally:
+                Path(tmp_name).unlink(missing_ok=True)
 
         axe_source = AXE_CACHE_PATH.read_text()
         self.page.evaluate(axe_source)
