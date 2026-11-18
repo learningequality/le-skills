@@ -146,8 +146,10 @@ After self-review, dispatch [plan-verifier-prompt.md](plan-verifier-prompt.md) a
 Sort each finding:
 
 - **A FALSE claim, an unaccounted caller or path, a test that cannot fail:** fix the plan.
-- **A decision the request's words point against, or an assumption no one verified whose answer changes what gets built:** a question for your human partner, with the answer you propose. All such questions go in one message, most consequential first. Autonomous: record each as a blocking open question; never settle it yourself.
-- **A finding you think is wrong:** keep the plan only when you can cite code or text the reviewer could have read. That you intended it is not evidence.
+- **A decision the request's words point against, or an assumption no one verified:** look for the answer in the request, its linked issues and comments, and the code. Found: apply it as a fix and cite where. Not found, and the answer changes the code: a question for your human partner, proposing the answer the request's words and the code's evidence support, even where that reverses the plan. All such questions go in one message, most consequential first. Autonomous: record each as a blocking open question; never settle it yourself.
+- **An unknown that running something would settle** (a probe, a measurement, a build): a task ahead of the work that depends on it, naming what each outcome changes. Not a question.
+- **A to-do that changes no code** (a maintainer action, a setting outside the repo): a note in the plan, not a question.
+- **A finding you think is wrong:** keep the plan only when you can cite code or text the reviewer could have read. That you intended it is not evidence. A finding that the plan departs from what the request or a maintainer decided is never kept this way: it is a question, proposing what your evidence supports.
 
 One pass: do not re-dispatch after fixing.
 

@@ -16,6 +16,6 @@ Run four checks. Every finding cites what you ran or read.
 
 Report, under 900 words:
 
-- **Findings**, most consequential first. Each: the check, the plan line quoted, the evidence, and what the plan should say instead or the question its author must answer. An Assumed bullet you could not verify, whose wrong answer changes what gets built, is a finding: the question its author must answer.
+- **Findings**, most consequential first. Each: the check, the plan line quoted, the evidence, and what the plan should say instead or the question its author must answer. An Assumed bullet that neither the request, its linked issues and comments, nor the code settles, and whose wrong answer changes the code, is a finding: the question its author must answer.
 - **Claims**, one line each: the claim, VERIFIED / FALSE / UNCHECKABLE, the evidence.
 ```
