@@ -4,6 +4,7 @@ Drive a browser using Playwright via persistent sessions.
 
 Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
+        [--browser chromium|firefox|webkit [--version V]]
     ./drive-browser.py stop --session ID
     ./drive-browser.py status [--session ID]
 
@@ -57,8 +58,10 @@ import argparse
 import difflib
 import http.client
 import http.server
+import importlib.metadata
 import json
 import os
+import platform
 import shlex
 import shutil
 import signal
@@ -73,6 +76,7 @@ import urllib.request
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -636,14 +640,116 @@ def detect_servers(ports: list[int] = None) -> list[dict]:
     return active
 
 
+BROWSER_ENGINES = ("chromium", "firefox", "webkit")
+
+# (release, python, date, chromium, firefox, webkit). Probed 2026-11-25: python is the newest that imports
+# playwright.sync_api under `uv run --exclude-newer DATE --with playwright==RELEASE`. Versions come from the
+# wheel's browsers.json, else (before 1.22) the microsoft/playwright-python release notes.
+BROWSER_RELEASES = [
+    ("1.14.1", "3.10", "2021-08-24", "94.0.4595.0", "91.0", "15.0"),
+    ("1.15.3", "3.10", "2021-10-05", "96.0.4641.0", "92.0", "15.0"),
+    ("1.16.1", "3.10", "2021-10-29", "97.0.4666.0", "93.0", "15.4"),
+    ("1.17.2", "3.10", "2021-12-02", "98.0.4695.0", "94.0.1", "15.4"),
+    ("1.18.2", "3.10", "2022-02-01", "99.0.4812.0", "95.0", "15.4"),
+    ("1.19.1", "3.10", "2022-02-25", "100.0.4863.0", "96.0.1", "15.4"),
+    ("1.20.1", "3.10", "2022-03-23", "101.0.4921.0", "97.0.1", "15.4"),
+    ("1.21.0", "3.10", "2022-04-13", "101.0.4951.26", "98.0.2", "15.4"),
+    ("1.22.0", "3.10", "2022-05-13", "102.0.5005.40", "99.0.1", "15.4"),
+    ("1.23.1", "3.10", "2022-07-14", "104.0.5112.20", "100.0.2", "15.4"),
+    ("1.24.1", "3.10", "2022-08-01", "104.0.5112.48", "102.0", "16.0"),
+    ("1.25.2", "3.10", "2022-08-23", "105.0.5195.19", "103.0", "16.0"),
+    ("1.26.1", "3.11", "2022-09-28", "106.0.5249.30", "104.0", "16.0"),
+    ("1.27.1", "3.11", "2022-10-12", "107.0.5304.18", "105.0.1", "16.0"),
+    ("1.28.0", "3.11", "2022-11-16", "108.0.5359.29", "106.0", "16.4"),
+    ("1.29.1", "3.11", "2023-01-04", "109.0.5414.46", "107.0", "16.4"),
+    ("1.30.0", "3.11", "2023-01-25", "110.0.5481.38", "108.0.2", "16.4"),
+    ("1.31.1", "3.11", "2023-02-27", "111.0.5563.19", "109.0", "16.4"),
+    ("1.32.1", "3.11", "2023-03-29", "112.0.5615.29", "111.0", "16.4"),
+    ("1.33.0", "3.11", "2023-05-03", "113.0.5672.53", "112.0", "16.4"),
+    ("1.34.0", "3.11", "2023-05-26", "114.0.5735.35", "113.0", "16.4"),
+    ("1.35.0", "3.11", "2023-06-13", "115.0.5790.24", "113.0", "16.4"),
+    ("1.36.0", "3.11", "2023-07-14", "115.0.5790.75", "115.0", "17.0"),
+    ("1.37.0", "3.11", "2023-08-14", "116.0.5845.82", "115.0", "17.0"),
+    ("1.38.0", "3.11", "2023-09-18", "117.0.5938.62", "117.0", "17.0"),
+    ("1.39.0", "3.12", "2023-10-17", "119.0.6045.9", "118.0.1", "17.4"),
+    ("1.40.0", "3.12", "2023-11-21", "120.0.6099.28", "119.0", "17.4"),
+    ("1.41.2", "3.12", "2024-02-06", "121.0.6167.57", "121.0", "17.4"),
+    ("1.42.0", "3.12", "2024-03-06", "123.0.6312.4", "123.0", "17.4"),
+    ("1.43.0", "3.12", "2024-04-09", "124.0.6367.29", "124.0", "17.4"),
+    ("1.44.0", "3.12", "2024-05-17", "125.0.6422.26", "125.0.1", "17.4"),
+    ("1.45.1", "3.12", "2024-07-23", "127.0.6533.17", "127.0", "17.4"),
+    ("1.46.0", "3.12", "2024-08-12", "128.0.6613.18", "128.0", "18.0"),
+    ("1.47.0", "3.12", "2024-09-13", "129.0.6668.29", "130.0", "18.0"),
+    ("1.48.0", "3.13", "2024-10-21", "130.0.6723.31", "131.0", "18.0"),
+    ("1.49.1", "3.13", "2024-12-10", "131.0.6778.33", "132.0", "18.2"),
+    ("1.50.0", "3.13", "2025-02-03", "133.0.6943.16", "134.0", "18.2"),
+    ("1.51.0", "3.13", "2025-03-18", "134.0.6998.35", "135.0", "18.4"),
+    ("1.52.0", "3.13", "2025-04-30", "136.0.7103.25", "137.0", "18.4"),
+    ("1.53.0", "3.13", "2025-06-25", "138.0.7204.23", "139.0", "18.5"),
+    ("1.54.0", "3.13", "2025-07-22", "139.0.7258.5", "140.0.2", "26.0"),
+    ("1.55.0", "3.13", "2025-08-28", "140.0.7339.16", "141.0", "26.0"),
+    ("1.56.0", "3.13", "2025-11-11", "141.0.7390.37", "142.0.1", "26.0"),
+    ("1.57.0", "3.13", "2025-12-09", "143.0.7499.4", "144.0.2", "26.0"),
+    ("1.58.0", "3.13", "2026-01-30", "145.0.7632.6", "146.0.1", "26.0"),
+    ("1.59.0", "3.13", "2026-04-29", "147.0.7727.15", "148.0.2", "26.4"),
+    ("1.60.0", "3.13", "2026-05-18", "148.0.7778.96", "150.0.2", "26.4"),
+    ("1.61.0", "3.13", "2026-06-29", "149.0.7827.55", "151.0", "26.5"),
+    ("1.62.0", "3.13", "2026-07-31", "151.0.7922.34", "153.0", "26.5"),
+    ("1.63.0", "3.13", "2026-09-15", "153.0.8010.12", "155.0", "26.6"),
+    ("1.64.1", "3.13", "2026-10-22", "156.0.8078.4", "157.0", "27.2"),
+    ("1.65.1", "3.13", "2026-11-11", "158.0.8127.18", "159.0", "27.2"),
+    ("1.65.2", "3.13", "2026-11-14", "159.0.8154.6", "159.0", "27.2"),
+]
+
+
+class PinnedRelease(NamedTuple):
+    release: str
+    python: str
+    date: str
+
+
+def version_key(engine: str, version: str) -> str:
+    parts = version.split(".")
+    return ".".join(parts[:2]) if engine == "webkit" else parts[0]
+
+
+def _numeric(key: str) -> tuple:
+    return tuple(int(p) for p in key.split(".") if p.isdigit())
+
+
+def resolve_release(engine: str, version: str) -> PinnedRelease:
+    if engine not in BROWSER_ENGINES:
+        raise ValueError(f"Unknown browser {engine!r}; expected one of {list(BROWSER_ENGINES)}")
+    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+        raise ValueError("--version needs a Linux x86_64 host")
+    column = 3 + BROWSER_ENGINES.index(engine)
+    wanted = version_key(engine, version)
+    matches = [row for row in BROWSER_RELEASES if version_key(engine, row[column]) == wanted]
+    if matches:
+        return PinnedRelease(*matches[-1][:3])
+    shipped = sorted({version_key(engine, row[column]) for row in BROWSER_RELEASES}, key=_numeric)
+    older = [k for k in shipped if _numeric(k) < _numeric(wanted)]
+    newer = [k for k in shipped if _numeric(k) > _numeric(wanted)]
+    if not older:
+        hint = f"the oldest is {shipped[0]}"
+    elif not newer:
+        hint = f"the newest is {shipped[-1]}"
+    else:
+        hint = f"the nearest are {older[-1]} and {newer[0]}"
+    raise ValueError(f"{engine} {version} is not available locally; {hint}")
+
+
 # --- Session infrastructure ---
 
 SESSIONS_DIR = Path.home() / ".drive-browser" / "sessions"
 # Covers the daemon's first-run Chromium download (~115 MB).
 STARTUP_TIMEOUT = 180
+# A first pinned start also downloads a Python, a ~35 MB wheel and a ~130 MB build.
+PINNED_STARTUP_TIMEOUT = 600
+PLAYWRIGHT_ARCHIVE_HOST = "https://cdn.playwright.dev/dbazure/download/playwright"
 
 
-def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None) -> Path:
+def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None, browser: dict | None = None) -> Path:
     """Write session state to disk."""
     session_dir = SESSIONS_DIR / session_id
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -652,6 +758,7 @@ def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = Non
         "pid": pid,
         "port": port,
         "cdp_port": cdp_port,
+        "browser": browser,
         "started_at": datetime.now().isoformat(),
     }
     state_file = session_dir / "state.json"
@@ -803,12 +910,13 @@ AXE_CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 class SessionServer(http.server.HTTPServer):
     """HTTP server that owns a Playwright browser and dispatches commands."""
 
-    def __init__(self, port: int, playwright, browser, context, page, viewport: tuple):
+    def __init__(self, port: int, playwright, browser, context, page, viewport: tuple, browser_info: dict = None):
         self.pw = playwright
         self.browser = browser
         self.context = context
         self.page = page
         self.viewport = viewport
+        self.browser_info = browser_info
         self.console_messages: list[dict] = []
         self.recording = False
         self.recording_context = None
@@ -906,6 +1014,7 @@ class SessionServer(http.server.HTTPServer):
             "viewport": self._viewport(),
             "recording": self.recording,
             "recording_actions": self.recording_actions,
+            "browser": self.browser_info,
         }
 
     def cmd_open(
@@ -1005,7 +1114,12 @@ class SessionServer(http.server.HTTPServer):
         """Wait for an element to be visible (or hidden with --hidden)."""
         state = "hidden" if hidden else "visible"
         target = self._target(frame)
-        target.locator(selector).wait_for(state=state, timeout=timeout)
+        locator = target.locator(selector)
+        if hasattr(locator, "wait_for"):
+            locator.wait_for(state=state, timeout=timeout)
+        else:
+            # Locator.wait_for arrived in Playwright 1.16; pinned 1.14/1.15 sessions lack it.
+            target.wait_for_selector(selector, state=state, timeout=timeout)
         return {state: selector, **self._snapshot(target, scope, snapshot, frame)}
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
@@ -1317,30 +1431,45 @@ class SessionServer(http.server.HTTPServer):
         return {"actions": actions, "count": len(actions)}
 
 
-def _ensure_chromium():
-    """Install Chromium browser binary if not already present."""
-    subprocess.run(
-        [sys.executable, "-m", "playwright", "install", "chromium"],
-        check=True,
-        capture_output=True,
-    )
+def _ensure_browser(engine: str):
+    install = subprocess.run([sys.executable, "-m", "playwright", "install", engine], capture_output=True, text=True)
+    if install.returncode:
+        raise RuntimeError(f"playwright install {engine} failed:\n{install.stderr}{install.stdout}")
 
 
-def _serve(session_id: str, port: int, width: int, height: int, headful: bool = False, cdp_port: int = None):
+def _serve(
+    session_id: str,
+    port: int,
+    width: int,
+    height: int,
+    headful: bool = False,
+    cdp_port: int = None,
+    engine: str = "chromium",
+    expect_version: str = None,
+):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
     launch_args = [f"--remote-debugging-port={cdp_port}"] if cdp_port else []
     pw = sync_playwright().start()
     try:
-        browser = pw.chromium.launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
     except Exception:
         pw.stop()
-        _ensure_chromium()
+        _ensure_browser(engine)
         pw = sync_playwright().start()
-        browser = pw.chromium.launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
+    if expect_version and version_key(engine, browser.version) != expect_version:
+        browser.close()
+        pw.stop()
+        sys.exit(f"Error: requested {engine} {expect_version} but launched {browser.version}")
     context = browser.new_context(viewport={"width": width, "height": height})
     page = context.new_page()
 
-    server = SessionServer(port, pw, browser, context, page, (width, height))
+    browser_info = {
+        "engine": engine,
+        "version": browser.version,
+        "playwright": importlib.metadata.version("playwright"),
+    }
+    server = SessionServer(port, pw, browser, context, page, (width, height), browser_info=browser_info)
     try:
         server.serve_forever()
     finally:
@@ -1382,6 +1511,8 @@ def session_start(
     height: int = 720,
     headful: bool = False,
     cdp_port: int = None,
+    browser: str = None,
+    version: str = None,
 ):
     """Start a new session daemon."""
     # Check for existing session
@@ -1392,6 +1523,37 @@ def session_start(
     elif state:
         # Stale state, clean up
         _remove_state(session_id)
+
+    engine = browser or "chromium"
+    if cdp_port is not None and engine != "chromium":
+        print("Error: --cdp-port needs --browser chromium", file=sys.stderr)
+        sys.exit(1)
+    if version:
+        try:
+            pinned = resolve_release(engine, version)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        uv = shutil.which("uv")
+        if not uv:
+            print("Error: --version needs uv on PATH: https://docs.astral.sh/uv/", file=sys.stderr)
+            sys.exit(1)
+        python = [
+            uv,
+            "run",
+            "--no-project",
+            "--python",
+            pinned.python,
+            "--exclude-newer",
+            f"{pinned.date}T23:59:59Z",
+            "--with",
+            f"playwright=={pinned.release}",
+            "python",
+        ]
+        env = {**os.environ, "PLAYWRIGHT_DOWNLOAD_HOST": PLAYWRIGHT_ARCHIVE_HOST}
+        startup_timeout = PINNED_STARTUP_TIMEOUT
+    else:
+        pinned, python, env, startup_timeout = None, [sys.executable], None, STARTUP_TIMEOUT
 
     if port is None:
         port = _find_available_port()
@@ -1408,7 +1570,7 @@ def session_start(
     log_path = log_dir / "daemon.log"
 
     cmd = [
-        sys.executable,
+        *python,
         __file__,
         "_serve",
         "--session",
@@ -1419,22 +1581,33 @@ def session_start(
         str(width),
         "--height",
         str(height),
+        "--browser",
+        engine,
     ]
     if headful:
         cmd.append("--headful")
     if cdp_port is not None:
         cmd.extend(["--cdp-port", str(cdp_port)])
+    if version:
+        cmd.extend(["--expect-version", version_key(engine, version)])
 
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=open(log_path, "w"),
         start_new_session=True,
+        env=env,
     )
 
-    _save_state(session_id, proc.pid, port, cdp_port)
+    _save_state(
+        session_id,
+        proc.pid,
+        port,
+        cdp_port,
+        browser={"engine": engine, "playwright": pinned and pinned.release},
+    )
 
-    deadline = time.monotonic() + STARTUP_TIMEOUT
+    deadline = time.monotonic() + startup_timeout
     while time.monotonic() < deadline:
         try:
             req = urllib.request.Request(
@@ -1446,22 +1619,24 @@ def session_start(
             status = json.loads(urllib.request.urlopen(req, timeout=2).read())
             print(f'Started session "{session_id}" (PID {proc.pid}) on port {port}')
             print(_format_viewport(status.get("viewport"), width, height))
+            info = status.get("browser") or {}
+            print(f"Browser: {info.get('engine')} {info.get('version')} (Playwright {info.get('playwright')})")
             if cdp_port is not None:
                 print(f"CDP endpoint: http://127.0.0.1:{cdp_port}")
             return
         except (ConnectionRefusedError, urllib.error.URLError, OSError):
             if proc.poll() is not None:
                 # Process exited
-                _remove_state(session_id)
                 log_content = log_path.read_text() if log_path.exists() else "(no log)"
+                _remove_state(session_id)
                 print(f"Error: Daemon exited immediately.\n{log_content}", file=sys.stderr)
                 sys.exit(1)
             time.sleep(0.3)
 
     # Timeout
-    proc.kill()
+    os.killpg(proc.pid, signal.SIGKILL)
     _remove_state(session_id)
-    print(f"Error: Daemon failed to start within {STARTUP_TIMEOUT} seconds", file=sys.stderr)
+    print(f"Error: Daemon failed to start within {startup_timeout} seconds", file=sys.stderr)
     sys.exit(1)
 
 
@@ -1499,7 +1674,7 @@ def session_stop(session_id: str):
     # Force kill if still alive
     if _is_process_alive(pid):
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.killpg(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
 
@@ -1570,6 +1745,11 @@ def main():
     )
     start_parser.add_argument(
         "--cdp-port", type=int, help="Expose Chromium's DevTools endpoint on this port for connect_over_cdp"
+    )
+    start_parser.add_argument("--browser", choices=BROWSER_ENGINES, help="Browser engine (default: chromium)")
+    start_parser.add_argument(
+        "--version",
+        help="Engine version to run (Chromium/Firefox major, WebKit major.minor); needs --browser, Linux x86_64 and uv",
     )
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
@@ -1734,12 +1914,16 @@ def main():
     serve_parser.add_argument("--height", type=int, default=720)
     serve_parser.add_argument("--headful", action="store_true")
     serve_parser.add_argument("--cdp-port", type=int)
+    serve_parser.add_argument("--browser", choices=BROWSER_ENGINES, default="chromium")
+    serve_parser.add_argument("--expect-version")
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
     _add_session_arg(batch_parser)
 
     args = parser.parse_args()
+    if args.command == "start" and args.version and not args.browser:
+        start_parser.error("--version needs --browser")
 
     try:
         if args.command == "detect-servers":
@@ -1767,6 +1951,8 @@ def main():
                 height=args.height,
                 headful=args.headful,
                 cdp_port=args.cdp_port,
+                browser=args.browser,
+                version=args.version,
             )
 
         elif args.command == "stop":
@@ -1777,7 +1963,16 @@ def main():
             session_status(getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION"))
 
         elif args.command == "_serve":
-            _serve(args.session, args.port, args.width, args.height, headful=args.headful, cdp_port=args.cdp_port)
+            _serve(
+                args.session,
+                args.port,
+                args.width,
+                args.height,
+                headful=args.headful,
+                cdp_port=args.cdp_port,
+                engine=args.browser,
+                expect_version=args.expect_version,
+            )
 
         elif args.command == "batch":
             sid = _get_session_id(args)

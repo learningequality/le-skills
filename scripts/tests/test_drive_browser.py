@@ -393,6 +393,223 @@ class TestRecorderJSScrollRecording:
         assert '"scroll"' in js or "'scroll'" in js or "{scroll:" in js
 
 
+@pytest.fixture
+def linux_x86_64(monkeypatch):
+    monkeypatch.setattr(mod.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
+
+
+@pytest.mark.usefixtures("linux_x86_64")
+class TestResolveRelease:
+    def test_major_version_resolves_to_its_release(self):
+        assert mod.resolve_release("chromium", "102") == ("1.22.0", "3.10", "2022-05-13")
+
+    def test_newest_release_wins_when_several_ship_the_version(self):
+        assert mod.resolve_release("chromium", "101").release == "1.21.0"
+
+    def test_webkit_matches_major_minor(self):
+        assert mod.resolve_release("webkit", "15.4").release == "1.23.1"
+
+    def test_patch_release_with_its_own_browser(self):
+        assert mod.resolve_release("chromium", "158").release == "1.65.1"
+
+    def test_full_version_reduces_to_major(self):
+        assert mod.resolve_release("chromium", "102.0.5005.40").release == "1.22.0"
+
+    def test_below_floor_names_oldest(self):
+        with pytest.raises(ValueError, match=r"not available locally.*oldest is 91"):
+            mod.resolve_release("firefox", "52")
+
+    def test_unshipped_version_names_neighbours(self):
+        with pytest.raises(ValueError, match=r"nearest are 94 and 96"):
+            mod.resolve_release("chromium", "95")
+
+    def test_webkit_major_alone_is_not_a_version(self):
+        with pytest.raises(ValueError, match="not available locally"):
+            mod.resolve_release("webkit", "15")
+
+    def test_unknown_engine(self):
+        with pytest.raises(ValueError, match="Unknown browser"):
+            mod.resolve_release("safari", "11")
+
+
+class _StatusResponse:
+    def __init__(self, browser):
+        self._body = json.dumps({"viewport": {"width": 1280, "height": 720, "dpr": 1}, "browser": browser}).encode()
+
+    def read(self):
+        return self._body
+
+
+@pytest.fixture
+def spawn(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
+    popen = MagicMock()
+    popen.return_value.pid = 4321
+    popen.return_value.poll.return_value = None
+    monkeypatch.setattr(mod.subprocess, "Popen", popen)
+    browser = {"engine": "firefox", "version": "91.0", "playwright": "1.14.1"}
+    monkeypatch.setattr(mod.urllib.request, "urlopen", lambda *a, **k: _StatusResponse(browser))
+    return popen
+
+
+@pytest.mark.usefixtures("linux_x86_64")
+class TestStartBrowserSelection:
+    def test_versioned_start_runs_daemon_under_pinned_playwright(self, spawn):
+        mod.session_start("s", port=19876, browser="firefox", version="91")
+        cmd = spawn.call_args.args[0]
+        env = spawn.call_args.kwargs["env"]
+        assert cmd[:2] == ["/usr/bin/uv", "run"]
+        assert cmd[cmd.index("--python") + 1] == "3.10"
+        assert cmd[cmd.index("--exclude-newer") + 1] == "2021-08-24T23:59:59Z"
+        assert cmd[cmd.index("--with") + 1] == "playwright==1.14.1"
+        assert cmd[cmd.index("--browser") + 1] == "firefox"
+        assert cmd[cmd.index("--expect-version") + 1] == "91"
+        assert env["PLAYWRIGHT_DOWNLOAD_HOST"] == "https://cdn.playwright.dev/dbazure/download/playwright"
+
+    def test_unversioned_engine_uses_own_playwright(self, spawn):
+        mod.session_start("s", port=19876, browser="firefox")
+        cmd = spawn.call_args.args[0]
+        assert cmd[0] == mod.sys.executable
+        assert cmd[cmd.index("--browser") + 1] == "firefox"
+        assert "--expect-version" not in cmd
+
+    def test_cdp_port_needs_chromium(self, spawn):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, cdp_port=19877, browser="firefox")
+        spawn.assert_not_called()
+
+    def test_versioned_start_needs_uv(self, spawn, monkeypatch):
+        monkeypatch.setattr(mod.shutil, "which", lambda name: None)
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="firefox", version="91")
+        spawn.assert_not_called()
+
+    def test_unavailable_version_exits_before_spawning(self, spawn, capsys):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="firefox", version="52")
+        spawn.assert_not_called()
+        assert "oldest is 91" in capsys.readouterr().err
+
+    def test_start_prints_browser(self, spawn, capsys):
+        mod.session_start("s", port=19876, browser="firefox", version="91")
+        assert "Browser: firefox 91.0 (Playwright 1.14.1)" in capsys.readouterr().out
+
+    def test_state_records_browser(self, spawn):
+        mod.session_start("s", port=19876, browser="firefox", version="91")
+        assert mod._load_state("s")["browser"] == {"engine": "firefox", "playwright": "1.14.1"}
+
+    def test_daemon_exit_prints_its_log(self, spawn, monkeypatch, capsys):
+        def refuse(*a, **k):
+            (mod.SESSIONS_DIR / "s" / "daemon.log").write_text("Host system is missing dependencies")
+            raise ConnectionRefusedError
+
+        monkeypatch.setattr(mod.urllib.request, "urlopen", refuse)
+        spawn.return_value.poll.return_value = 1
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="webkit")
+        assert "Host system is missing dependencies" in capsys.readouterr().err
+
+    def test_startup_timeout_kills_process_group(self, spawn, monkeypatch):
+        monkeypatch.setattr(mod, "STARTUP_TIMEOUT", 0)
+        killpg = MagicMock()
+        monkeypatch.setattr(mod.os, "killpg", killpg)
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876)
+        killpg.assert_called_once_with(4321, mod.signal.SIGKILL)
+
+
+def test_stop_kills_process_group(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    mod._save_state("s", 4321, 19876)
+    monkeypatch.setattr(mod, "_is_process_alive", lambda pid: True)
+    monkeypatch.setattr(mod.time, "monotonic", MagicMock(side_effect=[0, 10]))
+    killpg = MagicMock()
+    monkeypatch.setattr(mod.os, "killpg", killpg)
+    mod.session_stop("s")
+    killpg.assert_called_once_with(4321, mod.signal.SIGKILL)
+
+
+class TestServeBrowser:
+    def _playwright(self, version="91.0"):
+        pw = MagicMock()
+        for engine in mod.BROWSER_ENGINES:
+            getattr(pw, engine).launch.return_value.version = f"{engine}-{version}"
+        pw.firefox.launch.return_value.version = version
+        return pw
+
+    def _serve(self, monkeypatch, pw, **kwargs):
+        monkeypatch.setattr(mod, "sync_playwright", lambda: MagicMock(start=lambda: pw))
+        server = MagicMock()
+        monkeypatch.setattr(mod, "SessionServer", server)
+        mod._serve("s", 0, 1280, 720, engine="firefox", **kwargs)
+        return server
+
+    def test_launches_requested_engine(self, monkeypatch):
+        pw = self._playwright()
+        server = self._serve(monkeypatch, pw, expect_version="91")
+        pw.chromium.launch.assert_not_called()
+        assert server.call_args.kwargs["browser_info"]["engine"] == "firefox"
+        assert server.call_args.kwargs["browser_info"]["version"] == "91.0"
+
+    def test_version_mismatch_exits(self, monkeypatch):
+        pw = self._playwright(version="92.0")
+        with pytest.raises(SystemExit) as exc:
+            self._serve(monkeypatch, pw, expect_version="91")
+        assert "91" in str(exc.value.code) and "92.0" in str(exc.value.code)
+
+
+class TestEnsureBrowser:
+    def test_installs_requested_engine(self, monkeypatch):
+        run = MagicMock(return_value=mod.subprocess.CompletedProcess([], 0, "", ""))
+        monkeypatch.setattr(mod.subprocess, "run", run)
+        mod._ensure_browser("firefox")
+        assert run.call_args.args[0][-2:] == ["install", "firefox"]
+
+    def test_failed_install_surfaces_stderr(self, monkeypatch):
+        run = MagicMock(return_value=mod.subprocess.CompletedProcess([], 1, "", "download failed: 404"))
+        monkeypatch.setattr(mod.subprocess, "run", run)
+        with pytest.raises(RuntimeError, match="download failed: 404"):
+            mod._ensure_browser("firefox")
+
+
+def test_status_reports_browser():
+    info = {"engine": "firefox", "version": "91.0", "playwright": "1.14.1"}
+    page = MagicMock(url="about:blank")
+    server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), page, (1280, 720), browser_info=info)
+    try:
+        assert server.dispatch("status", {})["browser"] == info
+    finally:
+        server.server_close()
+
+
+def test_version_without_browser_is_an_error():
+    with (
+        patch.object(mod, "session_start") as mock_start,
+        patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--version", "91"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == 2
+    mock_start.assert_not_called()
+
+
+def test_start_routes_browser_and_version():
+    argv = ["drive-browser.py", "start", "--session", "x", "--browser", "firefox", "--version", "91"]
+    with patch.object(mod, "session_start") as mock_start, patch.object(mod.sys, "argv", argv):
+        main()
+    assert mock_start.call_args.kwargs["browser"] == "firefox"
+    assert mock_start.call_args.kwargs["version"] == "91"
+
+
+def test_resolve_release_needs_linux_x86_64(monkeypatch):
+    monkeypatch.setattr(mod.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(mod.platform, "machine", lambda: "arm64")
+    with pytest.raises(ValueError, match="Linux x86_64"):
+        mod.resolve_release("chromium", "102")
+
+
 # --- Session infrastructure tests ---
 
 
@@ -564,7 +781,9 @@ class TestSessionLifecycleCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "foo"]),
         ):
             main()
-        mock_start.assert_called_once_with("foo", port=None, width=1280, height=720, headful=False, cdp_port=None)
+        mock_start.assert_called_once_with(
+            "foo", port=None, width=1280, height=720, headful=False, cdp_port=None, browser=None, version=None
+        )
 
     def test_stop_calls_session_stop(self):
         with (
@@ -588,7 +807,9 @@ class TestSessionLifecycleCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--port", "5555"]),
         ):
             main()
-        mock_start.assert_called_once_with("x", port=5555, width=1280, height=720, headful=False, cdp_port=None)
+        mock_start.assert_called_once_with(
+            "x", port=5555, width=1280, height=720, headful=False, cdp_port=None, browser=None, version=None
+        )
 
     def test_start_with_cdp_port(self):
         with (
@@ -596,7 +817,9 @@ class TestSessionLifecycleCLI:
             patch.object(mod.sys, "argv", ["drive-browser.py", "start", "--session", "x", "--cdp-port", "9333"]),
         ):
             main()
-        mock_start.assert_called_once_with("x", port=None, width=1280, height=720, headful=False, cdp_port=9333)
+        mock_start.assert_called_once_with(
+            "x", port=None, width=1280, height=720, headful=False, cdp_port=9333, browser=None, version=None
+        )
 
 
 class TestSendCommand:
@@ -704,6 +927,13 @@ class TestSessionCommands:
         page.locator.assert_called_once_with(".loaded")
         page.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=5000)
         assert result["visible"] == ".loaded"
+
+    def test_cmd_wait_without_locator_wait_for(self):
+        server, page, *_ = self._make_server()
+        page.locator.return_value = MagicMock(spec=["first"])
+        result = server.dispatch("wait", {"selector": ".loaded", "timeout": 5000, "hidden": True})
+        page.wait_for_selector.assert_called_once_with(".loaded", state="hidden", timeout=5000)
+        assert result["hidden"] == ".loaded"
 
     def test_cmd_wait_default_timeout(self):
         server, page, *_ = self._make_server()

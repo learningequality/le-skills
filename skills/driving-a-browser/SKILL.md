@@ -32,7 +32,7 @@ This makes the skill useful for:
   2. Start the server in background (e.g., `npm run dev &`, `make serve &`)
   3. Re-run `detect-servers` to confirm it's up
   4. If still no server, ask the user for the URL and port
-- Chromium browser binary is auto-installed on first run if missing
+- The browser binary is auto-installed on first run if missing
 
 ## Session Workflow
 
@@ -90,6 +90,25 @@ drive-browser.py frames --session ID
 drive-browser.py js --session ID --frame /content/ "typeof window.API"
 drive-browser.py click --session ID --frame content "text=Next"
 ```
+
+## Targeted Browser Versions
+
+Reproduce on the engine and version a bug report or the project's support floor names.
+
+```bash
+drive-browser.py start --session old --browser firefox --version 91
+# Browser: firefox 91.0 (Playwright 1.14.1)
+```
+
+- `--browser chromium|firefox|webkit` alone runs the current build of that engine.
+- `--version` needs `--browser`. It takes a Chromium or Firefox major, or a WebKit `major.minor`, and runs the archived build under the Playwright release that shipped it. Needs `uv` and a Linux x86_64 host; the first start downloads ~170 MB.
+- Find the project's floor in its browserslist config: `browserslist` in `package.json`, `.browserslistrc`, or a shared `browserslist-config-*` package.
+- The oldest local builds are Chromium 94, Firefox 91 and WebKit 15.0 (2021). Older versions are not available locally; `start` names the nearest ones.
+- WebKit builds need Ubuntu's system libraries. Elsewhere `start` fails with Playwright's missing-dependencies message.
+- `start` fails if the browser reports a different version than requested.
+- All commands work on Chromium 94 and Firefox 91. `--cdp-port` is Chromium-only.
+- Playwright's Chromium builds lack H.264: `canPlayType('video/mp4; codecs="avc1.42E01E"')` returns `''`. An MP4 that won't play there is the build, not the app.
+- An ad-hoc Playwright script against an old build must run under that build's Playwright release. Wait with `page.wait_for_timeout`, not `time.sleep`: sleeping starves the event loop and iframes never appear in `page.frames`.
 
 ## Console Output
 
