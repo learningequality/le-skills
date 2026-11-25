@@ -1,0 +1,36 @@
+name: Update browser releases
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate App Token
+        id: generate-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.LE_BOT_APP_ID }}
+          private-key: ${{ secrets.LE_BOT_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Probe new Playwright releases
+        run: python3 scripts/update-browser-releases.py
+
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          branch: bot/browser-releases
+          commit-message: "chore(driving-a-browser): add new Playwright releases to the browser table"
+          title: Add new Playwright releases to the drive-browser version table
+          body: Rows added by `scripts/update-browser-releases.py` for Playwright releases published since the last run.
+          add-paths: scripts/drive-browser-releases.json
