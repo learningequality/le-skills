@@ -9,7 +9,6 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **composing-commit-history** - Turn uncommitted work or messy history into logical review-sized commits
 - **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
 - **executing-plans** - Execute an implementation plan task by task
-- **gh-worktree** - Create, check out and remove git worktrees via the gh-worktree CLI
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
 - **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`, Vibe and agy `/reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`, or given as a document in the Claude app
@@ -20,6 +19,7 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **terse-writing** - Cut padding, hedging and restated context from PRs, issues, commits and comments
 - **test-driven-development** - Write the failing test first, then the code that passes it
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
+- **using-worktrees** - Create, check out, remove and prune git worktrees as sibling dirs via worktrunk (`wt`)
 - **writing-github-issues** - Write issues iteratively with template and label discovery
 - **writing-plans** - Turn a spec into a multi-step implementation plan
 - **writing-release-notes** - Edit a draft GitHub release's generated notes into feature or patch release notes

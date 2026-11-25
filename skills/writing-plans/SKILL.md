@@ -11,7 +11,7 @@ A plan records the decisions an implementer would otherwise have to make blind, 
 
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
-**Context:** If working in an isolated worktree, it should have been created via the `gh-worktree` skill at execution time.
+**Context:** If working in an isolated worktree, it should have been created via the `using-worktrees` skill at execution time.
 
 **Save plans to:** `.plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
