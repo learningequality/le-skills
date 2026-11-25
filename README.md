@@ -68,6 +68,7 @@ Skills reference each other by bare name. Under Claude Code with superpowers als
 - `gh` CLI (GitHub CLI) 2.99.0+, authenticated — `--attach` uploads screenshots and recordings to issues and PRs, and is unavailable on GitHub Enterprise Server
 - Python 3 (for drive-browser.py)
 - Playwright (for browser testing/screenshots)
+- [uv](https://docs.astral.sh/uv/) (runs drive-browser.py, and the archived Playwright releases behind `start --version`)
 - [Vale](https://vale.sh) (optional, for the terse-writing gate)
 
 Without Vale the terse-writing gate allows everything silently — it never
