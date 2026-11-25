@@ -11,7 +11,7 @@ Build the plan yourself, task by task, in this session. The plan made the decisi
 
 ## Setup
 
-1. Work in an isolated worktree (the gh-worktree skill). Never start on main/master without the user's explicit consent.
+1. Work in an isolated worktree (the using-worktrees skill). Never start on main/master without the user's explicit consent.
 2. Read the plan, and the `**Spec:**` it names if there is one. The spec is the authority the plan argues from.
 3. Load test-driven-development. It governs every task.
 4. Read the plan's checkboxes. A ticked task is done — resume at the first unticked one. After a context compaction, re-read the plan and trust its checkboxes and the working tree over your memory.

@@ -185,5 +185,5 @@ normalization below as spurious output.
 
 ## Original work (not vendored)
 
-- `gh-worktree` — original le-skills skill wrapping the
-  [`gh-worktree`](https://github.com/bjester/gh-worktree) CLI (Blaine Jester, MIT).
+- `using-worktrees` — original le-skills skill wrapping the
+  [worktrunk](https://github.com/max-sixty/worktrunk) CLI (Maximilian Roos, MIT OR Apache-2.0).

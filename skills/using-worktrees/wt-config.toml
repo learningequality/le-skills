@@ -1,0 +1,21 @@
+#:schema https://worktrunk.dev/schema/user-config.json
+worktree-path = "{{ repo_path }}/../{{ branch | sanitize }}"
+
+[[projects."github.com/*/kolibri".post-start]]
+deps = "uv sync --group dev --all-packages -q && pnpm install --silent && prek install"
+
+[[projects."github.com/*/kolibri".post-start]]
+envrc = """
+cat >.envrc <<'ENVRC'
+source .venv/bin/activate
+export KOLIBRI_HOME="$(pwd)/.kolibri_home"
+export KOLIBRI_RUN_MODE=dev
+export KOLIBRI_HTTP_PORT={{ ('server-' ~ branch) | hash_port }}
+export WEBPACK_DEV_SERVER_PORT={{ branch | hash_port }}
+ENVRC
+mkdir -p .kolibri_home
+! command -v direnv >/dev/null || direnv allow
+"""
+
+[[projects."github.com/*/kolibri".post-start]]
+migrate = "KOLIBRI_HOME=$PWD/.kolibri_home .venv/bin/kolibri manage migrate --noinput"
