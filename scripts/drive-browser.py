@@ -712,16 +712,24 @@ class RemoteBrowser(NamedTuple):
     os_version: str
 
 
-def browserstack_credentials() -> tuple[str, str]:
+def shared_tunnel() -> str | None:
+    return os.environ.get("BROWSERSTACK_LOCAL_IDENTIFIER")
+
+
+def browserstack_credentials() -> tuple[str, str] | None:
+    if shared_tunnel():
+        return None
     user, key = os.environ.get("BROWSERSTACK_USERNAME"), os.environ.get("BROWSERSTACK_ACCESS_KEY")
     if not (user and key):
         raise ValueError(BROWSERSTACK_SETUP)
     return user, key
 
 
-def _browserstack_api(path: str, user: str, key: str):
-    token = base64.b64encode(f"{user}:{key}".encode()).decode()
-    req = urllib.request.Request(f"{BROWSERSTACK_API}/{path}", headers={"Authorization": f"Basic {token}"})
+def _browserstack_api(path: str, credentials: tuple[str, str] | None):
+    headers = {}
+    if credentials:
+        headers["Authorization"] = "Basic " + base64.b64encode(":".join(credentials).encode()).decode()
+    req = urllib.request.Request(f"{BROWSERSTACK_API}/{path}", headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read())
 
@@ -775,8 +783,8 @@ def resolve_browserstack(
 
 
 def _resolve_remote(engine: str, version: str | None, os_name: str | None, os_version: str | None) -> RemoteBrowser:
-    user, key = browserstack_credentials()
-    return resolve_browserstack(engine, version, os_name, os_version, _browserstack_api("browsers.json", user, key))
+    browsers = _browserstack_api("browsers.json", browserstack_credentials())
+    return resolve_browserstack(engine, version, os_name, os_version, browsers)
 
 
 def plan_session(
@@ -800,13 +808,13 @@ def plan_session(
         raise ValueError(f"{local_error}; {e}") from None
 
 
-def browserstack_capabilities(user: str, key: str, local_id: str, session_id: str, target: RemoteBrowser) -> dict:
+def browserstack_capabilities(
+    credentials: tuple[str, str] | None, local_id: str, session_id: str, target: RemoteBrowser
+) -> dict:
     caps = {
         "browserName": target.browser.capitalize(),
         "browserVersion": target.browser_version,
         "bstack:options": {
-            "userName": user,
-            "accessKey": key,
             "os": target.os,
             "osVersion": target.os_version,
             "local": "true",
@@ -817,6 +825,8 @@ def browserstack_capabilities(user: str, key: str, local_id: str, session_id: st
             "consoleLogs": "verbose",
         },
     }
+    if credentials:
+        caps["bstack:options"]["userName"], caps["bstack:options"]["accessKey"] = credentials
     if target.browser == "chrome":
         caps["goog:loggingPrefs"] = {"browser": "ALL"}
     elif target.browser == "edge":
@@ -1799,20 +1809,23 @@ def _serve_browserstack(session_id: str, port: int, width: int, height: int, tar
     from selenium import webdriver
     from selenium.webdriver.common.options import ArgOptions
 
-    user, key = browserstack_credentials()
-    local_id = f"drive-browser-{session_id}-{os.getpid()}"
-    tunnel = _start_tunnel(key, local_id, SESSIONS_DIR / session_id / "tunnel.log")
+    credentials = browserstack_credentials()
+    local_id = shared_tunnel()
+    tunnel = None
+    if not local_id:
+        local_id = f"drive-browser-{session_id}-{os.getpid()}"
+        tunnel = _start_tunnel(credentials[1], local_id, SESSIONS_DIR / session_id / "tunnel.log")
     driver = None
     try:
         options = ArgOptions()
-        for name, value in browserstack_capabilities(user, key, local_id, session_id, target).items():
+        for name, value in browserstack_capabilities(credentials, local_id, session_id, target).items():
             options.set_capability(name, value)
         driver = webdriver.Remote(command_executor=BROWSERSTACK_HUB, options=options)
         reported = _launched_version(driver, target.browser)
         if not _version_matches(target.browser_version, reported):
             sys.exit(f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}")
         _fit_viewport(driver, width, height)
-        details = _browserstack_api(f"sessions/{driver.session_id}.json", user, key)["automation_session"]
+        details = _browserstack_api(f"sessions/{driver.session_id}.json", credentials)["automation_session"]
         browser_info = {
             "engine": target.browser,
             "version": reported,
@@ -1828,8 +1841,9 @@ def _serve_browserstack(session_id: str, port: int, width: int, height: int, tar
                 driver.quit()
             except Exception:
                 pass
-        tunnel.terminate()
-        tunnel.wait(timeout=10)
+        if tunnel:
+            tunnel.terminate()
+            tunnel.wait(timeout=10)
 
 
 def _ensure_browser(engine: str):
