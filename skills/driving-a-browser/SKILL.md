@@ -123,6 +123,7 @@ drive-browser.py start --session old --browser safari --version 11.1
 - `--browser chrome|edge|safari` always runs there. `firefox` goes there when no local build has the version, or with `--remote browserstack`.
 - `--version` is the branded version; omit it for the newest. `--os`/`--os-version` pin the platform; otherwise `start` picks the newest platform offering the version, and errors with the nearest versions when none does.
 - Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari reports it as `bs-local.com`.
+- With `BROWSERSTACK_LOCAL_IDENTIFIER` set, `start` uses that already-running tunnel and sends no credentials, leaving authentication to a proxy.
 - Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`. No `--frame`, `--scope` or `--full-page`.
 - No page snapshot; interactions print the page title and URL. `press` still prints the focused element after each key.
 - Selectors are CSS only: `#save`, not `text=Save`.

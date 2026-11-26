@@ -26,6 +26,11 @@ def _offer(os, os_version, browser, version):
     }
 
 
+@pytest.fixture(autouse=True)
+def own_tunnel(monkeypatch):
+    monkeypatch.delenv("BROWSERSTACK_LOCAL_IDENTIFIER", raising=False)
+
+
 BROWSERS = [
     _offer("Windows", "7", "chrome", "49.0"),
     _offer("Windows", "10", "chrome", "49.0"),
@@ -72,9 +77,9 @@ class TestResolveBrowserstack:
 
 
 class TestCapabilities:
-    def _caps(self, engine="chrome"):
+    def _caps(self, engine="chrome", credentials=("user", "key")):
         return mod.browserstack_capabilities(
-            "user", "key", "tunnel-1", "s", mod.RemoteBrowser(engine, "49.0", "Windows", "10")
+            credentials, "tunnel-1", "s", mod.RemoteBrowser(engine, "49.0", "Windows", "10")
         )
 
     def test_names_browser_platform_and_tunnel(self):
@@ -93,12 +98,85 @@ class TestCapabilities:
     def test_safari_has_no_log_prefs(self):
         assert "goog:loggingPrefs" not in self._caps("safari")
 
+    def test_shared_tunnel_sends_no_credentials(self):
+        options = self._caps(credentials=None)["bstack:options"]
+        assert "userName" not in options and "accessKey" not in options
+        assert options["localIdentifier"] == "tunnel-1"
+
 
 def test_credentials_missing_explain_setup(monkeypatch):
     monkeypatch.delenv("BROWSERSTACK_USERNAME", raising=False)
     monkeypatch.setenv("BROWSERSTACK_ACCESS_KEY", "k")
     with pytest.raises(ValueError, match="BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY"):
         mod.browserstack_credentials()
+
+
+def test_shared_tunnel_ignores_credentials(monkeypatch):
+    monkeypatch.setenv("BROWSERSTACK_LOCAL_IDENTIFIER", "agent-tunnel")
+    monkeypatch.setenv("BROWSERSTACK_USERNAME", "placeholder")
+    monkeypatch.delenv("BROWSERSTACK_ACCESS_KEY", raising=False)
+    assert mod.browserstack_credentials() is None
+
+
+class TestBrowserstackApi:
+    @pytest.fixture
+    def sent(self, monkeypatch):
+        requests = []
+
+        def urlopen(req, timeout):
+            requests.append(req)
+            return _Status([])
+
+        monkeypatch.setattr(mod.urllib.request, "urlopen", urlopen)
+        return requests
+
+    def test_credentials_become_basic_auth(self, sent):
+        mod._browserstack_api("browsers.json", ("user", "key"))
+        assert sent[0].get_header("Authorization") == "Basic dXNlcjprZXk="
+
+    def test_no_credentials_sends_no_auth(self, sent):
+        mod._browserstack_api("browsers.json", None)
+        assert sent[0].get_header("Authorization") is None
+
+
+class TestServeTunnel:
+    @pytest.fixture
+    def serve(self, tmp_path, monkeypatch):
+        from selenium import webdriver
+
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path)
+        monkeypatch.setenv("BROWSERSTACK_USERNAME", "user")
+        monkeypatch.setenv("BROWSERSTACK_ACCESS_KEY", "key")
+        start_tunnel = MagicMock()
+        remote = MagicMock()
+        monkeypatch.setattr(mod, "_start_tunnel", start_tunnel)
+        monkeypatch.setattr(webdriver, "Remote", remote)
+        monkeypatch.setattr(mod, "_launched_version", lambda driver, engine: "49.0")
+        monkeypatch.setattr(mod, "_fit_viewport", MagicMock())
+        monkeypatch.setattr(mod, "_browserstack_api", MagicMock())
+        monkeypatch.setattr(mod, "BrowserStackServer", MagicMock())
+
+        def run():
+            mod._serve_browserstack("s", 0, 1280, 720, mod.RemoteBrowser("chrome", "49.0", "Windows", "10"))
+            options = remote.call_args.kwargs["options"].to_capabilities()["bstack:options"]
+            return start_tunnel, remote.call_args.kwargs["command_executor"], options
+
+        return run
+
+    def test_starts_its_own_tunnel(self, serve):
+        start_tunnel, _, options = serve()
+        assert start_tunnel.call_args.args[0] == "key"
+        assert options["localIdentifier"] == start_tunnel.call_args.args[1]
+
+    def test_shared_tunnel_is_used_without_credentials(self, serve, monkeypatch):
+        monkeypatch.setenv("BROWSERSTACK_LOCAL_IDENTIFIER", "agent-tunnel")
+        start_tunnel, hub, options = serve()
+        start_tunnel.assert_not_called()
+        assert hub == "https://hub-cloud.browserstack.com/wd/hub"
+        assert options["localIdentifier"] == "agent-tunnel"
+        assert "accessKey" not in options
+        mod._browserstack_api.assert_called_once()
+        assert mod._browserstack_api.call_args.args[1] is None
 
 
 class TestSeleniumKeys:
@@ -129,6 +207,12 @@ class _Status:
     def read(self):
         return self._body
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
 
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
@@ -138,7 +222,7 @@ def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv")
     monkeypatch.setenv("BROWSERSTACK_USERNAME", "user")
     monkeypatch.setenv("BROWSERSTACK_ACCESS_KEY", "key")
-    monkeypatch.setattr(mod, "_browserstack_api", lambda path, user, key: BROWSERS)
+    monkeypatch.setattr(mod, "_browserstack_api", lambda path, credentials: BROWSERS)
     popen = MagicMock()
     popen.return_value.pid = 4321
     popen.return_value.poll.return_value = None
@@ -210,6 +294,12 @@ class TestRouting:
         err = capsys.readouterr().err
         assert "oldest is 91" in err and "BROWSERSTACK_ACCESS_KEY" in err
         spawn.assert_not_called()
+
+    def test_shared_tunnel_starts_without_credentials(self, spawn, monkeypatch):
+        monkeypatch.setenv("BROWSERSTACK_LOCAL_IDENTIFIER", "agent-tunnel")
+        monkeypatch.delenv("BROWSERSTACK_ACCESS_KEY")
+        mod.session_start("s", port=19876, browser="chrome", version="49")
+        assert _serve_args(spawn)["--browser"] == "chrome"
 
     def test_headful_is_rejected(self, spawn):
         with pytest.raises(SystemExit):
