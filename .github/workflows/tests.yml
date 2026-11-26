@@ -35,7 +35,7 @@ jobs:
       - name: Python tests
         run: >
           uv run --no-project --python 3.12
-          --with pytest --with playwright --with starlette --with uvicorn --with jinja2 --with httpx
+          --with pytest --with playwright --with selenium --with starlette --with uvicorn --with jinja2 --with httpx
           pytest scripts/tests
 
       - name: Shell tests

@@ -110,6 +110,26 @@ drive-browser.py start --session old --browser firefox --version 91
 - Playwright's Chromium builds lack H.264: `canPlayType('video/mp4; codecs="avc1.42E01E"')` returns `''`. An MP4 that won't play there is the build, not the app.
 - An ad-hoc Playwright script against an old build must run under that build's Playwright release. Wait with `page.wait_for_timeout`, not `time.sleep`: sleeping starves the event loop and iframes never appear in `page.frames`.
 
+### BrowserStack
+
+Branded browsers, and versions older than the local builds, run on BrowserStack Automate.
+
+```bash
+drive-browser.py start --session old --browser safari --version 11.1
+# Browser: safari 11.1.2 on OS X High Sierra (BrowserStack)
+# BrowserStack session: https://automate.browserstack.com/...
+```
+
+- `--browser chrome|edge|safari` always runs there. `firefox` goes there when no local build has the version, or with `--remote browserstack`.
+- `--version` is the branded version; omit it for the newest. `--os`/`--os-version` pin the platform; otherwise `start` picks the newest platform offering the version, and errors with the nearest versions when none does.
+- Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari reports it as `bs-local.com`.
+- Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`. No `--frame`, `--scope` or `--full-page`.
+- No page snapshot; interactions print the page title and URL. `press` still prints the focused element after each key.
+- Selectors are CSS only: `#save`, not `text=Save`.
+- `console` on Chrome and Edge includes errors thrown during page load. Firefox and Safari only see messages logged after `open` or a click returns.
+- The window fits a 1920x1080 screen; a larger `--width`/`--height` is clipped, and `start` prints the size it got.
+- `stop` prints the session URL with BrowserStack's video and logs.
+
 ## Console Output
 
 Console messages accumulate as the page runs. Both `console` and `screenshot` return them and drain the buffer:
