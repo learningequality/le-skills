@@ -4,7 +4,8 @@ Drive a browser using Playwright via persistent sessions.
 
 Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
-        [--browser chromium|firefox|webkit [--version V]]
+        [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
+        [--remote browserstack] [--os OS] [--os-version V]
     ./drive-browser.py stop --session ID
     ./drive-browser.py status [--session ID]
 
@@ -49,19 +50,22 @@ Other:
 
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["playwright"]
+# dependencies = ["playwright", "selenium"]
 # ///
 
 from __future__ import annotations
 
 import argparse
+import base64
 import difflib
 import http.client
 import http.server
 import importlib.metadata
+import io
 import json
 import os
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -73,6 +77,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -671,15 +676,169 @@ def resolve_release(engine: str, version: str) -> PinnedRelease:
     if matches:
         return PinnedRelease(matches[-1]["release"], matches[-1]["python"], matches[-1]["date"])
     shipped = sorted({version_key(engine, row[engine]) for row in releases}, key=_numeric)
+    raise ValueError(f"{engine} {version} is not available locally; {_nearest_hint(shipped, wanted)}")
+
+
+def _nearest_hint(shipped: list[str], wanted: str) -> str:
     older = [k for k in shipped if _numeric(k) < _numeric(wanted)]
     newer = [k for k in shipped if _numeric(k) > _numeric(wanted)]
     if not older:
-        hint = f"the oldest is {shipped[0]}"
-    elif not newer:
-        hint = f"the newest is {shipped[-1]}"
-    else:
-        hint = f"the nearest are {older[-1]} and {newer[0]}"
-    raise ValueError(f"{engine} {version} is not available locally; {hint}")
+        return f"the oldest is {shipped[0]}"
+    if not newer:
+        return f"the newest is {shipped[-1]}"
+    return f"the nearest are {older[-1]} and {newer[0]}"
+
+
+REMOTE_ONLY_ENGINES = ("chrome", "edge", "safari")
+REMOTE_ENGINES = (*REMOTE_ONLY_ENGINES, "firefox")
+BROWSER_CHOICES = (*BROWSER_ENGINES, *REMOTE_ONLY_ENGINES)
+BROWSERSTACK_ALTERNATIVE = {
+    "chromium": "--browser chrome",
+    "webkit": "--browser safari",
+    "firefox": "--remote browserstack",
+}
+BROWSERSTACK_HUB = "https://hub-cloud.browserstack.com/wd/hub"
+BROWSERSTACK_API = "https://api.browserstack.com/automate"
+BROWSERSTACK_SETUP = (
+    "BrowserStack needs BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY in the environment; "
+    "both are under 'Access Key' at https://www.browserstack.com/accounts/settings"
+)
+
+
+class RemoteBrowser(NamedTuple):
+    browser: str
+    browser_version: str
+    os: str
+    os_version: str
+
+
+def browserstack_credentials() -> tuple[str, str]:
+    user, key = os.environ.get("BROWSERSTACK_USERNAME"), os.environ.get("BROWSERSTACK_ACCESS_KEY")
+    if not (user and key):
+        raise ValueError(BROWSERSTACK_SETUP)
+    return user, key
+
+
+def _browserstack_api(path: str, user: str, key: str):
+    token = base64.b64encode(f"{user}:{key}".encode()).decode()
+    req = urllib.request.Request(f"{BROWSERSTACK_API}/{path}", headers={"Authorization": f"Basic {token}"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read())
+
+
+def _version_matches(wanted: str, actual: str) -> bool:
+    parts = wanted.split(".")
+    return actual.split(".")[: len(parts)] == parts
+
+
+def resolve_browserstack(
+    engine: str, version: str | None, os_name: str | None, os_version: str | None, browsers: list[dict]
+) -> RemoteBrowser:
+    def allowed(value: str, wanted: str | None) -> bool:
+        return wanted is None or value.lower() == wanted.lower()
+
+    offered = [
+        b
+        for b in browsers
+        if b["browser"] == engine
+        and not b.get("device")
+        and re.fullmatch(r"\d+(\.\d+)*", b["browser_version"] or "")
+        and allowed(b["os"], os_name)
+        and allowed(b["os_version"], os_version)
+    ]
+    matches = [b for b in offered if version is None or _version_matches(version, b["browser_version"])]
+    if not matches:
+        platform_name = " ".join(filter(None, [os_name, os_version]))
+        where = f" on {platform_name}" if platform_name else ""
+        if not offered:
+            raise ValueError(f"BrowserStack offers no {engine}{where}")
+        shipped = sorted({b["browser_version"] for b in offered}, key=_numeric)
+        raise ValueError(f"BrowserStack offers no {engine} {version}{where}; {_nearest_hint(shipped, version)}")
+
+    preferred_os = "OS X" if engine == "safari" else "Windows"
+
+    def newest_on_same_os(b: dict) -> tuple:
+        return max(
+            _numeric(o["browser_version"]) for o in offered if (o["os"], o["os_version"]) == (b["os"], b["os_version"])
+        )
+
+    best = max(
+        matches,
+        key=lambda b: (
+            _numeric(b["browser_version"]),
+            b["os"] == preferred_os,
+            newest_on_same_os(b),
+            _numeric(b["os_version"]),
+        ),
+    )
+    return RemoteBrowser(engine, best["browser_version"], best["os"], best["os_version"])
+
+
+def _resolve_remote(engine: str, version: str | None, os_name: str | None, os_version: str | None) -> RemoteBrowser:
+    user, key = browserstack_credentials()
+    return resolve_browserstack(engine, version, os_name, os_version, _browserstack_api("browsers.json", user, key))
+
+
+def plan_session(
+    engine: str, version: str | None, remote: str | None, os_name: str | None, os_version: str | None
+) -> tuple[PinnedRelease | None, RemoteBrowser | None]:
+    if engine in REMOTE_ONLY_ENGINES or remote or os_name or os_version:
+        if engine not in REMOTE_ENGINES:
+            raise ValueError(f"{engine} runs locally only; use {BROWSERSTACK_ALTERNATIVE[engine]} for BrowserStack")
+        return None, _resolve_remote(engine, version, os_name, os_version)
+    if not version:
+        return None, None
+    try:
+        return resolve_release(engine, version), None
+    except ValueError as e:
+        if engine != "firefox":
+            raise ValueError(f"{e}; use {BROWSERSTACK_ALTERNATIVE[engine]} for BrowserStack") from None
+        local_error = e
+    try:
+        return None, _resolve_remote(engine, version, None, None)
+    except ValueError as e:
+        raise ValueError(f"{local_error}; {e}") from None
+
+
+def browserstack_capabilities(user: str, key: str, local_id: str, session_id: str, target: RemoteBrowser) -> dict:
+    caps = {
+        "browserName": target.browser.capitalize(),
+        "browserVersion": target.browser_version,
+        "bstack:options": {
+            "userName": user,
+            "accessKey": key,
+            "os": target.os,
+            "osVersion": target.os_version,
+            "local": "true",
+            "localIdentifier": local_id,
+            "sessionName": session_id,
+            "buildName": "drive-browser",
+            "resolution": "1920x1080",
+            "consoleLogs": "verbose",
+        },
+    }
+    if target.browser == "chrome":
+        caps["goog:loggingPrefs"] = {"browser": "ALL"}
+    elif target.browser == "edge":
+        caps["ms:loggingPrefs"] = {"browser": "ALL"}
+    return caps
+
+
+def selenium_keys(combo: str, jsonwire: bool) -> list[str]:
+    from selenium.webdriver.common.keys import Keys
+
+    def code(name: str) -> str:
+        if len(name) == 1:
+            return name
+        attr = re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
+        if not hasattr(Keys, attr):
+            raise ValueError(f"Unknown key {name!r}")
+        return getattr(Keys, attr)
+
+    *modifiers, key = re.split(r"\+(?=.)", combo)
+    codes = [code(m) for m in modifiers] + [code(key)]
+    # W3C releases modifiers after each send-keys and types NULL as a character; JSONWire needs NULL to release them.
+    return codes + [Keys.NULL] if modifiers and jsonwire else codes
 
 
 # --- Session infrastructure ---
@@ -690,6 +849,16 @@ STARTUP_TIMEOUT = 180
 # A first pinned start also downloads a Python, a ~35 MB wheel and a ~130 MB build.
 PINNED_STARTUP_TIMEOUT = 600
 PLAYWRIGHT_ARCHIVE_HOST = "https://cdn.playwright.dev/dbazure/download/playwright"
+STOP_TIMEOUT = 30
+TUNNEL_TIMEOUT = 60
+BROWSERSTACK_LOCAL_DIR = Path.home() / ".drive-browser" / "browserstack-local"
+BROWSERSTACK_LOCAL_PLATFORMS = {
+    ("Linux", "x86_64"): "linux-x64",
+    ("Linux", "aarch64"): "linux-arm64",
+    ("Darwin", "x86_64"): "darwin-x64",
+    ("Darwin", "arm64"): "darwin-x64",
+}
+TUNNEL_READY = "You can now access your local server(s)"
 
 
 def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None, browser: dict | None = None) -> Path:
@@ -723,10 +892,8 @@ def _remove_state(session_id: str):
     state_file = session_dir / "state.json"
     if state_file.exists():
         state_file.unlink()
-    # Remove log file too
-    log_file = session_dir / "daemon.log"
-    if log_file.exists():
-        log_file.unlink()
+    for log in ("daemon.log", "tunnel.log"):
+        (session_dir / log).unlink(missing_ok=True)
     # Remove directory if empty
     try:
         session_dir.rmdir()
@@ -850,7 +1017,27 @@ AXE_CACHE_PATH = Path.home() / ".drive-browser" / "axe-core.min.js"
 AXE_CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 
 
-class SessionServer(http.server.HTTPServer):
+class ConsoleBuffer:
+    console_messages: list[dict]
+
+    def _drain_console(self, level: str, keep: bool) -> dict:
+        wanted = None if level == "all" else set(level.split(","))
+        unknown = (wanted or set()) - CONSOLE_TYPES
+        if unknown:
+            raise ValueError(f"Unknown console level(s) {sorted(unknown)}; expected 'all' or {sorted(CONSOLE_TYPES)}")
+        messages = list(self.console_messages)
+        if not keep:
+            self.console_messages.clear()
+        if wanted is None:
+            return {"console": messages}
+        out = {"console": [m for m in messages if m["type"] in wanted]}
+        omitted = Counter(m["type"] for m in messages if m["type"] not in wanted)
+        if omitted:
+            out["console_omitted"] = dict(omitted)
+        return out
+
+
+class SessionServer(ConsoleBuffer, http.server.HTTPServer):
     """HTTP server that owns a Playwright browser and dispatches commands."""
 
     def __init__(self, port: int, playwright, browser, context, page, viewport: tuple, browser_info: dict = None):
@@ -905,22 +1092,6 @@ class SessionServer(http.server.HTTPServer):
 
     def _viewport(self) -> dict:
         return self.page.evaluate(VIEWPORT_JS)
-
-    def _drain_console(self, level: str, keep: bool) -> dict:
-        wanted = None if level == "all" else set(level.split(","))
-        unknown = (wanted or set()) - CONSOLE_TYPES
-        if unknown:
-            raise ValueError(f"Unknown console level(s) {sorted(unknown)}; expected 'all' or {sorted(CONSOLE_TYPES)}")
-        messages = list(self.console_messages)
-        if not keep:
-            self.console_messages.clear()
-        if wanted is None:
-            return {"console": messages}
-        out = {"console": [m for m in messages if m["type"] in wanted]}
-        omitted = Counter(m["type"] for m in messages if m["type"] not in wanted)
-        if omitted:
-            out["console_omitted"] = dict(omitted)
-        return out
 
     def _target(self, frame: str | None):
         """Resolve a frame by exact name, else by URL substring; the page itself when frame is None."""
@@ -1374,6 +1545,293 @@ class SessionServer(http.server.HTTPServer):
         return {"actions": actions, "count": len(actions)}
 
 
+CONSOLE_SHIM_JS = """
+if (window.__driveBrowserConsole) return;
+var buffer = window.__driveBrowserConsole = [];
+['log', 'info', 'warn', 'error', 'debug'].forEach(function (type) {
+  var original = console[type];
+  console[type] = function () {
+    var parts = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var arg = arguments[i];
+      try {
+        parts.push(typeof arg === 'string' ? arg : arg instanceof Error ? (arg.stack || String(arg)) : JSON.stringify(arg));
+      } catch (e) {
+        parts.push(String(arg));
+      }
+    }
+    buffer.push({type: type === 'warn' ? 'warning' : type, text: parts.join(' ')});
+    return original.apply(console, arguments);
+  };
+});
+window.addEventListener('error', function (e) {
+  buffer.push({type: 'error', text: e.message, location: {url: e.filename, lineNumber: e.lineno, columnNumber: e.colno}});
+});
+window.addEventListener('unhandledrejection', function (e) {
+  buffer.push({type: 'error', text: 'Unhandled rejection: ' + e.reason});
+});
+"""
+
+CONSOLE_DRAIN_JS = "return window.__driveBrowserConsole ? window.__driveBrowserConsole.splice(0) : [];"
+
+FOCUS_ES5_JS = """
+var e = document.activeElement;
+if (!e || e === document.body) return 'none';
+var d = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '');
+var name = e.getAttribute('aria-label') || (e.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+return name ? d + ' "' + name + '"' : d;
+"""
+
+VIEWPORT_ES5_JS = "return {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio};"
+
+FIND_TIMEOUT = 5
+
+DRIVER_LOG_LEVELS = {"SEVERE": "error", "WARNING": "warning", "INFO": "info", "DEBUG": "debug"}
+
+
+class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
+    def __init__(self, port: int, driver, browser_info: dict):
+        self.driver = driver
+        self.browser_info = browser_info
+        self.console_messages: list[dict] = []
+        driver.command_executor.add_command("getBrowserLog", "POST", "/session/$sessionId/log")
+        # Firefox and Safari on BrowserStack have no driver log; the JS shim misses messages logged before it installs.
+        self.driver_log = self._driver_log() is not None
+        super().__init__(("127.0.0.1", port), SessionHandler)
+
+    def dispatch(self, command: str, args: dict) -> dict:
+        handler = getattr(self, f"cmd_{command}", None)
+        if not handler:
+            if hasattr(SessionServer, f"cmd_{command}"):
+                return {"error": f"{command.replace('_', '-')} is not supported on the BrowserStack backend"}
+            return {"error": f"Unknown command: {command}"}
+        try:
+            return handler(**args)
+        except Exception as e:
+            return {"error": str(e)}
+
+    @staticmethod
+    def _unsupported(**options):
+        for name, value in options.items():
+            if value:
+                raise ValueError(f"--{name.replace('_', '-')} is not supported on the BrowserStack backend")
+
+    def _driver_log(self) -> list | None:
+        try:
+            return self.driver.execute("getBrowserLog", {"type": "browser"})["value"]
+        except Exception:
+            return None
+
+    def _collect_console(self):
+        if self.driver_log:
+            for entry in self._driver_log() or []:
+                self.console_messages.append(
+                    {"type": DRIVER_LOG_LEVELS.get(entry["level"], "log"), "text": entry["message"]}
+                )
+        else:
+            self.console_messages.extend(_script_json(self.driver, CONSOLE_DRAIN_JS) or [])
+
+    def _install_console_shim(self):
+        if not self.driver_log:
+            self.driver.execute_script(CONSOLE_SHIM_JS)
+
+    def _page(self) -> dict:
+        return {"url": self.driver.current_url, "title": self.driver.title}
+
+    def _find(self, selector: str):
+        if re.match(r"[a-z-]+=", selector):
+            raise ValueError(f"BrowserStack takes CSS selectors only, not {selector!r}")
+        deadline = time.monotonic() + FIND_TIMEOUT
+        while True:
+            found = self.driver.find_elements("css selector", selector)
+            if found:
+                return found[0]
+            if time.monotonic() > deadline:
+                raise ValueError(f"No element matches {selector!r} after {FIND_TIMEOUT}s")
+            time.sleep(0.25)
+
+    def cmd_stop(self) -> dict:
+        threading.Thread(target=self.shutdown, daemon=True).start()
+        return {"stopped": True, "session_url": self.browser_info["session_url"]}
+
+    def cmd_status(self) -> dict:
+        return {
+            **self._page(),
+            "viewport": _script_json(self.driver, VIEWPORT_ES5_JS),
+            "recording": False,
+            "recording_actions": False,
+            "browser": self.browser_info,
+        }
+
+    def cmd_open(
+        self, url: str, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        self._unsupported(scope=scope)
+        if timeout is not None:
+            self.driver.set_page_load_timeout(timeout / 1000)
+        self._collect_console()
+        self.driver.get(url)
+        self._install_console_shim()
+        page = self._page()
+        return {"url": page["url"], "page": page}
+
+    def cmd_click(
+        self, selector: str, native: bool = False, frame: str = None, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        self._unsupported(frame=frame, scope=scope)
+        self._collect_console()
+        self._find(selector).click()
+        self._install_console_shim()
+        return {"clicked": selector, "page": self._page()}
+
+    def cmd_fill(self, selector: str, value: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+        self._unsupported(frame=frame, scope=scope)
+        element = self._find(selector)
+        element.clear()
+        element.send_keys(value)
+        return {"filled": selector, "page": self._page()}
+
+    def cmd_press(self, keys: list[str], scope: str = None, snapshot: str = "full") -> dict:
+        self._unsupported(scope=scope)
+        self._collect_console()
+        steps = []
+        for key in keys:
+            focused = self.driver.execute_script("return document.activeElement;")
+            focused.send_keys(*selenium_keys(key, jsonwire="browserVersion" not in self.driver.capabilities))
+            steps.append({"key": key, "focus": self.driver.execute_script(FOCUS_ES5_JS)})
+        self._install_console_shim()
+        return {"pressed": keys, "steps": steps, "page": self._page()}
+
+    def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
+        self._unsupported(full_page=full_page)
+        if output is None:
+            output = f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        if not self.driver.save_screenshot(output):
+            raise RuntimeError(f"Could not write {output}")
+        self._collect_console()
+        return {
+            "screenshot": output,
+            **self._page(),
+            "viewport": _script_json(self.driver, VIEWPORT_ES5_JS),
+            **self._drain_console(level, keep=False),
+        }
+
+    def cmd_console(self, keep: bool = False, level: str = "all") -> dict:
+        self._collect_console()
+        return {"url": self.driver.current_url, **self._drain_console(level, keep)}
+
+    def cmd_js(self, expression: str, frame: str = None, all_frames: bool = False) -> dict:
+        self._unsupported(frame=frame, all_frames=all_frames)
+        return {"result": _script_json(self.driver, "return eval(arguments[0]);", expression)}
+
+
+def _script_json(driver, script: str, *args):
+    # BrowserStack's JSONWire sessions add sessionId and capabilities keys to any object a script returns.
+    wrapped = f"return JSON.stringify((function () {{ {script} }}).apply(this, arguments));"
+    result = driver.execute_script(wrapped, *args)
+    return None if result is None else json.loads(result)
+
+
+def _browserstack_local() -> Path:
+    suffix = BROWSERSTACK_LOCAL_PLATFORMS.get((platform.system(), platform.machine()))
+    if not suffix:
+        raise RuntimeError(f"BrowserStack Local has no binary for {platform.system()} {platform.machine()}")
+    binary = BROWSERSTACK_LOCAL_DIR / "BrowserStackLocal"
+    if binary.exists():
+        return binary
+    BROWSERSTACK_LOCAL_DIR.mkdir(parents=True, exist_ok=True)
+    url = f"https://www.browserstack.com/browserstack-local/BrowserStackLocal-{suffix}.zip"
+    with (
+        urllib.request.urlopen(url, timeout=120) as resp,
+        tempfile.TemporaryDirectory(dir=BROWSERSTACK_LOCAL_DIR) as tmp,
+    ):
+        with zipfile.ZipFile(io.BytesIO(resp.read())) as archive:
+            extracted = Path(archive.extract("BrowserStackLocal", tmp))
+        extracted.chmod(0o755)
+        os.replace(extracted, binary)
+    return binary
+
+
+def _start_tunnel(key: str, local_id: str, log_path: Path) -> subprocess.Popen:
+    with open(log_path, "w") as log:
+        proc = subprocess.Popen(
+            [str(_browserstack_local()), "--key", key, "--local-identifier", local_id],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    deadline = time.monotonic() + TUNNEL_TIMEOUT
+    while time.monotonic() < deadline:
+        output = log_path.read_text()
+        if TUNNEL_READY in output:
+            return proc
+        if proc.poll() is not None:
+            raise RuntimeError(f"BrowserStack Local exited:\n{output}")
+        time.sleep(0.5)
+    proc.terminate()
+    raise RuntimeError(f"BrowserStack Local did not connect within {TUNNEL_TIMEOUT} seconds:\n{log_path.read_text()}")
+
+
+def _set_window_size(driver, width: int, height: int):
+    from selenium.common.exceptions import WebDriverException
+
+    try:
+        driver.set_window_size(width, height)
+    except WebDriverException:
+        driver.execute("legacySetWindowSize", {"windowHandle": "current", "width": width, "height": height})
+
+
+def _fit_viewport(driver, width: int, height: int):
+    driver.command_executor.add_command("legacySetWindowSize", "POST", "/session/$sessionId/window/$windowHandle/size")
+    _set_window_size(driver, width, height)
+    inner_width, inner_height = driver.execute_script("return [window.innerWidth, window.innerHeight];")
+    _set_window_size(driver, 2 * width - inner_width, 2 * height - inner_height)
+
+
+def _launched_version(driver, engine: str) -> str:
+    if engine == "safari":
+        match = re.search(r"Version/([\d.]+)", driver.execute_script("return navigator.userAgent;"))
+        if match:
+            return match.group(1)
+    return driver.capabilities.get("browserVersion") or driver.capabilities.get("version", "")
+
+
+def _serve_browserstack(session_id: str, port: int, width: int, height: int, target: RemoteBrowser):
+    from selenium import webdriver
+    from selenium.webdriver.common.options import ArgOptions
+
+    user, key = browserstack_credentials()
+    local_id = f"drive-browser-{session_id}-{os.getpid()}"
+    tunnel = _start_tunnel(key, local_id, SESSIONS_DIR / session_id / "tunnel.log")
+    driver = None
+    try:
+        options = ArgOptions()
+        for name, value in browserstack_capabilities(user, key, local_id, session_id, target).items():
+            options.set_capability(name, value)
+        driver = webdriver.Remote(command_executor=BROWSERSTACK_HUB, options=options)
+        reported = _launched_version(driver, target.browser)
+        if not _version_matches(target.browser_version, reported):
+            sys.exit(f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}")
+        _fit_viewport(driver, width, height)
+        details = _browserstack_api(f"sessions/{driver.session_id}.json", user, key)["automation_session"]
+        browser_info = {
+            "engine": target.browser,
+            "version": reported,
+            "os": target.os,
+            "os_version": target.os_version,
+            "backend": "browserstack",
+            "session_url": details["browser_url"],
+        }
+        BrowserStackServer(port, driver, browser_info).serve_forever()
+    finally:
+        if driver is not None:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        tunnel.terminate()
+        tunnel.wait(timeout=10)
+
+
 def _ensure_browser(engine: str):
     install = subprocess.run([sys.executable, "-m", "playwright", "install", engine], capture_output=True, text=True)
     if install.returncode:
@@ -1439,6 +1897,8 @@ def _format_viewport(viewport: dict | None, width: int, height: int) -> str:
 
 
 def _print_snapshot(result: dict):
+    if "page" in result:
+        print(f"page: {result['page']['title']!r} at {result['page']['url']}")
     if "focus" in result:
         print(f"focus: {result['focus']}")
     if "diff" in result:
@@ -1456,6 +1916,9 @@ def session_start(
     cdp_port: int = None,
     browser: str = None,
     version: str = None,
+    remote: str = None,
+    os_name: str = None,
+    os_version: str = None,
 ):
     """Start a new session daemon."""
     # Check for existing session
@@ -1471,12 +1934,17 @@ def session_start(
     if cdp_port is not None and engine != "chromium":
         print("Error: --cdp-port needs --browser chromium", file=sys.stderr)
         sys.exit(1)
-    if version:
-        try:
-            pinned = resolve_release(engine, version)
-        except ValueError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
+    try:
+        pinned, target = plan_session(engine, version, remote, os_name, os_version)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    if target and headful:
+        print("Error: --headful is not supported on the BrowserStack backend", file=sys.stderr)
+        sys.exit(1)
+    if target:
+        python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
+    elif pinned:
         uv = shutil.which("uv")
         if not uv:
             print("Error: --version needs uv on PATH: https://docs.astral.sh/uv/", file=sys.stderr)
@@ -1496,7 +1964,7 @@ def session_start(
         env = {**os.environ, "PLAYWRIGHT_DOWNLOAD_HOST": PLAYWRIGHT_ARCHIVE_HOST}
         startup_timeout = PINNED_STARTUP_TIMEOUT
     else:
-        pinned, python, env, startup_timeout = None, [sys.executable], None, STARTUP_TIMEOUT
+        python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
 
     if port is None:
         port = _find_available_port()
@@ -1531,8 +1999,21 @@ def session_start(
         cmd.append("--headful")
     if cdp_port is not None:
         cmd.extend(["--cdp-port", str(cdp_port)])
-    if version:
+    if pinned:
         cmd.extend(["--expect-version", version_key(engine, version)])
+    if target:
+        cmd.extend(
+            [
+                "--remote",
+                "browserstack",
+                "--expect-version",
+                target.browser_version,
+                "--os",
+                target.os,
+                "--os-version",
+                target.os_version,
+            ]
+        )
 
     proc = subprocess.Popen(
         cmd,
@@ -1547,7 +2028,9 @@ def session_start(
         proc.pid,
         port,
         cdp_port,
-        browser={"engine": engine, "playwright": pinned and pinned.release},
+        browser={"engine": engine, "backend": "browserstack"}
+        if target
+        else {"engine": engine, "playwright": pinned and pinned.release},
     )
 
     deadline = time.monotonic() + startup_timeout
@@ -1563,7 +2046,13 @@ def session_start(
             print(f'Started session "{session_id}" (PID {proc.pid}) on port {port}')
             print(_format_viewport(status.get("viewport"), width, height))
             info = status.get("browser") or {}
-            print(f"Browser: {info.get('engine')} {info.get('version')} (Playwright {info.get('playwright')})")
+            if target:
+                print(
+                    f"Browser: {info['engine']} {info['version']} on {info['os']} {info['os_version']} (BrowserStack)"
+                )
+                print(f"BrowserStack session: {info['session_url']}")
+            else:
+                print(f"Browser: {info.get('engine')} {info.get('version')} (Playwright {info.get('playwright')})")
             if cdp_port is not None:
                 print(f"CDP endpoint: http://127.0.0.1:{cdp_port}")
             return
@@ -1573,6 +2062,8 @@ def session_start(
                 log_content = log_path.read_text() if log_path.exists() else "(no log)"
                 _remove_state(session_id)
                 print(f"Error: Daemon exited immediately.\n{log_content}", file=sys.stderr)
+                if pinned:
+                    print(f"To run on BrowserStack instead: {BROWSERSTACK_ALTERNATIVE[engine]}", file=sys.stderr)
                 sys.exit(1)
             time.sleep(0.3)
 
@@ -1605,12 +2096,11 @@ def session_stop(session_id: str):
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        urllib.request.urlopen(req, timeout=5)
+        session_url = json.loads(urllib.request.urlopen(req, timeout=5).read()).get("session_url")
     except Exception:
-        pass
+        session_url = None
 
-    # Wait for process to exit
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + STOP_TIMEOUT
     while time.monotonic() < deadline and _is_process_alive(pid):
         time.sleep(0.2)
 
@@ -1623,6 +2113,8 @@ def session_stop(session_id: str):
 
     _remove_state(session_id)
     print(f'Stopped session "{session_id}"')
+    if session_url:
+        print(f"BrowserStack session: {session_url}")
 
 
 def session_status(session_id: str = None):
@@ -1689,11 +2181,19 @@ def main():
     start_parser.add_argument(
         "--cdp-port", type=int, help="Expose Chromium's DevTools endpoint on this port for connect_over_cdp"
     )
-    start_parser.add_argument("--browser", choices=BROWSER_ENGINES, help="Browser engine (default: chromium)")
+    start_parser.add_argument(
+        "--browser",
+        choices=BROWSER_CHOICES,
+        help="chromium, firefox, webkit run locally; chrome, edge, safari run on BrowserStack (default: chromium)",
+    )
     start_parser.add_argument(
         "--version",
-        help="Engine version to run (Chromium/Firefox major, WebKit major.minor); needs --browser, Linux x86_64 and uv",
+        help="Browser version (local: Chromium/Firefox major or WebKit major.minor, needs Linux x86_64 and uv); "
+        "firefox falls back to BrowserStack when no local build exists",
     )
+    start_parser.add_argument("--remote", choices=["browserstack"], help="Run firefox on BrowserStack")
+    start_parser.add_argument("--os", dest="os_name", help="BrowserStack OS, e.g. Windows or 'OS X'")
+    start_parser.add_argument("--os-version", help="BrowserStack OS version, e.g. 10 or 'High Sierra'")
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
     stop_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
@@ -1857,8 +2357,11 @@ def main():
     serve_parser.add_argument("--height", type=int, default=720)
     serve_parser.add_argument("--headful", action="store_true")
     serve_parser.add_argument("--cdp-port", type=int)
-    serve_parser.add_argument("--browser", choices=BROWSER_ENGINES, default="chromium")
+    serve_parser.add_argument("--browser", choices=BROWSER_CHOICES, default="chromium")
     serve_parser.add_argument("--expect-version")
+    serve_parser.add_argument("--remote", choices=["browserstack"])
+    serve_parser.add_argument("--os", dest="os_name")
+    serve_parser.add_argument("--os-version")
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
@@ -1896,6 +2399,9 @@ def main():
                 cdp_port=args.cdp_port,
                 browser=args.browser,
                 version=args.version,
+                remote=args.remote,
+                os_name=args.os_name,
+                os_version=args.os_version,
             )
 
         elif args.command == "stop":
@@ -1904,6 +2410,10 @@ def main():
 
         elif args.command == "status":
             session_status(getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION"))
+
+        elif args.command == "_serve" and args.remote:
+            target = RemoteBrowser(args.browser, args.expect_version, args.os_name, args.os_version)
+            _serve_browserstack(args.session, args.port, args.width, args.height, target)
 
         elif args.command == "_serve":
             _serve(

@@ -19,6 +19,8 @@ _spec = importlib.util.spec_from_loader("drive_browser", _loader)
 mod = importlib.util.module_from_spec(_spec)
 _loader.exec_module(mod)
 
+NO_TARGET = {"browser": None, "version": None, "remote": None, "os_name": None, "os_version": None}
+
 execute_actions = mod.execute_actions
 main = mod.main
 SessionServer = mod.SessionServer
@@ -444,6 +446,7 @@ class _StatusResponse:
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.delenv("BROWSERSTACK_ACCESS_KEY", raising=False)
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
     popen = MagicMock()
     popen.return_value.pid = 4321
@@ -488,9 +491,9 @@ class TestStartBrowserSelection:
 
     def test_unavailable_version_exits_before_spawning(self, spawn, capsys):
         with pytest.raises(SystemExit):
-            mod.session_start("s", port=19876, browser="firefox", version="52")
+            mod.session_start("s", port=19876, browser="chromium", version="90")
         spawn.assert_not_called()
-        assert "oldest is 91" in capsys.readouterr().err
+        assert "oldest is 94" in capsys.readouterr().err
 
     def test_start_prints_browser(self, spawn, capsys):
         mod.session_start("s", port=19876, browser="firefox", version="91")
@@ -524,7 +527,7 @@ def test_stop_kills_process_group(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
     mod._save_state("s", 4321, 19876)
     monkeypatch.setattr(mod, "_is_process_alive", lambda pid: True)
-    monkeypatch.setattr(mod.time, "monotonic", MagicMock(side_effect=[0, 10]))
+    monkeypatch.setattr(mod.time, "monotonic", MagicMock(side_effect=[0, mod.STOP_TIMEOUT + 1]))
     killpg = MagicMock()
     monkeypatch.setattr(mod.os, "killpg", killpg)
     mod.session_stop("s")
@@ -782,7 +785,7 @@ class TestSessionLifecycleCLI:
         ):
             main()
         mock_start.assert_called_once_with(
-            "foo", port=None, width=1280, height=720, headful=False, cdp_port=None, browser=None, version=None
+            "foo", port=None, width=1280, height=720, headful=False, cdp_port=None, **NO_TARGET
         )
 
     def test_stop_calls_session_stop(self):
@@ -808,7 +811,7 @@ class TestSessionLifecycleCLI:
         ):
             main()
         mock_start.assert_called_once_with(
-            "x", port=5555, width=1280, height=720, headful=False, cdp_port=None, browser=None, version=None
+            "x", port=5555, width=1280, height=720, headful=False, cdp_port=None, **NO_TARGET
         )
 
     def test_start_with_cdp_port(self):
@@ -818,7 +821,7 @@ class TestSessionLifecycleCLI:
         ):
             main()
         mock_start.assert_called_once_with(
-            "x", port=None, width=1280, height=720, headful=False, cdp_port=9333, browser=None, version=None
+            "x", port=None, width=1280, height=720, headful=False, cdp_port=9333, **NO_TARGET
         )
 
 
