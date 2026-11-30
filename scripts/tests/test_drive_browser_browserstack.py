@@ -91,6 +91,7 @@ class TestCapabilities:
         assert (options["userName"], options["accessKey"]) == ("user", "key")
         assert options["local"] == "true"
         assert options["localIdentifier"] == "tunnel-1"
+        assert options["idleTimeout"] == 300
 
     def test_chrome_enables_browser_log(self):
         assert self._caps()["goog:loggingPrefs"] == {"browser": "ALL"}
@@ -154,7 +155,7 @@ class TestServeTunnel:
         monkeypatch.setattr(mod, "_launched_version", lambda driver, engine: "49.0")
         monkeypatch.setattr(mod, "_fit_viewport", MagicMock())
         monkeypatch.setattr(mod, "_browserstack_api", MagicMock())
-        monkeypatch.setattr(mod, "BrowserStackServer", MagicMock())
+        monkeypatch.setattr(mod, "BrowserStackServer", lambda port, connect: connect() and MagicMock())
 
         def run():
             mod._serve_browserstack("s", 0, 1280, 720, mod.RemoteBrowser("chrome", "49.0", "Windows", "10"))
@@ -301,10 +302,9 @@ class TestRouting:
         mod.session_start("s", port=19876, browser="chrome", version="49")
         assert _serve_args(spawn)["--browser"] == "chrome"
 
-    def test_headful_is_rejected(self, spawn):
-        with pytest.raises(SystemExit):
-            mod.session_start("s", port=19876, browser="chrome", headful=True)
-        spawn.assert_not_called()
+    def test_headful_is_accepted(self, spawn):
+        mod.session_start("s", port=19876, browser="chrome", version="49", headful=True)
+        assert _serve_args(spawn)["--remote"] == "browserstack"
 
     def test_start_prints_platform_and_session_url(self, spawn, capsys):
         mod.session_start("s", port=19876, browser="chrome", version="49")
@@ -349,7 +349,7 @@ def driver():
 
 @pytest.fixture
 def server(driver):
-    s = mod.BrowserStackServer(0, driver, INFO)
+    s = mod.BrowserStackServer(0, lambda: (driver, INFO))
     yield s
     s.server_close()
 
@@ -418,6 +418,55 @@ class TestBrowserStackServer:
         assert result["viewport"] == {"width": 1280, "height": 720, "dpr": 1}
 
 
+class TestSessionRestart:
+    @pytest.fixture
+    def fresh(self):
+        d = MagicMock()
+        d.current_url = "http://localhost:8000/"
+        d.title = "Home"
+        d.execute.side_effect = Exception("no log endpoint")
+        d.execute_script.return_value = "[]"
+        d.find_elements.return_value = [MagicMock()]
+        return d
+
+    @pytest.fixture
+    def server(self, driver, fresh):
+        from selenium.common.exceptions import WebDriverException
+
+        sessions = iter([(driver, INFO), (fresh, {**INFO, "session_url": "https://bs/new"})])
+        s = mod.BrowserStackServer(0, lambda: next(sessions))
+        driver.find_elements.side_effect = WebDriverException("Session not started or terminated")
+        yield s
+        s.server_close()
+
+    def test_expired_session_reopens_last_url_and_retries(self, server, driver, fresh):
+        server.last_url = "http://localhost:8000/learn/"
+        result = server.dispatch("click", {"selector": "#save"})
+        fresh.get.assert_called_once_with("http://localhost:8000/learn/")
+        fresh.find_elements.return_value[0].click.assert_called_once()
+        assert result["restarted"] == {"url": "http://localhost:8000/learn/", "session_url": "https://bs/new"}
+        assert server.dispatch("status", {})["browser"]["session_url"] == "https://bs/new"
+
+    def test_other_errors_do_not_restart(self, server, driver, fresh):
+        from selenium.common.exceptions import WebDriverException
+
+        driver.find_elements.side_effect = WebDriverException("stale element")
+        assert server.dispatch("click", {"selector": "#save"}) == {"error": "Message: stale element\n"}
+        fresh.get.assert_not_called()
+
+
+def test_restart_is_reported_on_stderr(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    mod._save_state("s", 4321, 19876)
+    monkeypatch.setattr(mod, "_is_process_alive", lambda pid: True)
+    restarted = {"url": "http://localhost:8000/learn/", "session_url": "https://bs/new"}
+    monkeypatch.setattr(mod.urllib.request, "urlopen", lambda *a, **k: _Status({"result": 2, "restarted": restarted}))
+    assert mod._send_command("s", "js", expression="1 + 1") == {"result": 2}
+    err = capsys.readouterr().err
+    assert "restarted at http://localhost:8000/learn/" in err
+    assert "BrowserStack session: https://bs/new" in err
+
+
 class TestBrowserStackConsole:
     def test_shim_buffer_is_drained(self, server, driver):
         driver.execute_script.return_value = json.dumps([{"type": "error", "text": "boom"}])
@@ -428,7 +477,7 @@ class TestBrowserStackConsole:
         driver.execute.return_value = {
             "value": [{"level": "SEVERE", "message": "http://localhost/app.js 3:7 Uncaught Error: boom"}]
         }
-        s = mod.BrowserStackServer(0, driver, INFO)
+        s = mod.BrowserStackServer(0, lambda: (driver, INFO))
         try:
             result = s.dispatch("console", {})
         finally:
