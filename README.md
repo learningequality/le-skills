@@ -87,6 +87,9 @@ Add to your `~/.claude/settings.json`:
 {
   "env": {
     "GITHUB_TOKEN": "fine_grained_permissions_token",
+    "SENTRY_AUTH_TOKEN": "sentry_personal_token",
+    "BROWSERSTACK_USERNAME": "browserstack_username",
+    "BROWSERSTACK_ACCESS_KEY": "browserstack_access_key"
   }
 }
 ```
@@ -106,7 +109,9 @@ Repository:
 
 Preferably select "selected repositories" to limit access only to repositories that you will be directly working on.
 
-For triaging-sentry-issues, export `SENTRY_AUTH_TOKEN` in your shell profile: a [personal token](https://sentry.io/settings/account/api/auth-tokens/) with `org:read`, `project:read` and `event:read` only.
+SENTRY_AUTH_TOKEN, for triaging-sentry-issues, should be a [personal token](https://sentry.io/settings/account/api/auth-tokens/) with `org:read`, `project:read` and `event:read` only.
+
+BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY, for driving-a-browser on BrowserStack, come from your [BrowserStack account settings](https://www.browserstack.com/accounts/settings). To use an already-running tunnel with proxied auth, set `BROWSERSTACK_LOCAL_IDENTIFIER` instead.
 
 ## Scripts
 
