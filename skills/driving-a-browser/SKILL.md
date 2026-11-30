@@ -129,6 +129,9 @@ drive-browser.py start --session old --browser safari --version 11.1
 - Selectors are CSS only: `#save`, not `text=Save`.
 - `console` on Chrome and Edge includes errors thrown during page load. Firefox and Safari only see messages logged after `open` or a click returns.
 - The window fits a 1920x1080 screen; a larger `--width`/`--height` is clipped, and `start` prints the size it got.
+- With `--headful`, give the user the session URL from `start`. It streams the browser live, and they can turn on BrowserStack's interactive debugging there to control it.
+- Tell them BrowserStack ends the session after about 6 minutes without a command.
+- A command sent after that timeout starts a new session, reopens the last URL, and prints the new session URL; pass it on. Page state such as login or form input is lost.
 - `stop` prints the session URL with BrowserStack's video and logs.
 
 ## Console Output

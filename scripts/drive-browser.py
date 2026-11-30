@@ -823,6 +823,7 @@ def browserstack_capabilities(
             "buildName": "drive-browser",
             "resolution": "1920x1080",
             "consoleLogs": "verbose",
+            "idleTimeout": 300,
         },
     }
     if credentials:
@@ -992,6 +993,13 @@ def _send_command(session_id: str, command: str, **args) -> dict:
             print(f"Error: Session '{session_id}' daemon crashed. State cleaned up.", file=sys.stderr)
         sys.exit(1)
     result = json.loads(resp.read())
+    restarted = result.pop("restarted", None)
+    if restarted:
+        print(
+            f"BrowserStack session timed out; restarted at {restarted['url']}\n"
+            f"BrowserStack session: {restarted['session_url']}",
+            file=sys.stderr,
+        )
     if "error" in result:
         print(f"Error: {result['error']}", file=sys.stderr)
         sys.exit(1)
@@ -1597,17 +1605,38 @@ VIEWPORT_ES5_JS = "return {width: window.innerWidth, height: window.innerHeight,
 FIND_TIMEOUT = 5
 
 DRIVER_LOG_LEVELS = {"SEVERE": "error", "WARNING": "warning", "INFO": "info", "DEBUG": "debug"}
+BROWSERSTACK_SESSION_GONE = "Session not started or terminated"
+
+
+def _session_expired(error: Exception) -> bool:
+    from selenium.common.exceptions import InvalidSessionIdException
+    from selenium.common.exceptions import WebDriverException
+
+    return isinstance(error, InvalidSessionIdException) or (
+        isinstance(error, WebDriverException) and BROWSERSTACK_SESSION_GONE in (error.msg or "")
+    )
 
 
 class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
-    def __init__(self, port: int, driver, browser_info: dict):
-        self.driver = driver
-        self.browser_info = browser_info
+    def __init__(self, port: int, connect):
+        self.connect = connect
         self.console_messages: list[dict] = []
-        driver.command_executor.add_command("getBrowserLog", "POST", "/session/$sessionId/log")
+        self.last_url = None
+        super().__init__(("127.0.0.1", port), SessionHandler, bind_and_activate=False)
+        self._attach()
+
+    def _attach(self):
+        self.driver, self.browser_info = self.connect()
+        self.driver.command_executor.add_command("getBrowserLog", "POST", "/session/$sessionId/log")
         # Firefox and Safari on BrowserStack have no driver log; the JS shim misses messages logged before it installs.
         self.driver_log = self._driver_log() is not None
-        super().__init__(("127.0.0.1", port), SessionHandler)
+
+    def _reconnect(self) -> dict:
+        self._attach()
+        if self.last_url:
+            self.driver.get(self.last_url)
+            self._install_console_shim()
+        return {"url": self.last_url, "session_url": self.browser_info["session_url"]}
 
     def dispatch(self, command: str, args: dict) -> dict:
         handler = getattr(self, f"cmd_{command}", None)
@@ -1617,6 +1646,12 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
             return {"error": f"Unknown command: {command}"}
         try:
             return handler(**args)
+        except Exception as e:
+            if not _session_expired(e):
+                return {"error": str(e)}
+        try:
+            restarted = self._reconnect()
+            return {**handler(**args), "restarted": restarted}
         except Exception as e:
             return {"error": str(e)}
 
@@ -1646,7 +1681,8 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
             self.driver.execute_script(CONSOLE_SHIM_JS)
 
     def _page(self) -> dict:
-        return {"url": self.driver.current_url, "title": self.driver.title}
+        self.last_url = self.driver.current_url
+        return {"url": self.last_url, "title": self.driver.title}
 
     def _find(self, selector: str):
         if re.match(r"[a-z-]+=", selector):
@@ -1805,42 +1841,61 @@ def _launched_version(driver, engine: str) -> str:
     return driver.capabilities.get("browserVersion") or driver.capabilities.get("version", "")
 
 
-def _serve_browserstack(session_id: str, port: int, width: int, height: int, target: RemoteBrowser):
+def _connect_browserstack(
+    credentials: tuple[str, str] | None, local_id: str, session_id: str, target: RemoteBrowser, width: int, height: int
+):
     from selenium import webdriver
     from selenium.webdriver.common.options import ArgOptions
 
+    options = ArgOptions()
+    for name, value in browserstack_capabilities(credentials, local_id, session_id, target).items():
+        options.set_capability(name, value)
+    driver = webdriver.Remote(command_executor=BROWSERSTACK_HUB, options=options)
+    try:
+        reported = _launched_version(driver, target.browser)
+        if not _version_matches(target.browser_version, reported):
+            sys.exit(f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}")
+        _fit_viewport(driver, width, height)
+        details = _browserstack_api(f"sessions/{driver.session_id}.json", credentials)["automation_session"]
+    except BaseException:
+        _quit(driver)
+        raise
+    browser_info = {
+        "engine": target.browser,
+        "version": reported,
+        "os": target.os,
+        "os_version": target.os_version,
+        "backend": "browserstack",
+        "session_url": details["browser_url"],
+    }
+    return driver, browser_info
+
+
+def _quit(driver):
+    try:
+        driver.quit()
+    except Exception:
+        pass
+
+
+def _serve_browserstack(session_id: str, port: int, width: int, height: int, target: RemoteBrowser):
     credentials = browserstack_credentials()
     local_id = shared_tunnel()
     tunnel = None
     if not local_id:
         local_id = f"drive-browser-{session_id}-{os.getpid()}"
         tunnel = _start_tunnel(credentials[1], local_id, SESSIONS_DIR / session_id / "tunnel.log")
-    driver = None
+    server = None
     try:
-        options = ArgOptions()
-        for name, value in browserstack_capabilities(credentials, local_id, session_id, target).items():
-            options.set_capability(name, value)
-        driver = webdriver.Remote(command_executor=BROWSERSTACK_HUB, options=options)
-        reported = _launched_version(driver, target.browser)
-        if not _version_matches(target.browser_version, reported):
-            sys.exit(f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}")
-        _fit_viewport(driver, width, height)
-        details = _browserstack_api(f"sessions/{driver.session_id}.json", credentials)["automation_session"]
-        browser_info = {
-            "engine": target.browser,
-            "version": reported,
-            "os": target.os,
-            "os_version": target.os_version,
-            "backend": "browserstack",
-            "session_url": details["browser_url"],
-        }
-        BrowserStackServer(port, driver, browser_info).serve_forever()
+        server = BrowserStackServer(
+            port, lambda: _connect_browserstack(credentials, local_id, session_id, target, width, height)
+        )
+        server.server_bind()
+        server.server_activate()
+        server.serve_forever()
     finally:
-        if driver is not None:
-            try:
-                driver.quit()
-            except Exception:
-                pass
+        if server is not None:
+            _quit(server.driver)
         if tunnel:
             tunnel.terminate()
             tunnel.wait(timeout=10)
@@ -1952,9 +2007,6 @@ def session_start(
         pinned, target = plan_session(engine, version, remote, os_name, os_version)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-    if target and headful:
-        print("Error: --headful is not supported on the BrowserStack backend", file=sys.stderr)
         sys.exit(1)
     if target:
         python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
