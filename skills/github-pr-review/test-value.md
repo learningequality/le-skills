@@ -76,6 +76,13 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
 - **Tests behavior the PR deliberately deferred** — the PR description, a
   linked issue, or a code comment says it's out of scope, and a test asserts
   that behavior anyway. Can't point to where it was deferred? Don't flag.
+- **Tests behavior this diff doesn't change** — the asserted behavior comes
+  from code the diff leaves untouched (a library's or design system's own
+  handling, another host rendering the same changed component), so the test
+  passes on the base commit. An acceptance criterion naming that behavior
+  does not save it. Name the untouched code that already produces the
+  behavior, or don't flag. A refactor's tests are exempt: the diff changes
+  the code they cover.
 - **Heavy platform-API mocking** — wx, native shells, OS APIs, where the mock
   surface exceeds the code under test. Say what it catches that manual QA would
   not; if that can't be said, it's a finding.

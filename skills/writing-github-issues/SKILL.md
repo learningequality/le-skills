@@ -353,7 +353,7 @@ middle section to make the issue look complete.
 - ❌ Desired behavior: "Dismiss should be the primary action." → Acceptance Criteria: `- [ ] Dismiss is the primary action: blue, right-aligned.`
 - ✅ Acceptance Criteria alone: `- [ ] In every side panel undo modal, Dismiss is the primary action: blue and right-aligned.`
 
-Two more ways a criterion earns its line:
+More ways a criterion earns its line:
 
 - **It is checkable now.** A criterion that cannot be evaluated until an earlier, undecided
   criterion is settled tells the reader nothing. Where a decision is the blocker, that
@@ -363,6 +363,8 @@ Two more ways a criterion earns its line:
   split apart, it reads as a different bug.
 - **An undecided question is not a checkbox.** "Decided whether to remove the bold text"
   gives a reader nothing to tick. Name the decision and who owns it, once.
+- **A test criterion names its behaviour.** "Tests cover each criterion above" asks for a
+  test of every criterion the code already meets. Name the behaviour that needs one.
 
 ### Every reference resolves
 

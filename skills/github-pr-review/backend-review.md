@@ -153,16 +153,19 @@ Consumers import them; they are not redefined or hardcoded.
 - **New endpoint / serializer / model method / permission / validator / task /
   handler with no test** — `suggestion` (nearly all Python changes are testable).
   Permission logic needs both positive AND negative cases (admin *can*, learner
-  *cannot*). Where the issue's acceptance criteria call for the test, it is
-  `blocking` per `SKILL.md` — an unmet criterion, not a preference.
+  *cannot*). Where the issue's acceptance criteria call for a test of behaviour
+  this change makes true, it is `blocking` per `SKILL.md` — an unmet criterion,
+  not a preference.
 - **Wrong base class:** Django/ORM/API code → `TestCase` / DRF `APITestCase`;
   pure-Python utilities → plain pytest (no needless DB setup).
 - **API test with hardcoded URL strings** — use `reverse(...)`.
-- **Mocking the ORM/DB or internal modules** — mock only genuine external
-  boundaries (network, filesystem, external services); test through the real DB
-  and call chain. Reuse the repo's fixture/factory helpers; follow its test
-  layout (some repos require adding to existing test files rather than creating
-  new ones).
+- **A new fake or helper where the repo has one** — use the doubles, fixture
+  and factory helpers the repo's tests already use for that dependency; follow
+  its test layout (some repos require adding to existing test files rather than
+  creating new ones).
+- **Mocking the ORM/DB or internal modules** — where the repo has no double,
+  mock only genuine external boundaries (network, filesystem, external
+  services); test through the real DB and call chain.
 - **Existing tests weakened or deleted** to make new code pass — flag unless the
   tested behavior was intentionally changed.
 

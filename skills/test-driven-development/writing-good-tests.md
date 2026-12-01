@@ -100,9 +100,15 @@ expect(screen.getByTestId('sidebar-mock')).toBeInTheDocument();
 **your human partner's correction:** "Are we testing the behavior of a
 mock?"
 
-**Mock at the right level.** Learn every side effect of the real method
-before replacing it; mock the slow or external operation and keep what
-the test depends on real. When unsure, run the test against the real
+**Use the repo's doubles first.** Before writing a fake, stub or test
+helper, find what the repo's tests already use for that dependency
+(`__mocks__/` modules, mock factories, fixtures, global test setup) and use
+it as they do; extend it if it lacks a method you need. A second fake of
+the same dependency drifts from the first.
+
+**Mock at the right level.** Where the repo has no double, learn every
+side effect of the real method before replacing it; mock the slow or
+external operation and keep what the test depends on real. When unsure, run the test against the real
 implementation first and observe what actually needs to happen.
 
 ```typescript
@@ -156,6 +162,9 @@ mock here?"
 
 ```
 BEFORE adding a mock or test helper:
+  Does the repo's test code already have one for this dependency?
+    Use it.
+
   List the real method's side effects; keep the ones the test
   depends on real — mock the slow/external level below them.
 
