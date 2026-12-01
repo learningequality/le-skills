@@ -199,11 +199,16 @@ null-branch style bindings as overriding hover/computed classes.
   named constant referenced by both setup and assertion.
 - **Stubbing child components** (`stubs: { KTable: … }`) — render real
   components; stubs are a last resort (e.g. content renderers).
+- **A new fake where the repo has a double** — a hand-written stub of
+  `XMLHttpRequest`, `fetch`, a Resource or a composable, or a `jest.unmock`
+  of a globally mocked module, where the repo's specs already mock that
+  dependency (a composable's `__mocks__/` factory, a mocked Resource; Kolibri:
+  `kolibri/client`'s `__setPayload`). Use the double as a sibling spec does.
 - **Behavior change in a component with no test update** — flag production-only
   changes to logic-bearing components as `suggestion` when no test was touched.
-  Where the issue's acceptance criteria call for the test, it is `blocking` per
-  `SKILL.md` — an unmet criterion, not a preference. Every suite should have a
-  "renders without throwing" smoke test.
+  Where the issue's acceptance criteria call for a test of behaviour this change
+  makes true, it is `blocking` per `SKILL.md` — an unmet criterion, not a
+  preference. Every suite should have a "renders without throwing" smoke test.
 
 Those rules cover how a test is written; [test-value.md](test-value.md) covers
 whether it was worth writing, including **Assertion too weak to fail**.

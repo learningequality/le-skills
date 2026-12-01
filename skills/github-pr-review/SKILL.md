@@ -227,7 +227,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 
 **Testing:**
 - Do tests assert behavior (inputs and outputs) rather than implementation details?
-- Are mocks limited to hard boundaries (network, filesystem, external services), not used to isolate internal modules?
+- Do tests use the doubles and helpers the repo's tests already use for a dependency (`__mocks__/` modules, mock factories, fixtures) rather than a new fake? Where the repo has none, are mocks limited to hard boundaries (network, filesystem, external services), not used to isolate internal modules?
 - Are unit tests achieving accurate coverage (not hacking to make tests pass)?
 - Were any existing tests modified, weakened, or deleted? If so, was the underlying behavior intentionally changed, or were tests loosened to accommodate the new code?
 - A test can pass every check above and still not be worth its cost — see [test-value.md](test-value.md).
@@ -243,7 +243,7 @@ Every finding gets a severity:
 
 - **blocking** - Must fix before merge:
   - Bugs, security issues, missing error handling
-  - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality)
+  - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality). A criterion the base commit already meets is met by that observation: a missing test of it is not a finding, whatever the issue says about tests
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
 - **pre-existing** - A bug in code this PR neither changed nor introduced: a sibling file with the same pattern, a latent bug on the path the change runs. Never blocks and never withholds `APPROVE`; the author may fix it here or leave it
