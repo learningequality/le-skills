@@ -10,8 +10,9 @@
 # 10/16 bot PRs. A deny blocks real work, so a missed padded body costs less
 # than a blocked good one — ExtraSection catches the shorter bot PRs anyway.
 #
-# Vale's `words` counts parsed prose, not code blocks, tables or <details>,
-# so a body dominated by a screenshot table is not punished for it.
+# Vale's `words` counts parsed prose, not code blocks or tables, so a body
+# dominated by a screenshot table is not punished for it. PR bodies run it
+# from vale/pr-budget.vale.ini, which skips <details>.
 extends: metric
 message: "Body runs %s prose words — well past what this needs. Cut restatement and padding."
 level: error

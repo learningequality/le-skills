@@ -344,8 +344,10 @@ command -v vale >/dev/null 2>&1 || notice_once \
 # and blocking rules; the default config blocks nothing, since no rule has
 # been validated for issue or release bodies (see vale/.vale.ini).
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)}"
+budget_config=""
 case "$target" in
-  "GitHub pr body")   config="$ROOT/vale/pr.vale.ini" ;;
+  "GitHub pr body")   config="$ROOT/vale/pr.vale.ini"
+                      budget_config="$ROOT/vale/pr-budget.vale.ini" ;;
   "GitHub PR review") config="$ROOT/vale/review.vale.ini" ;;
   *)                  config="$ROOT/vale/.vale.ini" ;;
 esac
@@ -370,6 +372,9 @@ judge() {  # $1 = config; content on stdin
 
 alerts=""
 [ -n "$content" ] && alerts=$(printf '%s' "$content" | judge "$config")
+if [ -n "$content" ] && [ -f "$budget_config" ]; then
+  alerts=$(printf '%s\n%s' "$alerts" "$(printf '%s' "$content" | judge "$budget_config")")
+fi
 
 if [ -n "$comment_b64" ] && [ -f "$comment_config" ]; then
   while IFS= read -r line; do
