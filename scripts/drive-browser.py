@@ -86,6 +86,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import Counter
@@ -1157,8 +1158,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         self.has_touch = has_touch
         self.console_messages: list[dict] = []
         self.recording = False
-        self.recording_context = None
-        self.base_context = None
+        self._recording_output: str | None = None
         self.recording_actions = False
         self._record_output: str | None = None
         self._accumulated_actions: list[dict] = []
@@ -1168,7 +1168,6 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def _setup_console_listener(self):
         """Attach console message listener to current page."""
-        self.console_messages.clear()
         self.page.on(
             "console",
             lambda msg: self.console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
@@ -1551,96 +1550,62 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         return {"authenticated": auth_url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_start_recording(self, output: str = None) -> dict:
-        """Start video recording by creating a new context with video enabled."""
+        """Start video recording: re-open the page in a new context that records video."""
         if self.recording:
             return {"error": "Already recording"}
-
-        # Save current state
-        current_url = self.page.url
-        cookies = self.context.cookies()
-        # Remember desired output path
-        self._recording_output = output
-
-        # Save reference to base context
-        self.base_context = self.context
-
-        # Create recording context
         video_dir = Path(output).parent if output else Path.cwd()
         video_dir.mkdir(parents=True, exist_ok=True)
-        self.recording_context = self.browser.new_context(
-            viewport={"width": self.viewport[0], "height": self.viewport[1]},
-            has_touch=self.has_touch,
-            record_video_dir=str(video_dir),
-            record_video_size={"width": self.viewport[0], "height": self.viewport[1]},
-        )
-        # Restore cookies
-        if cookies:
-            self.recording_context.add_cookies(cookies)
-
-        # Switch to recording context
-        self.context = self.recording_context
-        self.page = self.context.new_page()
-        self._setup_console_listener()
-
-        # Navigate to where we were
-        if current_url and current_url != "about:blank":
-            self.page.goto(current_url)
-            self.page.wait_for_load_state("networkidle")
-
-        # Re-install action recorder on new context if active
-        if self.recording_actions:
-            self._install_recorder()
-
+        size = {"width": self.viewport[0], "height": self.viewport[1]}
+        self._switch_context(record_video_dir=str(video_dir), record_video_size=size)
+        self._recording_output = output
         self.recording = True
         return {"recording": True}
 
     def cmd_stop_recording(self) -> dict:
-        """Stop video recording and return the video path."""
+        """Stop video recording: re-open the page in a new context without video, and return the video path."""
         if not self.recording:
             return {"error": "Not recording"}
+        video = Path(self._switch_context().video.path())
+        if self._recording_output:
+            video = Path(shutil.move(video, self._recording_output))
+        self.recording = False
+        self._recording_output = None
+        return {"video": str(video)}
 
-        # Save current state before closing recording context
-        current_url = self.page.url
-        cookies = self.recording_context.cookies()
+    def _switch_context(self, **video):
+        """Playwright records video per context, so starting or stopping it takes a new context."""
+        self._drain_recorded_actions()
+        old = self.page
+        url = old.url
+        web = urllib.parse.urlsplit(url).scheme in ("http", "https")
+        session_storage = old.evaluate("() => Object.entries(sessionStorage)") if web else []
+        storage_state = self.context.storage_state()
+        self.context.close()
 
-        # Get video path before closing
-        video_path = self.page.video.path()
-
-        # Close recording context (finalizes video file)
-        self.recording_context.close()
-
-        # Rename video if output was specified
-        output = getattr(self, "_recording_output", None)
-        if output and video_path:
-            output_path = Path(output)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            Path(video_path).rename(output_path)
-            video_result = str(output_path)
-        else:
-            video_result = str(video_path)
-
-        # Restore base context
-        self.context = self.base_context
+        self.context = self.browser.new_context(
+            viewport={"width": self.viewport[0], "height": self.viewport[1]},
+            has_touch=self.has_touch,
+            storage_state=storage_state,
+            **video,
+        )
         self.page = self.context.new_page()
+        if session_storage:
+            self._restore_session_storage(url, session_storage)
         self._setup_console_listener()
-
-        # Restore cookies and navigate back
-        if cookies:
-            self.context.add_cookies(cookies)
-        if current_url and current_url != "about:blank":
-            self.page.goto(current_url)
+        if url != "about:blank":
+            self.page.goto(url)
             self.page.wait_for_load_state("networkidle")
-
-        # Re-install action recorder on restored context if active
         if self.recording_actions:
             self._install_recorder()
+        return old
 
-        self.recording = False
-        self.recording_context = None
-        self.base_context = None
-        self._recording_output = None
-
-        return {"video": video_result}
+    def _restore_session_storage(self, url: str, entries: list) -> None:
+        parts = urllib.parse.urlsplit(url)
+        blank = f"{parts.scheme}://{parts.netloc}/__drive-browser-session-storage__"
+        self.page.route(blank, lambda route: route.fulfill(status=200, content_type="text/html", body=""))
+        self.page.goto(blank)
+        self.page.evaluate("entries => entries.forEach(([k, v]) => sessionStorage.setItem(k, v))", entries)
+        self.page.unroute(blank)
 
     # --- Action recording (for headful sessions) ---
 

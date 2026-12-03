@@ -1944,97 +1944,49 @@ class TestA11yCLI:
         mock_send.assert_called_once_with("s1", "a11y", level="AAA", severity="critical", verbose=True)
 
 
+STORAGE_JS = "[document.cookie, localStorage.getItem('l'), sessionStorage.getItem('s'), sessionStorage.length]"
+
+TICKER_HTML = "<script>window.tag = Math.random(); setInterval(() => console.log('tick ' + tag), 10);</script>"
+
+
 class TestVideoRecording:
-    """Test video recording commands on SessionServer."""
+    def test_recording_carries_cookies_and_storage(self, live, site, tmp_path):
+        url = _page(site, "/learn/", "<p>page</p>")
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.cookie = 'c=1'; localStorage.l = '2'; sessionStorage.s = '3'"})
+        expected = ["c=1", "2", "3", 1]
+        assert live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")}) == {"recording": True}
+        assert live.page.video is not None
+        assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
+        assert live.dispatch("stop_recording", {}) == {"video": str(tmp_path / "clip.webm")}
+        assert live.page.video is None
+        assert live.page.url == url
+        assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
+        assert [p.name for p in tmp_path.iterdir()] == ["clip.webm"]
+        assert (tmp_path / "clip.webm").stat().st_size > 0
 
-    def _make_server(self):
-        """Create a SessionServer with mock Playwright objects."""
-        page = MagicMock()
-        page.url = "http://localhost:8000/"
-        page.title.return_value = "Test"
-        context = MagicMock()
-        context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
-        browser = MagicMock()
-        pw = MagicMock()
-        # Set up the new_context mock to return a proper recording context
-        rec_context = MagicMock()
-        rec_page = MagicMock()
-        rec_page.url = "http://localhost:8000/"
-        rec_page.video.path.return_value = "/tmp/video123.webm"
-        rec_context.new_page.return_value = rec_page
-        rec_context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
-        browser.new_context.return_value = rec_context
-        server = SessionServer(0, pw, browser, context, page, (1280, 720))
-        return server, page, context, browser, rec_context, rec_page
-
-    def test_start_recording(self):
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        result = server.dispatch("start_recording", {"output": "/tmp/out.webm"})
-        assert result["recording"] is True
-        assert server.recording is True
-        # Should have created new context with video recording
-        browser.new_context.assert_called_once()
-        call_kwargs = browser.new_context.call_args[1]
-        assert "record_video_dir" in call_kwargs
-        # Should have copied cookies
-        rec_context.add_cookies.assert_called_once()
-        # Page should now be the recording page
-        assert server.page == rec_page
+    def test_switch_closes_the_old_page_and_keeps_its_console(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", TICKER_HTML)})
+        live.dispatch("js", {"expression": "console.log('before switch')"})
+        old_page, old_tag = live.page, live.dispatch("js", {"expression": "tag"})["result"]
+        live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")})
+        assert old_page.is_closed()
+        assert "before switch" in [m["text"] for m in live.dispatch("console", {})["console"]]
+        time.sleep(0.1)
+        new_tag = live.dispatch("js", {"expression": "tag"})["result"]
+        ticks = {m["text"] for m in live.dispatch("console", {})["console"]}
+        assert f"tick {new_tag}" in ticks
+        assert f"tick {old_tag}" not in ticks
+        live.dispatch("stop_recording", {})
 
     def test_start_recording_while_already_recording(self):
-        server, *_ = self._make_server()
+        server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), MagicMock(), (1280, 720))
         server.recording = True
-        result = server.dispatch("start_recording", {})
-        assert "error" in result
-        assert "Already recording" in result["error"]
-
-    def test_stop_recording(self, tmp_path):
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        # Start recording first
-        server.dispatch("start_recording", {"output": str(tmp_path / "out.webm")})
-
-        # Set up base_context to return a fresh page for restoration
-        restore_page = MagicMock()
-        restore_page.url = "http://localhost:8000/"
-        context.new_page.return_value = restore_page
-
-        # Create the fake video file so rename works
-        video_src = Path(rec_page.video.path.return_value)
-        video_src.parent.mkdir(parents=True, exist_ok=True)
-        video_src.write_bytes(b"fake video")
-
-        result = server.dispatch("stop_recording", {})
-        assert "video" in result
-        assert server.recording is False
-        # Recording context should be closed
-        rec_context.close.assert_called_once()
-        # Should have restored to base context
-        assert server.context == context
-        assert server.page == restore_page
+        assert server.dispatch("start_recording", {}) == {"error": "Already recording"}
 
     def test_stop_recording_when_not_recording(self):
-        server, *_ = self._make_server()
-        result = server.dispatch("stop_recording", {})
-        assert "error" in result
-        assert "Not recording" in result["error"]
-
-    def test_recording_preserves_navigation(self):
-        """After start_recording, the page should navigate to the same URL."""
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        page.url = "http://localhost:8000/dashboard"
-        server.dispatch("start_recording", {})
-        rec_page.goto.assert_called_with("http://localhost:8000/dashboard")
-
-    def test_interaction_during_recording_uses_recording_page(self):
-        """Commands during recording should operate on the recording page."""
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        server.dispatch("start_recording", {})
-        # Now click should go to rec_page (synthetic dispatch via locator)
-        server.dispatch("click", {"selector": "#btn"})
-        rec_page.locator.assert_called_once_with("#btn")
-        rec_page.locator.return_value.evaluate.assert_called_once()
-        # Original page should not be touched
-        page.locator.assert_not_called()
+        server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), MagicMock(), (1280, 720))
+        assert server.dispatch("stop_recording", {}) == {"error": "Not recording"}
 
 
 class TestActionRecording:
