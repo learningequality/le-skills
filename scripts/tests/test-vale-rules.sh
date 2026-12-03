@@ -17,6 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 INI="$REPO_ROOT/vale/.vale.ini"
 PR_INI="$REPO_ROOT/vale/pr.vale.ini"
+PR_BUDGET_INI="$REPO_ROOT/vale/pr-budget.vale.ini"
 RV_INI="$REPO_ROOT/vale/review.vale.ini"
 
 command -v vale >/dev/null 2>&1 || { echo "SKIP: vale not installed"; exit 0; }
@@ -185,6 +186,35 @@ assert_case "test count does not block" "$PR_INI" allow \
 ## AI usage
 
 Claude Code wrote the guard. Verified by `pytest` (3 passed).'
+
+LONG_PROSE="$(for i in $(seq 1 40); do printf 'the quick brown fox jumps over a lazy dog and keeps going '; done)"
+
+assert_case "over-budget PR body" "$PR_BUDGET_INI" deny \
+"## Summary
+
+$LONG_PROSE"
+
+assert_case "prose collapsed in <details> skipped by budget (PR body)" "$PR_BUDGET_INI" allow \
+"## Summary
+
+One.
+
+<details><summary>Evidence</summary>
+
+$LONG_PROSE
+
+</details>"
+
+assert_case "other PR rules still read <details>" "$PR_INI" deny \
+'## Summary
+
+One.
+
+<details><summary>Evidence</summary>
+
+The existing auth check is unchanged.
+
+</details>'
 
 echo ""
 if [ "$FAILED" = "0" ]; then
