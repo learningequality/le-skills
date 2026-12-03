@@ -73,7 +73,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **tap SELECTOR** touches the element; it needs `start --touch`, which also makes the page report a touchscreen.
 - **start --show-scrollbars** keeps Chromium's scrollbars, which headless Chromium hides: without it they measure 0 wide and are missing from screenshots.
 - **open** to a URL that matches the current one up to its `#fragment` does not reload: DOM edits and app state survive. Use **reload**.
-- **auth** cookies persist for the session's lifetime.
+- **auth** cookies persist for the session's lifetime. It waits up to 10 s for each field, errors naming one it cannot find, and errors when the sign-in form is still shown after submitting.
 - **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
 - **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.

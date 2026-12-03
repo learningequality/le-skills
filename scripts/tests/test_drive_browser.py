@@ -1458,6 +1458,11 @@ class TestA11yCommand:
 
     AXE_SOURCE = "/* axe-core */"
 
+    @pytest.fixture(autouse=True)
+    def axe_cache(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "AXE_CACHE_PATH", tmp_path / "axe-core.min.js")
+        mod.AXE_CACHE_PATH.write_text(self.AXE_SOURCE)
+
     def _make_server(self):
         """Create a SessionServer with mock Playwright objects."""
         page = MagicMock()
@@ -1470,17 +1475,6 @@ class TestA11yCommand:
         server = SessionServer(0, pw, browser, context, page, (1280, 720))
         return server, page, context, browser, pw
 
-    def test_injects_axe_core_from_cdn(self):
-        server, page, *_ = self._make_server()
-        server.dispatch("a11y", {})
-        page.add_script_tag.assert_called_once_with(url=self.AXE_CDN_URL)
-
-    def _make_csp_server(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(mod, "AXE_CACHE_PATH", tmp_path / "axe-core.min.js")
-        server, page, *_ = self._make_server()
-        page.add_script_tag.side_effect = Exception("Refused by CSP")
-        return server, page
-
     def _serve_axe_source(self):
         return patch.object(mod.urllib.request, "urlopen", return_value=io.BytesIO(self.AXE_SOURCE.encode()))
 
@@ -1492,23 +1486,32 @@ class TestA11yCommand:
         day_old = time.time() - mod.AXE_CACHE_MAX_AGE_SECONDS - 60
         os.utime(mod.AXE_CACHE_PATH, (day_old, day_old))
 
-    def test_csp_fallback_reuses_cache_within_a_day(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_injects_cached_axe_core_without_a_script_tag(self):
+        server, page, *_ = self._make_server()
+        with patch.object(mod.urllib.request, "urlopen") as fetch:
+            server.dispatch("a11y", {})
+        fetch.assert_not_called()
+        page.add_script_tag.assert_not_called()
+        assert [c.args[0] for c in page.evaluate.call_args_list] == [self.AXE_SOURCE, "axe.run()"]
+
+    def test_downloads_missing_cache_once(self):
+        mod.AXE_CACHE_PATH.unlink()
+        server, page, *_ = self._make_server()
         with self._serve_axe_source() as fetch:
             server.dispatch("a11y", {})
             server.dispatch("a11y", {})
-        fetch.assert_called_once_with(mod.AXE_CDN_URL, timeout=30)
+        fetch.assert_called_once_with(self.AXE_CDN_URL, timeout=30)
         assert self._injected_sources(page) == [self.AXE_SOURCE, self.AXE_SOURCE]
 
-    def test_csp_fallback_redownloads_cache_older_than_a_day(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_redownloads_cache_older_than_a_day(self):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with self._serve_axe_source():
             server.dispatch("a11y", {})
         assert self._injected_sources(page) == [self.AXE_SOURCE]
 
-    def test_csp_fallback_uses_stale_cache_when_offline(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_uses_stale_cache_when_offline(self, tmp_path):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with patch.object(mod.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")):
             result = server.dispatch("a11y", {})
@@ -1516,25 +1519,28 @@ class TestA11yCommand:
         assert self._injected_sources(page) == ["stale"]
         assert list(tmp_path.iterdir()) == [mod.AXE_CACHE_PATH]
 
-    def test_csp_fallback_surfaces_non_network_error_despite_stale_cache(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_surfaces_non_network_error_despite_stale_cache(self):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with patch.object(mod.urllib.request, "urlopen", side_effect=TypeError("bug")):
             result = server.dispatch("a11y", {})
         assert "error" in result
         assert self._injected_sources(page) == []
 
-    def test_csp_fallback_interrupted_download_leaves_no_cache(self, tmp_path, monkeypatch):
-        server, _ = self._make_csp_server(tmp_path, monkeypatch)
+    def test_interrupted_download_leaves_no_cache(self, tmp_path):
+        mod.AXE_CACHE_PATH.unlink()
+        server, _, *_ = self._make_server()
         with patch.object(mod.urllib.request, "urlopen", side_effect=http.client.IncompleteRead(b"")):
             result = server.dispatch("a11y", {})
         assert "error" in result
         assert list(tmp_path.iterdir()) == []
 
-    def test_runs_axe_core(self):
-        server, page, *_ = self._make_server()
-        server.dispatch("a11y", {})
-        page.evaluate.assert_called_once_with("axe.run()")
+    def test_csp_page_logs_no_error(self, live, site):
+        mod.AXE_CACHE_PATH.write_text("window.axe = {run: async () => ({violations: []})}")
+        url = _page(site, "/", "<p>strict</p>", {"Content-Security-Policy": "script-src 'self'"})
+        live.dispatch("open", {"url": url})
+        assert live.dispatch("a11y", {}) == {"url": url, "violations_count": 0, "violations": []}
+        assert live.dispatch("console", {})["console"] == []
 
     def test_compact_output_structure(self):
         server, page, *_ = self._make_server()
@@ -2504,6 +2510,44 @@ class TestUserInput:
         mock_send.assert_called_once_with(
             "s1", "drag", source="#a", target="#b", frame=None, scope=None, snapshot="full"
         )
+
+
+def test_console_returns_messages_logged_after_the_last_command(live, site):
+    live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+    live.dispatch("js", {"expression": "setTimeout(() => console.log('late'), 50)"})
+    time.sleep(0.3)
+    assert [m["text"] for m in live.dispatch("console", {})["console"]] == ["late"]
+
+
+TWO_STEP_LOGIN = """
+<form onsubmit="event.preventDefault(); if (pw.value === 'right') document.body.innerHTML = '<p>home</p>'">
+  <input name="username">
+  <button type="button" class="login-btn" onclick="setTimeout(() => { step2.hidden = false }, 1200)">Next</button>
+  <div id="step2" hidden><input type="password" id="pw"><button type="submit">Sign in</button></div>
+</form>
+"""
+
+
+class TestAuth:
+    @pytest.fixture(autouse=True)
+    def short_timeout(self, monkeypatch):
+        monkeypatch.setattr(mod, "AUTH_TIMEOUT_MS", 2000)
+
+    def _auth(self, live, url, password="right"):
+        return live.dispatch("auth", {"auth_url": url, "username": "u", "password": password, "snapshot": "none"})
+
+    def test_two_step_waits_for_the_password_field(self, live, site):
+        url = _page(site, "/login", TWO_STEP_LOGIN)
+        assert self._auth(live, url) == {"authenticated": url}
+        assert live.dispatch("text", {"selector": "p"})["text"] == "home"
+
+    def test_form_still_shown_after_submit_errors(self, live, site):
+        url = _page(site, "/login", TWO_STEP_LOGIN)
+        assert "sign-in form still shown" in self._auth(live, url, password="wrong")["error"]
+
+    def test_missing_field_is_named(self, live, site):
+        url = _page(site, "/login", "<p>maintenance</p>")
+        assert "no username field" in self._auth(live, url)["error"]
 
 
 class TestBatchCommand:

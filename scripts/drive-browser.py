@@ -95,6 +95,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 try:
+    from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -104,92 +105,57 @@ except ImportError:
     sys.exit(1)
 
 
-def authenticate(page, auth_url: str, username: str, password: str):
-    """Navigate to auth URL and log in.
+AUTH_TIMEOUT_MS = 10000
+USERNAME_SELECTORS = [
+    "#username input",
+    'input[name="username"]',
+    'input[name="email"]',
+    'input[type="email"]',
+    "#id_username",
+    "#email",
+]
+PASSWORD_SELECTORS = ["#password input", 'input[name="password"]', 'input[type="password"]', "#id_password"]
+SUBMIT_SELECTORS = ['button[type="submit"]', 'input[type="submit"]', "#login-button", ".login-button"]
+NEXT_SELECTORS = [".login-btn", 'button:has-text("Next")']
 
-    Supports both single-step and two-step (Vue.js style) login flows.
-    """
+
+def _visible(page, selectors: list[str]):
+    for selector in selectors:
+        locator = page.locator(selector).first
+        if locator.is_visible():
+            return selector, locator
+    return None
+
+
+def _wait_visible(page, selectors: list[str], what: str):
+    deadline = time.monotonic() + AUTH_TIMEOUT_MS / 1000
+    while not (found := _visible(page, selectors)):
+        if time.monotonic() > deadline:
+            raise ValueError(f"auth found no {what} at {page.url} within {AUTH_TIMEOUT_MS} ms; tried {selectors}")
+        page.wait_for_timeout(100)
+    return found
+
+
+def authenticate(page, auth_url: str, username: str, password: str):
+    """Log in through a single-step or two-step (username, Next, password) form."""
     page.goto(auth_url)
     page.wait_for_load_state("networkidle")
-
-    # Wait for Vue/React to render
-    page.wait_for_timeout(1000)
-
-    # Common login form patterns (order matters - more specific first)
-    username_selectors = [
-        "#username input",
-        'input[name="username"]',
-        'input[name="email"]',
-        'input[type="email"]',
-        "#id_username",
-        "#email",
-    ]
-    password_selectors = ["#password input", 'input[name="password"]', 'input[type="password"]', "#id_password"]
-    submit_selectors = ['button[type="submit"]', 'input[type="submit"]', "#login-button", ".login-button"]
-    next_selectors = [".login-btn", 'button:has-text("Next")', 'button:has-text("next")']
-
-    # Find and fill username
-    username_filled = False
-    for selector in username_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.fill(username)
-                username_filled = True
-                break
-        except Exception:
-            continue
-
-    if not username_filled:
-        return  # No username field found
-
-    # Check if password field is visible (single-step login)
-    password_visible = False
-    for selector in password_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                password_visible = True
-                break
-        except Exception:
-            continue
-
-    # Two-step login: click Next button first
-    if not password_visible:
-        for selector in next_selectors:
-            try:
-                locator = page.locator(selector).first
-                if locator.is_visible():
-                    locator.click()
-                    # Wait for password form to appear
-                    page.wait_for_timeout(1000)
-                    break
-            except Exception:
-                continue
-
-    # Find and fill password
-    for selector in password_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.fill(password)
-                break
-        except Exception:
-            continue
-
-    # Submit
-    for selector in submit_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.click()
-                break
-        except Exception:
-            continue
-
-    # Wait for navigation
+    _wait_visible(page, USERNAME_SELECTORS, "username field")[1].fill(username)
+    selector, field = _wait_visible(page, PASSWORD_SELECTORS + NEXT_SELECTORS, "password field or Next button")
+    if selector in NEXT_SELECTORS:
+        field.click()
+        selector, field = _wait_visible(page, PASSWORD_SELECTORS, "password field after Next")
+    field.fill(password)
+    submit = _visible(page, SUBMIT_SELECTORS)
+    if submit:
+        submit[1].click()
+    else:
+        field.press("Enter")
     page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(1000)
+    try:
+        page.wait_for_selector(selector, state="hidden", timeout=AUTH_TIMEOUT_MS)
+    except PlaywrightTimeout:
+        raise ValueError(f"sign-in form still shown at {page.url} after submitting; check the credentials") from None
 
 
 def execute_actions(page, actions: list, pace: int = 0):
@@ -1411,6 +1377,11 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         the agent then read into context — measured at 331 screenshots across
         one week of QA runs, 268 of them read back (80%).
         """
+        # Sync Playwright dispatches page events only while an API call is in flight.
+        try:
+            self.page.evaluate("0")
+        except PlaywrightError:
+            pass
         return {"url": self.page.url, **self._drain_console(level, keep)}
 
     def cmd_frames(self) -> dict:
@@ -1457,14 +1428,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         return {"result": results}
 
     def _inject_axe(self) -> None:
-        """Inject axe-core into the page, handling CSP restrictions."""
-        try:
-            self.page.add_script_tag(url=AXE_CDN_URL)
-            return
-        except Exception:
-            pass  # CSP or network blocked CDN — fall back to inline injection
-
-        # Download and cache axe-core locally, then inject via evaluate()
+        """Inject the cached axe-core with evaluate, which the page's CSP does not govern."""
         if not AXE_CACHE_PATH.exists() or time.time() - AXE_CACHE_PATH.stat().st_mtime > AXE_CACHE_MAX_AGE_SECONDS:
             AXE_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp_name = tempfile.mkstemp(dir=AXE_CACHE_PATH.parent, suffix=".part")
