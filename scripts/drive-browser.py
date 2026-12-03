@@ -2,9 +2,12 @@
 """
 Drive a browser using Playwright via persistent sessions.
 
+A session name is scoped to the caller's git worktree, else its directory; --session defaults to
+DRIVE_BROWSER_SESSION, else the worktree's name. A relative --output resolves against the caller's directory.
+
 Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
-        [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
+        [--touch] [--show-scrollbars] [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
         [--remote browserstack] [--os OS] [--os-version V]
     ./drive-browser.py start --session ID --device NAME [--browser chrome|safari|samsung] [--os-version V]
     ./drive-browser.py stop --session ID
@@ -13,12 +16,16 @@ Session lifecycle:
 Navigation & interaction (FRAME = frame name or URL substring, see `frames`).
 Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
+    ./drive-browser.py reload --session ID [--timeout MS] [--no-wait-for-idle]
     ./drive-browser.py click --session ID SELECTOR [--native] [--frame FRAME]
     ./drive-browser.py fill --session ID SELECTOR VALUE [--frame FRAME]
     ./drive-browser.py hover --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py press --session ID KEY [KEY ...]
     ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
+    ./drive-browser.py scroll --session ID [SELECTOR | --container SEL] --wheel DY [--frame FRAME]
+    ./drive-browser.py drag --session ID SOURCE TARGET [--frame FRAME]
+    ./drive-browser.py tap --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
     ./drive-browser.py swipe --session ID [SELECTOR] [--dx PX] [--dy PX]
     ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
@@ -60,6 +67,7 @@ from __future__ import annotations
 import argparse
 import base64
 import difflib
+import hashlib
 import http.client
 import http.server
 import importlib.metadata
@@ -78,6 +86,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import Counter
@@ -86,6 +95,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 try:
+    from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -95,92 +105,57 @@ except ImportError:
     sys.exit(1)
 
 
-def authenticate(page, auth_url: str, username: str, password: str):
-    """Navigate to auth URL and log in.
+AUTH_TIMEOUT_MS = 10000
+USERNAME_SELECTORS = [
+    "#username input",
+    'input[name="username"]',
+    'input[name="email"]',
+    'input[type="email"]',
+    "#id_username",
+    "#email",
+]
+PASSWORD_SELECTORS = ["#password input", 'input[name="password"]', 'input[type="password"]', "#id_password"]
+SUBMIT_SELECTORS = ['button[type="submit"]', 'input[type="submit"]', "#login-button", ".login-button"]
+NEXT_SELECTORS = [".login-btn", 'button:has-text("Next")']
 
-    Supports both single-step and two-step (Vue.js style) login flows.
-    """
+
+def _visible(page, selectors: list[str]):
+    for selector in selectors:
+        locator = page.locator(selector).first
+        if locator.is_visible():
+            return selector, locator
+    return None
+
+
+def _wait_visible(page, selectors: list[str], what: str):
+    deadline = time.monotonic() + AUTH_TIMEOUT_MS / 1000
+    while not (found := _visible(page, selectors)):
+        if time.monotonic() > deadline:
+            raise ValueError(f"auth found no {what} at {page.url} within {AUTH_TIMEOUT_MS} ms; tried {selectors}")
+        page.wait_for_timeout(100)
+    return found
+
+
+def authenticate(page, auth_url: str, username: str, password: str):
+    """Log in through a single-step or two-step (username, Next, password) form."""
     page.goto(auth_url)
     page.wait_for_load_state("networkidle")
-
-    # Wait for Vue/React to render
-    page.wait_for_timeout(1000)
-
-    # Common login form patterns (order matters - more specific first)
-    username_selectors = [
-        "#username input",
-        'input[name="username"]',
-        'input[name="email"]',
-        'input[type="email"]',
-        "#id_username",
-        "#email",
-    ]
-    password_selectors = ["#password input", 'input[name="password"]', 'input[type="password"]', "#id_password"]
-    submit_selectors = ['button[type="submit"]', 'input[type="submit"]', "#login-button", ".login-button"]
-    next_selectors = [".login-btn", 'button:has-text("Next")', 'button:has-text("next")']
-
-    # Find and fill username
-    username_filled = False
-    for selector in username_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.fill(username)
-                username_filled = True
-                break
-        except Exception:
-            continue
-
-    if not username_filled:
-        return  # No username field found
-
-    # Check if password field is visible (single-step login)
-    password_visible = False
-    for selector in password_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                password_visible = True
-                break
-        except Exception:
-            continue
-
-    # Two-step login: click Next button first
-    if not password_visible:
-        for selector in next_selectors:
-            try:
-                locator = page.locator(selector).first
-                if locator.is_visible():
-                    locator.click()
-                    # Wait for password form to appear
-                    page.wait_for_timeout(1000)
-                    break
-            except Exception:
-                continue
-
-    # Find and fill password
-    for selector in password_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.fill(password)
-                break
-        except Exception:
-            continue
-
-    # Submit
-    for selector in submit_selectors:
-        try:
-            locator = page.locator(selector).first
-            if locator.is_visible():
-                locator.click()
-                break
-        except Exception:
-            continue
-
-    # Wait for navigation
+    _wait_visible(page, USERNAME_SELECTORS, "username field")[1].fill(username)
+    selector, field = _wait_visible(page, PASSWORD_SELECTORS + NEXT_SELECTORS, "password field or Next button")
+    if selector in NEXT_SELECTORS:
+        field.click()
+        selector, field = _wait_visible(page, PASSWORD_SELECTORS, "password field after Next")
+    field.fill(password)
+    submit = _visible(page, SUBMIT_SELECTORS)
+    if submit:
+        submit[1].click()
+    else:
+        field.press("Enter")
     page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(1000)
+    try:
+        page.wait_for_selector(selector, state="hidden", timeout=AUTH_TIMEOUT_MS)
+    except PlaywrightTimeout:
+        raise ValueError(f"sign-in form still shown at {page.url} after submitting; check the credentials") from None
 
 
 def execute_actions(page, actions: list, pace: int = 0):
@@ -283,7 +258,7 @@ RECORDER_JS = """
     var text = el.textContent.trim();
     if (['a','button','label','th','td','li','span','h1','h2','h3','h4','h5','h6'].includes(tag)
         && text.length > 0 && text.length <= 40 && !text.includes('\\n')) {
-      return 'text=' + text;
+      return 'text="' + text.replace(/"/g, '\\\\"') + '"';
     }
     // 7. CSS path fallback
     var path = [];
@@ -477,7 +452,7 @@ _SNAPSHOT_LIB_JS = """
 
     function isVisible(el) {
         const s = getComputedStyle(el);
-        return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+        return s.display !== 'none' && s.visibility !== 'hidden' && (s.opacity !== '0' || el.tagName === 'INPUT');
     }
 
     function bestSelector(el, name) {
@@ -486,7 +461,7 @@ _SNAPSHOT_LIB_JS = """
         if (el.id) return '#' + CSS.escape(el.id);
         const a = el.getAttribute('aria-label');
         if (a) return '[aria-label="' + a.replace(/"/g, '\\\\"') + '"]';
-        if (name && name.length <= 50) return 'text=' + name;
+        if (name && name.length <= 50) return 'text="' + name.replace(/"/g, '\\\\"') + '"';
         return null;
     }
 
@@ -502,6 +477,8 @@ _SNAPSHOT_LIB_JS = """
         }
         const aria = el.getAttribute('aria-label');
         if (aria) return aria.trim();
+        const labelled = [...(el.labels || [])].map(l => l.textContent.trim()).join(' ');
+        if (labelled) return labelled;
         if (el.tagName === 'IMG' && el.alt) return el.alt.trim();
         const placeholder = el.getAttribute('placeholder');
         if (placeholder) return placeholder.trim();
@@ -597,6 +574,13 @@ PAGE_SNAPSHOT_JS = (
 FOCUS_JS = "() => {" + _SNAPSHOT_LIB_JS + "    return focusLine();\n}"
 
 VIEWPORT_JS = "() => ({width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio})"
+
+NEXT_FRAME_JS = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+FLUSH_TIMERS_JS = "() => new Promise(r => setTimeout(r, 0))"
+
+DRAG_STEPS = 20
+# Measured on SortableJS 1.15 native lists: releasing under 30 ms after the last move drops the item one place short.
+DRAG_HOLD_MS = 100
 
 SNAPSHOT_MODES = ["full", "diff", "focus", "none"]
 
@@ -928,12 +912,29 @@ BROWSERSTACK_LOCAL_PLATFORMS = {
 TUNNEL_READY = "You can now access your local server(s)"
 
 
+def _worktree() -> Path:
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        top = ""
+    return Path(top or os.getcwd()).resolve()
+
+
+def _session_dir(session_id: str) -> Path:
+    worktree = _worktree()
+    namespace = f"{worktree.name}-{hashlib.sha256(str(worktree).encode()).hexdigest()[:12]}"
+    return SESSIONS_DIR / namespace / session_id
+
+
 def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None, browser: dict | None = None) -> Path:
     """Write session state to disk."""
-    session_dir = SESSIONS_DIR / session_id
+    session_dir = _session_dir(session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
     state = {
         "session_id": session_id,
+        "worktree": str(_worktree()),
         "pid": pid,
         "port": port,
         "cdp_port": cdp_port,
@@ -947,7 +948,7 @@ def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = Non
 
 def _load_state(session_id: str) -> dict | None:
     """Load session state from disk. Returns None if not found."""
-    state_file = SESSIONS_DIR / session_id / "state.json"
+    state_file = _session_dir(session_id) / "state.json"
     if not state_file.exists():
         return None
     return json.loads(state_file.read_text())
@@ -955,30 +956,26 @@ def _load_state(session_id: str) -> dict | None:
 
 def _remove_state(session_id: str):
     """Remove session state from disk."""
-    session_dir = SESSIONS_DIR / session_id
+    session_dir = _session_dir(session_id)
     state_file = session_dir / "state.json"
     if state_file.exists():
         state_file.unlink()
     for log in ("daemon.log", "tunnel.log"):
         (session_dir / log).unlink(missing_ok=True)
-    # Remove directory if empty
-    try:
-        session_dir.rmdir()
-    except OSError:
-        pass
+    for empty in (session_dir, session_dir.parent):
+        try:
+            empty.rmdir()
+        except OSError:
+            break
 
 
 def _list_sessions() -> list[dict]:
-    """List all sessions with state files, annotated with liveness."""
-    if not SESSIONS_DIR.exists():
-        return []
+    """List every worktree's sessions with state files, annotated with liveness."""
     sessions = []
-    for session_dir in sorted(SESSIONS_DIR.iterdir()):
-        state_file = session_dir / "state.json"
-        if state_file.exists():
-            state = json.loads(state_file.read_text())
-            state["alive"] = _is_process_alive(state["pid"])
-            sessions.append(state)
+    for state_file in sorted(SESSIONS_DIR.glob("*/*/state.json")):
+        state = json.loads(state_file.read_text())
+        state["alive"] = _is_process_alive(state["pid"])
+        sessions.append(state)
     return sessions
 
 
@@ -1001,21 +998,17 @@ def _is_port_available(port: int) -> bool:
             return False
 
 
-def _find_available_port(start: int = 9222) -> int:
-    """Find the first available port starting from `start`."""
+def _find_available_port(start: int = 9222, avoid: int | None = None) -> int:
+    """Find the first available port starting from `start`, other than `avoid`."""
     for port in range(start, start + 100):
-        if _is_port_available(port):
+        if port != avoid and _is_port_available(port):
             return port
     raise RuntimeError(f"No available port found in range {start}-{start + 99}")
 
 
 def _get_session_id(args) -> str:
-    """Get session ID from args or DRIVE_BROWSER_SESSION env var."""
-    session_id = getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION")
-    if not session_id:
-        print("Error: --session ID required (or set DRIVE_BROWSER_SESSION)", file=sys.stderr)
-        sys.exit(1)
-    return session_id
+    """Session name from --session, DRIVE_BROWSER_SESSION, else the worktree's name."""
+    return getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION") or _worktree().name or "default"
 
 
 def _send_command(session_id: str, command: str, **args) -> dict:
@@ -1114,17 +1107,27 @@ class ConsoleBuffer:
 class SessionServer(ConsoleBuffer, http.server.HTTPServer):
     """HTTP server that owns a Playwright browser and dispatches commands."""
 
-    def __init__(self, port: int, playwright, browser, context, page, viewport: tuple, browser_info: dict = None):
+    def __init__(
+        self,
+        port: int,
+        playwright,
+        browser,
+        context,
+        page,
+        viewport: tuple,
+        browser_info: dict = None,
+        has_touch: bool = False,
+    ):
         self.pw = playwright
         self.browser = browser
         self.context = context
         self.page = page
         self.viewport = viewport
         self.browser_info = browser_info
+        self.has_touch = has_touch
         self.console_messages: list[dict] = []
         self.recording = False
-        self.recording_context = None
-        self.base_context = None
+        self._recording_output: str | None = None
         self.recording_actions = False
         self._record_output: str | None = None
         self._accumulated_actions: list[dict] = []
@@ -1134,7 +1137,6 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def _setup_console_listener(self):
         """Attach console message listener to current page."""
-        self.console_messages.clear()
         self.page.on(
             "console",
             lambda msg: self.console_messages.append({"type": msg.type, "text": msg.text, "location": msg.location}),
@@ -1215,12 +1217,19 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
     ) -> dict:
         """Navigate to a URL."""
         self._drain_recorded_actions()
-        goto_kwargs = {}
-        if timeout is not None:
-            goto_kwargs["timeout"] = timeout
-        self.page.goto(url, **goto_kwargs)
-        wait_state = "domcontentloaded" if no_wait_for_idle else "networkidle"
-        self.page.wait_for_load_state(wait_state)
+        self.page.goto(url, **({} if timeout is None else {"timeout": timeout}))
+        return self._loaded(no_wait_for_idle, scope, snapshot)
+
+    def cmd_reload(
+        self, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        """Reload the current page, which `open` does not do when only the URL's fragment differs."""
+        self._drain_recorded_actions()
+        self.page.reload(**({} if timeout is None else {"timeout": timeout}))
+        return self._loaded(no_wait_for_idle, scope, snapshot)
+
+    def _loaded(self, no_wait_for_idle: bool, scope: str, snapshot: str) -> dict:
+        self.page.wait_for_load_state("domcontentloaded" if no_wait_for_idle else "networkidle")
         return {"url": self.page.url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_click(
@@ -1251,6 +1260,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         steps = []
         for key in keys:
             self.page.keyboard.press(key)
+            self.page.evaluate(FLUSH_TIMERS_JS)
             steps.append({"key": key, "focus": self.page.evaluate(FOCUS_JS)})
         result = self._snapshot(scope=scope, snapshot=snapshot)
         result.pop("focus", None)
@@ -1262,13 +1272,23 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         container: str = None,
         top: int = None,
         by: int = None,
+        wheel: int = None,
         frame: str = None,
         scope: str = None,
         snapshot: str = "full",
     ) -> dict:
-        """Scroll an element into view, or scroll within a container."""
+        """Scroll an element into view, scroll within a container, or turn the mouse wheel."""
         target = self._target(frame)
-        if container:
+        if wheel is not None:
+            if not hasattr(self.page.mouse, "wheel"):
+                raise ValueError("scroll --wheel needs Playwright 1.15 or newer: Chromium 96+, Firefox 92+")
+            pointed = container or selector
+            self.page.mouse.move(*(self._centre(target, pointed) if pointed else (v / 2 for v in self.viewport)))
+            self.page.mouse.wheel(0, wheel)
+            # Playwright's mouse.wheel returns before the scroll it causes is applied.
+            self.page.evaluate(NEXT_FRAME_JS)
+            result = {"wheel": wheel, "at": pointed}
+        elif container:
             if by is not None:
                 target.locator(container).evaluate(f"el => el.scrollTop += {by}")
                 result = {"scrolled": container, "by": by}
@@ -1286,6 +1306,33 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_swipe(self, selector: str = None, dx: int = 0, dy: int = 0) -> dict:
         raise ValueError(SWIPE_NEEDS_DEVICE)
+
+    @staticmethod
+    def _centre(target, selector: str) -> tuple[float, float]:
+        locator = target.locator(selector).first
+        locator.scroll_into_view_if_needed()
+        box = locator.bounding_box()
+        if box is None:
+            raise ValueError(f"{selector!r} is not visible")
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    def cmd_drag(self, source: str, target: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+        """Press the mouse on SOURCE, move to TARGET in steps, and release it there."""
+        where = self._target(frame)
+        self.page.mouse.move(*self._centre(where, source))
+        self.page.mouse.down()
+        self.page.mouse.move(*self._centre(where, target), steps=DRAG_STEPS)
+        self.page.wait_for_timeout(DRAG_HOLD_MS)
+        self.page.mouse.up()
+        return {"dragged": source, "to": target, **self._snapshot(where, scope, snapshot, frame)}
+
+    def cmd_tap(self, selector: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+        """Tap an element with a touch."""
+        if not self.has_touch:
+            raise ValueError("tap needs a session started with --touch")
+        where = self._target(frame)
+        where.tap(selector)
+        return {"tapped": selector, **self._snapshot(where, scope, snapshot, frame)}
 
     def cmd_resize(self, width: int, height: int, scope: str = None, snapshot: str = "full") -> dict:
         """Resize the viewport without restarting the session."""
@@ -1315,9 +1362,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
         """Take a screenshot."""
-        if output is None:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output = f"capture_{timestamp}.png"
+        output = os.path.abspath(output or f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
         self.page.screenshot(path=output, full_page=full_page)
         return {
             "screenshot": output,
@@ -1336,6 +1381,11 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         the agent then read into context — measured at 331 screenshots across
         one week of QA runs, 268 of them read back (80%).
         """
+        # Sync Playwright dispatches page events only while an API call is in flight.
+        try:
+            self.page.evaluate("0")
+        except PlaywrightError:
+            pass
         return {"url": self.page.url, **self._drain_console(level, keep)}
 
     def cmd_frames(self) -> dict:
@@ -1382,14 +1432,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         return {"result": results}
 
     def _inject_axe(self) -> None:
-        """Inject axe-core into the page, handling CSP restrictions."""
-        try:
-            self.page.add_script_tag(url=AXE_CDN_URL)
-            return
-        except Exception:
-            pass  # CSP or network blocked CDN — fall back to inline injection
-
-        # Download and cache axe-core locally, then inject via evaluate()
+        """Inject the cached axe-core with evaluate, which the page's CSP does not govern."""
         if not AXE_CACHE_PATH.exists() or time.time() - AXE_CACHE_PATH.stat().st_mtime > AXE_CACHE_MAX_AGE_SECONDS:
             AXE_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp_name = tempfile.mkstemp(dir=AXE_CACHE_PATH.parent, suffix=".part")
@@ -1475,95 +1518,62 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         return {"authenticated": auth_url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_start_recording(self, output: str = None) -> dict:
-        """Start video recording by creating a new context with video enabled."""
+        """Start video recording: re-open the page in a new context that records video."""
         if self.recording:
             return {"error": "Already recording"}
-
-        # Save current state
-        current_url = self.page.url
-        cookies = self.context.cookies()
-        # Remember desired output path
-        self._recording_output = output
-
-        # Save reference to base context
-        self.base_context = self.context
-
-        # Create recording context
-        video_dir = Path(output).parent if output else Path(".")
+        video_dir = Path(output).parent if output else Path.cwd()
         video_dir.mkdir(parents=True, exist_ok=True)
-        self.recording_context = self.browser.new_context(
-            viewport={"width": self.viewport[0], "height": self.viewport[1]},
-            record_video_dir=str(video_dir),
-            record_video_size={"width": self.viewport[0], "height": self.viewport[1]},
-        )
-        # Restore cookies
-        if cookies:
-            self.recording_context.add_cookies(cookies)
-
-        # Switch to recording context
-        self.context = self.recording_context
-        self.page = self.context.new_page()
-        self._setup_console_listener()
-
-        # Navigate to where we were
-        if current_url and current_url != "about:blank":
-            self.page.goto(current_url)
-            self.page.wait_for_load_state("networkidle")
-
-        # Re-install action recorder on new context if active
-        if self.recording_actions:
-            self._install_recorder()
-
+        size = {"width": self.viewport[0], "height": self.viewport[1]}
+        self._switch_context(record_video_dir=str(video_dir), record_video_size=size)
+        self._recording_output = output
         self.recording = True
         return {"recording": True}
 
     def cmd_stop_recording(self) -> dict:
-        """Stop video recording and return the video path."""
+        """Stop video recording: re-open the page in a new context without video, and return the video path."""
         if not self.recording:
             return {"error": "Not recording"}
+        video = Path(self._switch_context().video.path())
+        if self._recording_output:
+            video = Path(shutil.move(video, self._recording_output))
+        self.recording = False
+        self._recording_output = None
+        return {"video": str(video)}
 
-        # Save current state before closing recording context
-        current_url = self.page.url
-        cookies = self.recording_context.cookies()
+    def _switch_context(self, **video):
+        """Playwright records video per context, so starting or stopping it takes a new context."""
+        self._drain_recorded_actions()
+        old = self.page
+        url = old.url
+        web = urllib.parse.urlsplit(url).scheme in ("http", "https")
+        session_storage = old.evaluate("() => Object.entries(sessionStorage)") if web else []
+        storage_state = self.context.storage_state()
+        self.context.close()
 
-        # Get video path before closing
-        video_path = self.page.video.path()
-
-        # Close recording context (finalizes video file)
-        self.recording_context.close()
-
-        # Rename video if output was specified
-        output = getattr(self, "_recording_output", None)
-        if output and video_path:
-            output_path = Path(output)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            Path(video_path).rename(output_path)
-            video_result = str(output_path)
-        else:
-            video_result = str(video_path)
-
-        # Restore base context
-        self.context = self.base_context
+        self.context = self.browser.new_context(
+            viewport={"width": self.viewport[0], "height": self.viewport[1]},
+            has_touch=self.has_touch,
+            storage_state=storage_state,
+            **video,
+        )
         self.page = self.context.new_page()
+        if session_storage:
+            self._restore_session_storage(url, session_storage)
         self._setup_console_listener()
-
-        # Restore cookies and navigate back
-        if cookies:
-            self.context.add_cookies(cookies)
-        if current_url and current_url != "about:blank":
-            self.page.goto(current_url)
+        if url != "about:blank":
+            self.page.goto(url)
             self.page.wait_for_load_state("networkidle")
-
-        # Re-install action recorder on restored context if active
         if self.recording_actions:
             self._install_recorder()
+        return old
 
-        self.recording = False
-        self.recording_context = None
-        self.base_context = None
-        self._recording_output = None
-
-        return {"video": video_result}
+    def _restore_session_storage(self, url: str, entries: list) -> None:
+        parts = urllib.parse.urlsplit(url)
+        blank = f"{parts.scheme}://{parts.netloc}/__drive-browser-session-storage__"
+        self.page.route(blank, lambda route: route.fulfill(status=200, content_type="text/html", body=""))
+        self.page.goto(blank)
+        self.page.evaluate("entries => entries.forEach(([k, v]) => sessionStorage.setItem(k, v))", entries)
+        self.page.unroute(blank)
 
     # --- Action recording (for headful sessions) ---
 
@@ -1782,11 +1792,19 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
     def cmd_open(
         self, url: str, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
     ) -> dict:
+        return self._navigate(lambda: self.driver.get(url), timeout, scope)
+
+    def cmd_reload(
+        self, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        return self._navigate(self.driver.refresh, timeout, scope)
+
+    def _navigate(self, go, timeout: int | None, scope: str | None) -> dict:
         self._unsupported(scope=scope)
         if timeout is not None:
             self.driver.set_page_load_timeout(timeout / 1000)
         self._collect_console()
-        self.driver.get(url)
+        go()
         self._install_console_shim()
         page = self._page()
         return {"url": page["url"], "page": page}
@@ -1820,8 +1838,7 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
         self._unsupported(full_page=full_page)
-        if output is None:
-            output = f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        output = os.path.abspath(output or f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
         if not self.driver.save_screenshot(output):
             raise RuntimeError(f"Could not write {output}")
         self._collect_console()
@@ -1988,7 +2005,7 @@ def _serve_browserstack(session_id: str, port: int, width: int, height: int, tar
     tunnel = None
     if not local_id:
         local_id = f"drive-browser-{session_id}-{os.getpid()}"
-        tunnel = _start_tunnel(credentials[1], local_id, SESSIONS_DIR / session_id / "tunnel.log")
+        tunnel = _start_tunnel(credentials[1], local_id, _session_dir(session_id) / "tunnel.log")
     server = None
     try:
         server = BrowserStackServer(
@@ -2020,22 +2037,26 @@ def _serve(
     cdp_port: int = None,
     engine: str = "chromium",
     expect_version: str = None,
+    touch: bool = False,
+    show_scrollbars: bool = False,
 ):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
-    launch_args = [f"--remote-debugging-port={cdp_port}"] if cdp_port else []
+    launch = {"headless": not headful, "args": [f"--remote-debugging-port={cdp_port}"] if cdp_port else []}
+    if show_scrollbars:
+        launch["ignore_default_args"] = ["--hide-scrollbars"]
     pw = sync_playwright().start()
     try:
-        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(**launch)
     except Exception:
         pw.stop()
         _ensure_browser(engine)
         pw = sync_playwright().start()
-        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(**launch)
     if expect_version and version_key(engine, browser.version) != expect_version:
         browser.close()
         pw.stop()
         sys.exit(f"Error: requested {engine} {expect_version} but launched {browser.version}")
-    context = browser.new_context(viewport={"width": width, "height": height})
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch)
     page = context.new_page()
 
     browser_info = {
@@ -2043,7 +2064,9 @@ def _serve(
         "version": browser.version,
         "playwright": importlib.metadata.version("playwright"),
     }
-    server = SessionServer(port, pw, browser, context, page, (width, height), browser_info=browser_info)
+    server = SessionServer(
+        port, pw, browser, context, page, (width, height), browser_info=browser_info, has_touch=touch
+    )
     try:
         server.serve_forever()
     finally:
@@ -2093,6 +2116,8 @@ def session_start(
     os_name: str = None,
     os_version: str = None,
     device: str = None,
+    touch: bool = False,
+    show_scrollbars: bool = False,
 ):
     """Start a new session daemon."""
     # Check for existing session
@@ -2105,13 +2130,17 @@ def session_start(
         _remove_state(session_id)
 
     engine = browser or "chromium"
-    if cdp_port is not None and (engine != "chromium" or device):
-        print("Error: --cdp-port needs --browser chromium", file=sys.stderr)
-        sys.exit(1)
+    for flag, given in (("--cdp-port", cdp_port is not None), ("--show-scrollbars", show_scrollbars)):
+        if given and (engine != "chromium" or device):
+            print(f"Error: {flag} needs --browser chromium", file=sys.stderr)
+            sys.exit(1)
     try:
         pinned, target = plan_session(engine, version, remote, os_name, os_version, device, browser)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    if target and touch:
+        print("Error: --touch needs a local browser; a --device session is already touch", file=sys.stderr)
         sys.exit(1)
     if target:
         engine = target.browser
@@ -2140,7 +2169,7 @@ def session_start(
         python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
 
     if port is None:
-        port = _find_available_port()
+        port = _find_available_port(avoid=cdp_port)
     elif not _is_port_available(port):
         print(f"Error: Port {port} is already in use", file=sys.stderr)
         sys.exit(1)
@@ -2148,8 +2177,7 @@ def session_start(
         print(f"Error: CDP port {cdp_port} is already in use", file=sys.stderr)
         sys.exit(1)
 
-    # Ensure log directory exists
-    log_dir = SESSIONS_DIR / session_id
+    log_dir = _session_dir(session_id)
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "daemon.log"
 
@@ -2172,6 +2200,10 @@ def session_start(
         cmd.append("--headful")
     if cdp_port is not None:
         cmd.extend(["--cdp-port", str(cdp_port)])
+    if touch:
+        cmd.append("--touch")
+    if show_scrollbars:
+        cmd.append("--show-scrollbars")
     if pinned:
         cmd.extend(["--expect-version", version_key(engine, version)])
     if target:
@@ -2330,13 +2362,21 @@ def main():
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    def _add_session_arg(p):
+        p.add_argument(
+            "--session",
+            help="Session name, scoped to this worktree (default: DRIVE_BROWSER_SESSION, else the worktree's name)",
+        )
+
     # Action recording subcommands
     record_parser = subparsers.add_parser("record", help="Start recording user actions in the session")
-    record_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
-    record_parser.add_argument("--output", "-o", help="Output JSON file path for recorded actions")
+    _add_session_arg(record_parser)
+    record_parser.add_argument(
+        "--output", "-o", type=os.path.abspath, help="Output JSON file path for recorded actions"
+    )
 
     stop_rec_actions_parser = subparsers.add_parser("stop-record", help="Stop recording user actions")
-    stop_rec_actions_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(stop_rec_actions_parser)
 
     # Detect-servers subcommand
     detect_parser = subparsers.add_parser("detect-servers", help="Check common localhost ports for active dev servers")
@@ -2346,7 +2386,7 @@ def main():
 
     # Session lifecycle subcommands
     start_parser = subparsers.add_parser("start", help="Start a persistent browser session")
-    start_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(start_parser)
     start_parser.add_argument("--port", type=int, help="Port for session daemon (auto-assigned if omitted)")
     start_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
     start_parser.add_argument("--height", type=int, default=720, help="Viewport height")
@@ -2371,16 +2411,16 @@ def main():
     start_parser.add_argument("--os", dest="os_name", help="BrowserStack OS, e.g. Windows or 'OS X'")
     start_parser.add_argument("--os-version", help="BrowserStack OS version, e.g. 10 or 'High Sierra'")
     start_parser.add_argument("--device", help="BrowserStack real device, e.g. 'Google Pixel 7' or 'iPhone 15'")
+    start_parser.add_argument("--touch", action="store_true", help="Emulate a touchscreen, for `tap`")
+    start_parser.add_argument(
+        "--show-scrollbars", action="store_true", help="Keep scrollbars, which headless Chromium hides"
+    )
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
-    stop_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(stop_parser)
 
     status_parser = subparsers.add_parser("status", help="Show session status")
-    status_parser.add_argument("--session", help="Session ID (omit to list all)")
-
-    # Navigation & interaction subcommands
-    def _add_session_arg(p):
-        p.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    status_parser.add_argument("--session", help="Session name in this worktree (omit to list every worktree's)")
 
     def _add_frame_arg(p):
         p.add_argument("--frame", help="Act in the frame with this name or URL substring (see `frames`)")
@@ -2410,6 +2450,14 @@ def main():
         "--no-wait-for-idle", action="store_true", help="Don't wait for network idle (use domcontentloaded)"
     )
     open_parser.add_argument("url", help="URL to navigate to")
+
+    reload_parser = subparsers.add_parser("reload", help="Reload the current page")
+    _add_session_arg(reload_parser)
+    _add_snapshot_args(reload_parser)
+    reload_parser.add_argument("--timeout", type=int, default=None, help="Navigation timeout in ms")
+    reload_parser.add_argument(
+        "--no-wait-for-idle", action="store_true", help="Don't wait for network idle (use domcontentloaded)"
+    )
 
     click_parser = subparsers.add_parser("click", help="Click an element")
     _add_session_arg(click_parser)
@@ -2444,8 +2492,27 @@ def main():
     scroll_parser.add_argument("--container", help="CSS selector for scrollable container")
     scroll_parser.add_argument("--top", type=int, default=None, help="Scroll container to this pixel offset")
     scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
+    scroll_parser.add_argument(
+        "--wheel",
+        type=int,
+        metavar="DY",
+        help="Turn the mouse wheel DY pixels over --container, else SELECTOR, else the viewport's centre",
+    )
     _add_frame_arg(scroll_parser)
     _add_snapshot_args(scroll_parser)
+
+    drag_parser = subparsers.add_parser("drag", help="Drag one element onto another with the mouse")
+    _add_session_arg(drag_parser)
+    drag_parser.add_argument("source", help="CSS/text selector to press on")
+    drag_parser.add_argument("target", help="CSS/text selector to release on")
+    _add_frame_arg(drag_parser)
+    _add_snapshot_args(drag_parser)
+
+    tap_parser = subparsers.add_parser("tap", help="Tap an element (needs start --touch)")
+    _add_session_arg(tap_parser)
+    tap_parser.add_argument("selector", help="CSS/text selector")
+    _add_frame_arg(tap_parser)
+    _add_snapshot_args(tap_parser)
 
     swipe_parser = subparsers.add_parser("swipe", help="Drag a finger on a BrowserStack device")
     _add_session_arg(swipe_parser)
@@ -2470,7 +2537,7 @@ def main():
     # Inspection & capture subcommands
     screenshot_parser = subparsers.add_parser("screenshot", help="Take a screenshot")
     _add_session_arg(screenshot_parser)
-    screenshot_parser.add_argument("--output", "-o", help="Output file path")
+    screenshot_parser.add_argument("--output", "-o", type=os.path.abspath, help="Output file path")
     screenshot_parser.add_argument("--full-page", action="store_true", help="Capture full page")
     _add_level_arg(screenshot_parser, "error,warning")
 
@@ -2527,7 +2594,7 @@ def main():
     # Video recording subcommands
     start_rec_parser = subparsers.add_parser("start-recording", help="Start video recording")
     _add_session_arg(start_rec_parser)
-    start_rec_parser.add_argument("--output", "-o", help="Output video path")
+    start_rec_parser.add_argument("--output", "-o", type=os.path.abspath, help="Output video path")
 
     stop_rec_parser = subparsers.add_parser("stop-recording", help="Stop video recording")
     _add_session_arg(stop_rec_parser)
@@ -2546,6 +2613,8 @@ def main():
     serve_parser.add_argument("--os", dest="os_name")
     serve_parser.add_argument("--os-version")
     serve_parser.add_argument("--device")
+    serve_parser.add_argument("--touch", action="store_true")
+    serve_parser.add_argument("--show-scrollbars", action="store_true")
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
@@ -2587,6 +2656,8 @@ def main():
                 os_name=args.os_name,
                 os_version=args.os_version,
                 device=args.device,
+                touch=args.touch,
+                show_scrollbars=args.show_scrollbars,
             )
 
         elif args.command == "stop":
@@ -2613,6 +2684,8 @@ def main():
                 cdp_port=args.cdp_port,
                 engine=args.browser,
                 expect_version=args.expect_version,
+                touch=args.touch,
+                show_scrollbars=args.show_scrollbars,
             )
 
         elif args.command == "batch":
@@ -2620,15 +2693,10 @@ def main():
             frame_flag = {"--frame": ("frame", str)}
             snapshot_flags = {"--scope": ("scope", str), "--snapshot": ("snapshot", str)}
             level_flag = {"--level": ("level", str)}
+            load_flags = {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)}
             _batch_specs = {
-                "open": {
-                    "positional": ["url"],
-                    "flags": {
-                        "--timeout": ("timeout", int),
-                        "--no-wait-for-idle": ("no_wait_for_idle", None),
-                        **snapshot_flags,
-                    },
-                },
+                "open": {"positional": ["url"], "flags": {**load_flags, **snapshot_flags}},
+                "reload": {"positional": [], "flags": {**load_flags, **snapshot_flags}},
                 "click": {
                     "positional": ["selector"],
                     "flags": {"--native": ("native", None), **frame_flag, **snapshot_flags},
@@ -2642,10 +2710,13 @@ def main():
                         "--container": ("container", str),
                         "--top": ("top", int),
                         "--by": ("by", int),
+                        "--wheel": ("wheel", int),
                         **frame_flag,
                         **snapshot_flags,
                     },
                 },
+                "drag": {"positional": ["source", "target"], "flags": {**frame_flag, **snapshot_flags}},
+                "tap": {"positional": ["selector"], "flags": {**frame_flag, **snapshot_flags}},
                 "swipe": {"positional": ["selector"], "flags": {"--dx": ("dx", int), "--dy": ("dy", int)}},
                 "resize": {
                     "positional": [],
@@ -2653,7 +2724,11 @@ def main():
                 },
                 "screenshot": {
                     "positional": [],
-                    "flags": {"--output": ("output", str), "--full-page": ("full_page", None), **level_flag},
+                    "flags": {
+                        "--output": ("output", os.path.abspath),
+                        "--full-page": ("full_page", None),
+                        **level_flag,
+                    },
                 },
                 "console": {"positional": [], "flags": {"--keep": ("keep", None), **level_flag}},
                 "frames": {"positional": [], "flags": {}},
@@ -2719,6 +2794,19 @@ def main():
             print(result["url"])
             _print_snapshot(result)
 
+        elif args.command == "reload":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid,
+                "reload",
+                timeout=args.timeout,
+                no_wait_for_idle=args.no_wait_for_idle,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
+            print(result["url"])
+            _print_snapshot(result)
+
         elif args.command == "click":
             sid = _get_session_id(args)
             result = _send_command(
@@ -2770,12 +2858,35 @@ def main():
                 container=args.container,
                 top=args.top,
                 by=args.by,
+                wheel=args.wheel,
                 selector=args.selector,
                 frame=args.frame,
                 scope=args.scope,
                 snapshot=args.snapshot,
             )
             print(json.dumps({k: v for k, v in result.items() if k not in ("snapshot", "diff", "focus")}))
+            _print_snapshot(result)
+
+        elif args.command == "drag":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid,
+                "drag",
+                source=args.source,
+                target=args.target,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
+            print(f"{result['dragged']} -> {result['to']}")
+            _print_snapshot(result)
+
+        elif args.command == "tap":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid, "tap", selector=args.selector, frame=args.frame, scope=args.scope, snapshot=args.snapshot
+            )
+            print(result["tapped"])
             _print_snapshot(result)
 
         elif args.command == "swipe":

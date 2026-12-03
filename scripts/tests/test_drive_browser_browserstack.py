@@ -287,6 +287,7 @@ class _Status:
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(mod, "_worktree", lambda: tmp_path)
     monkeypatch.setattr(mod.platform, "system", lambda: "Linux")
     monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv")
@@ -432,6 +433,20 @@ class TestDeviceRouting:
             mod.session_start("s", port=19876, browser="samsung")
         assert "add --device" in capsys.readouterr().err
 
+    @pytest.mark.parametrize(
+        ("options", "error"),
+        [
+            ({"device": "Google Pixel 7", "touch": True}, "--touch needs a local browser"),
+            ({"browser": "chrome", "touch": True}, "--touch needs a local browser"),
+            ({"device": "Google Pixel 7", "show_scrollbars": True}, "--show-scrollbars needs --browser chromium"),
+        ],
+    )
+    def test_local_input_options_are_refused(self, device_spawn, capsys, options, error):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, **options)
+        assert error in capsys.readouterr().err
+        device_spawn.assert_not_called()
+
 
 def test_start_parses_remote_flags():
     argv = [
@@ -475,8 +490,9 @@ def server(driver):
 
 
 class TestBrowserStackServer:
-    def test_unsupported_command(self, server):
-        assert server.dispatch("a11y", {}) == {"error": "a11y is not supported on the BrowserStack backend"}
+    @pytest.mark.parametrize("command", ["a11y", "drag", "tap"])
+    def test_unsupported_command(self, server, command):
+        assert server.dispatch(command, {}) == {"error": f"{command} is not supported on the BrowserStack backend"}
 
     def test_unsupported_option(self, server):
         result = server.dispatch("click", {"selector": "#a", "frame": "content"})
@@ -485,6 +501,11 @@ class TestBrowserStackServer:
     def test_open_returns_page_instead_of_snapshot(self, server, driver):
         result = server.dispatch("open", {"url": "http://localhost:8000/"})
         driver.get.assert_called_once_with("http://localhost:8000/")
+        assert result == {"url": "http://localhost:8000/", "page": {"url": "http://localhost:8000/", "title": "Home"}}
+
+    def test_reload_refreshes(self, server, driver):
+        result = server.dispatch("reload", {})
+        driver.refresh.assert_called_once_with()
         assert result == {"url": "http://localhost:8000/", "page": {"url": "http://localhost:8000/", "title": "Home"}}
 
     def test_click_finds_by_css(self, server, driver):

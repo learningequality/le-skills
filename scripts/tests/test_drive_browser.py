@@ -1,16 +1,21 @@
 import http.client
+import http.server
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+import subprocess
+import threading
 import time
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from playwright.sync_api import sync_playwright
 
 # Import the script as a module (same pattern as test_extract_pr_media.py)
 _script = Path(__file__).resolve().parent.parent / "drive-browser.py"
@@ -19,12 +24,75 @@ _spec = importlib.util.spec_from_loader("drive_browser", _loader)
 mod = importlib.util.module_from_spec(_spec)
 _loader.exec_module(mod)
 
-NO_TARGET = {"browser": None, "version": None, "remote": None, "os_name": None, "os_version": None, "device": None}
+NO_TARGET = {
+    "browser": None,
+    "version": None,
+    "remote": None,
+    "os_name": None,
+    "os_version": None,
+    "device": None,
+    "touch": False,
+    "show_scrollbars": False,
+}
 
 execute_actions = mod.execute_actions
 main = mod.main
 SessionServer = mod.SessionServer
 SessionHandler = mod.SessionHandler
+
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        html, headers = self.server.pages.get(urllib.parse.urlsplit(self.path).path, ("", {}))
+        body = html.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture
+def site():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+    server.pages = {}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def _page(site, path: str, html: str, headers: dict | None = None) -> str:
+    site.pages[path] = (html, headers or {})
+    return f"http://127.0.0.1:{site.server_port}{path}"
+
+
+@pytest.fixture(scope="module")
+def chromium():
+    pw = sync_playwright().start()
+    try:
+        browser = pw.chromium.launch()
+    except Exception:
+        mod._ensure_browser("chromium")
+        browser = pw.chromium.launch()
+    yield pw, browser
+    browser.close()
+    pw.stop()
+
+
+@pytest.fixture
+def live(chromium):
+    pw, browser = chromium
+    context = browser.new_context(viewport={"width": 1280, "height": 720})
+    server = SessionServer(0, pw, browser, context, context.new_page(), (1280, 720))
+    yield server
+    server.server_close()
+    server.context.close()
 
 
 class TestGotoAction:
@@ -184,7 +252,7 @@ class TestRecordCommand:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "record", output="actions.json")
+        mock_send.assert_called_once_with("s1", "record", output=os.path.abspath("actions.json"))
 
     def test_stop_record_routes_to_send_command(self):
         with (
@@ -446,6 +514,7 @@ class _StatusResponse:
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(mod, "_worktree", lambda: tmp_path)
     monkeypatch.delenv("BROWSERSTACK_ACCESS_KEY", raising=False)
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
     popen = MagicMock()
@@ -483,6 +552,25 @@ class TestStartBrowserSelection:
             mod.session_start("s", port=19876, cdp_port=19877, browser="firefox")
         spawn.assert_not_called()
 
+    def test_control_port_avoids_cdp_port(self, spawn):
+        cdp_port = mod._find_available_port()
+        mod.session_start("s", cdp_port=cdp_port)
+        cmd = spawn.call_args.args[0]
+        assert cmd[cmd.index("--cdp-port") + 1] == str(cdp_port)
+        assert cmd[cmd.index("--port") + 1] != str(cdp_port)
+
+    def test_touch_and_scrollbars_reach_the_daemon(self, spawn):
+        mod.session_start("s", port=19876, touch=True, show_scrollbars=True)
+        cmd = spawn.call_args.args[0]
+        assert "--touch" in cmd
+        assert "--show-scrollbars" in cmd
+
+    def test_show_scrollbars_needs_chromium(self, spawn, capsys):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="firefox", show_scrollbars=True)
+        assert "--show-scrollbars needs --browser chromium" in capsys.readouterr().err
+        spawn.assert_not_called()
+
     def test_versioned_start_needs_uv(self, spawn, monkeypatch):
         monkeypatch.setattr(mod.shutil, "which", lambda name: None)
         with pytest.raises(SystemExit):
@@ -505,7 +593,7 @@ class TestStartBrowserSelection:
 
     def test_daemon_exit_prints_its_log(self, spawn, monkeypatch, capsys):
         def refuse(*a, **k):
-            (mod.SESSIONS_DIR / "s" / "daemon.log").write_text("Host system is missing dependencies")
+            (mod._session_dir("s") / "daemon.log").write_text("Host system is missing dependencies")
             raise ConnectionRefusedError
 
         monkeypatch.setattr(mod.urllib.request, "urlopen", refuse)
@@ -555,6 +643,19 @@ class TestServeBrowser:
         pw.chromium.launch.assert_not_called()
         assert server.call_args.kwargs["browser_info"]["engine"] == "firefox"
         assert server.call_args.kwargs["browser_info"]["version"] == "91.0"
+
+    def test_touch_and_scrollbars(self, monkeypatch):
+        pw = self._playwright()
+        server = self._serve(monkeypatch, pw, touch=True, show_scrollbars=True)
+        browser = pw.firefox.launch.return_value
+        assert pw.firefox.launch.call_args.kwargs["ignore_default_args"] == ["--hide-scrollbars"]
+        assert browser.new_context.call_args.kwargs["has_touch"] is True
+        assert server.call_args.kwargs["has_touch"] is True
+
+    def test_scrollbars_hidden_by_default(self, monkeypatch):
+        pw = self._playwright()
+        self._serve(monkeypatch, pw)
+        assert "ignore_default_args" not in pw.firefox.launch.call_args.kwargs
 
     def test_version_mismatch_exits(self, monkeypatch):
         pw = self._playwright(version="92.0")
@@ -699,12 +800,90 @@ class TestGetSessionId:
         args.session = None
         assert mod._get_session_id(args) == "envapp"
 
-    def test_missing_exits(self, monkeypatch):
+    def test_defaults_to_worktree_name(self, monkeypatch):
         monkeypatch.delenv("DRIVE_BROWSER_SESSION", raising=False)
+        monkeypatch.setattr(mod, "_worktree", lambda: Path("/src/kolibri-pr"))
         args = MagicMock()
         args.session = None
+        assert mod._get_session_id(args) == "kolibri-pr"
+
+
+class _Reply:
+    def __init__(self, body):
+        self._body = json.dumps(body).encode()
+
+    def read(self):
+        return self._body
+
+
+class TestWorktreeSessions:
+    @pytest.fixture
+    def worktrees(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        monkeypatch.delenv("DRIVE_BROWSER_SESSION", raising=False)
+        trees = []
+        for name in ("a", "b"):
+            (tmp_path / name / "sub").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(tmp_path / name)], check=True)
+            trees.append(tmp_path / name)
+        return trees
+
+    @pytest.fixture
+    def daemons(self, monkeypatch):
+        real_popen = subprocess.Popen
+        daemon = MagicMock(pid=4321)
+        daemon.poll.return_value = None
+        monkeypatch.setattr(
+            mod.subprocess, "Popen", lambda cmd, *a, **k: real_popen(cmd, *a, **k) if cmd[0] == "git" else daemon
+        )
+        monkeypatch.setattr(mod, "_is_process_alive", lambda pid: True)
+        sent = []
+
+        def urlopen(req, timeout):
+            sent.append(req.full_url)
+            browser = {"engine": "chromium", "version": "1", "playwright": "1"}
+            return _Reply({"viewport": {"width": 1280, "height": 720, "dpr": 1}, "browser": browser, "clicked": "#x"})
+
+        monkeypatch.setattr(mod.urllib.request, "urlopen", urlopen)
+        return sent
+
+    def _run(self, *argv):
+        with patch.object(mod.sys, "argv", ["drive-browser.py", *argv]):
+            main()
+
+    def test_worktree_is_git_toplevel(self, worktrees, monkeypatch):
+        monkeypatch.chdir(worktrees[0] / "sub")
+        assert mod._worktree() == worktrees[0].resolve()
+
+    def test_worktree_outside_git_is_cwd(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        assert mod._worktree() == tmp_path.resolve()
+
+    def test_same_name_in_two_worktrees_is_two_sessions(self, worktrees, daemons, monkeypatch, capsys):
+        for tree, port in zip(worktrees, ("19801", "19802")):
+            monkeypatch.chdir(tree / "sub")
+            self._run("start", "--session", "test", "--port", port)
+        for tree, port in zip(worktrees, ("19801", "19802")):
+            monkeypatch.chdir(tree)
+            daemons.clear()
+            self._run("click", "--session", "test", "#x")
+            assert daemons == [f"http://127.0.0.1:{port}"]
+        capsys.readouterr()
+        self._run("status")
+        listed = json.loads(capsys.readouterr().out)
+        assert sorted((s["session_id"], s["worktree"]) for s in listed) == [
+            ("test", str(worktrees[0].resolve())),
+            ("test", str(worktrees[1].resolve())),
+        ]
+
+    def test_env_session_name_is_scoped_too(self, worktrees, daemons, monkeypatch):
+        monkeypatch.setenv("DRIVE_BROWSER_SESSION", "shared")
+        monkeypatch.chdir(worktrees[0])
+        self._run("start", "--port", "19801")
+        monkeypatch.chdir(worktrees[1])
         with pytest.raises(SystemExit):
-            mod._get_session_id(args)
+            self._run("click", "#x")
+        assert len(daemons) == 1
 
 
 class TestSessionServerDispatch:
@@ -954,11 +1133,13 @@ class TestSessionCommands:
         assert result["title"] == "Test Page"
         assert "console" in result
 
-    def test_cmd_screenshot_default_output(self):
+    def test_cmd_screenshot_default_output_is_absolute(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         server, page, *_ = self._make_server()
-        result = server.dispatch("screenshot", {})
-        assert result["screenshot"].startswith("capture_")
-        assert result["screenshot"].endswith(".png")
+        shot = Path(server.dispatch("screenshot", {})["screenshot"])
+        assert shot.parent == tmp_path
+        assert shot.name.startswith("capture_")
+        assert shot.suffix == ".png"
 
     def test_cmd_screenshot_drains_console(self):
         server, page, *_ = self._make_server()
@@ -1277,6 +1458,11 @@ class TestA11yCommand:
 
     AXE_SOURCE = "/* axe-core */"
 
+    @pytest.fixture(autouse=True)
+    def axe_cache(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "AXE_CACHE_PATH", tmp_path / "axe-core.min.js")
+        mod.AXE_CACHE_PATH.write_text(self.AXE_SOURCE)
+
     def _make_server(self):
         """Create a SessionServer with mock Playwright objects."""
         page = MagicMock()
@@ -1289,17 +1475,6 @@ class TestA11yCommand:
         server = SessionServer(0, pw, browser, context, page, (1280, 720))
         return server, page, context, browser, pw
 
-    def test_injects_axe_core_from_cdn(self):
-        server, page, *_ = self._make_server()
-        server.dispatch("a11y", {})
-        page.add_script_tag.assert_called_once_with(url=self.AXE_CDN_URL)
-
-    def _make_csp_server(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(mod, "AXE_CACHE_PATH", tmp_path / "axe-core.min.js")
-        server, page, *_ = self._make_server()
-        page.add_script_tag.side_effect = Exception("Refused by CSP")
-        return server, page
-
     def _serve_axe_source(self):
         return patch.object(mod.urllib.request, "urlopen", return_value=io.BytesIO(self.AXE_SOURCE.encode()))
 
@@ -1311,23 +1486,32 @@ class TestA11yCommand:
         day_old = time.time() - mod.AXE_CACHE_MAX_AGE_SECONDS - 60
         os.utime(mod.AXE_CACHE_PATH, (day_old, day_old))
 
-    def test_csp_fallback_reuses_cache_within_a_day(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_injects_cached_axe_core_without_a_script_tag(self):
+        server, page, *_ = self._make_server()
+        with patch.object(mod.urllib.request, "urlopen") as fetch:
+            server.dispatch("a11y", {})
+        fetch.assert_not_called()
+        page.add_script_tag.assert_not_called()
+        assert [c.args[0] for c in page.evaluate.call_args_list] == [self.AXE_SOURCE, "axe.run()"]
+
+    def test_downloads_missing_cache_once(self):
+        mod.AXE_CACHE_PATH.unlink()
+        server, page, *_ = self._make_server()
         with self._serve_axe_source() as fetch:
             server.dispatch("a11y", {})
             server.dispatch("a11y", {})
-        fetch.assert_called_once_with(mod.AXE_CDN_URL, timeout=30)
+        fetch.assert_called_once_with(self.AXE_CDN_URL, timeout=30)
         assert self._injected_sources(page) == [self.AXE_SOURCE, self.AXE_SOURCE]
 
-    def test_csp_fallback_redownloads_cache_older_than_a_day(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_redownloads_cache_older_than_a_day(self):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with self._serve_axe_source():
             server.dispatch("a11y", {})
         assert self._injected_sources(page) == [self.AXE_SOURCE]
 
-    def test_csp_fallback_uses_stale_cache_when_offline(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_uses_stale_cache_when_offline(self, tmp_path):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with patch.object(mod.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")):
             result = server.dispatch("a11y", {})
@@ -1335,25 +1519,28 @@ class TestA11yCommand:
         assert self._injected_sources(page) == ["stale"]
         assert list(tmp_path.iterdir()) == [mod.AXE_CACHE_PATH]
 
-    def test_csp_fallback_surfaces_non_network_error_despite_stale_cache(self, tmp_path, monkeypatch):
-        server, page = self._make_csp_server(tmp_path, monkeypatch)
+    def test_surfaces_non_network_error_despite_stale_cache(self):
+        server, page, *_ = self._make_server()
         self._write_stale_cache()
         with patch.object(mod.urllib.request, "urlopen", side_effect=TypeError("bug")):
             result = server.dispatch("a11y", {})
         assert "error" in result
         assert self._injected_sources(page) == []
 
-    def test_csp_fallback_interrupted_download_leaves_no_cache(self, tmp_path, monkeypatch):
-        server, _ = self._make_csp_server(tmp_path, monkeypatch)
+    def test_interrupted_download_leaves_no_cache(self, tmp_path):
+        mod.AXE_CACHE_PATH.unlink()
+        server, _, *_ = self._make_server()
         with patch.object(mod.urllib.request, "urlopen", side_effect=http.client.IncompleteRead(b"")):
             result = server.dispatch("a11y", {})
         assert "error" in result
         assert list(tmp_path.iterdir()) == []
 
-    def test_runs_axe_core(self):
-        server, page, *_ = self._make_server()
-        server.dispatch("a11y", {})
-        page.evaluate.assert_called_once_with("axe.run()")
+    def test_csp_page_logs_no_error(self, live, site):
+        mod.AXE_CACHE_PATH.write_text("window.axe = {run: async () => ({violations: []})}")
+        url = _page(site, "/", "<p>strict</p>", {"Content-Security-Policy": "script-src 'self'"})
+        live.dispatch("open", {"url": url})
+        assert live.dispatch("a11y", {}) == {"url": url, "violations_count": 0, "violations": []}
+        assert live.dispatch("console", {})["console"] == []
 
     def test_compact_output_structure(self):
         server, page, *_ = self._make_server()
@@ -1577,7 +1764,8 @@ class TestSessionCommandsCLI:
             "s1", "fill", selector="#input", value="hello", frame=None, scope=None, snapshot="full"
         )
 
-    def test_screenshot_routes_to_send_command(self):
+    def test_screenshot_routes_to_send_command(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         with (
             patch.object(
                 mod,
@@ -1599,7 +1787,9 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "screenshot", output="out.png", full_page=True, level="error,warning")
+        mock_send.assert_called_once_with(
+            "s1", "screenshot", output=str(tmp_path / "out.png"), full_page=True, level="error,warning"
+        )
 
     def test_console_routes_level(self):
         with (
@@ -1699,7 +1889,7 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "start_recording", output="vid.webm")
+        mock_send.assert_called_once_with("s1", "start_recording", output=os.path.abspath("vid.webm"))
 
     def test_stop_recording_routes_to_send_command(self):
         with (
@@ -1760,97 +1950,49 @@ class TestA11yCLI:
         mock_send.assert_called_once_with("s1", "a11y", level="AAA", severity="critical", verbose=True)
 
 
+STORAGE_JS = "[document.cookie, localStorage.getItem('l'), sessionStorage.getItem('s'), sessionStorage.length]"
+
+TICKER_HTML = "<script>window.tag = Math.random(); setInterval(() => console.log('tick ' + tag), 10);</script>"
+
+
 class TestVideoRecording:
-    """Test video recording commands on SessionServer."""
+    def test_recording_carries_cookies_and_storage(self, live, site, tmp_path):
+        url = _page(site, "/learn/", "<p>page</p>")
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.cookie = 'c=1'; localStorage.l = '2'; sessionStorage.s = '3'"})
+        expected = ["c=1", "2", "3", 1]
+        assert live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")}) == {"recording": True}
+        assert live.page.video is not None
+        assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
+        assert live.dispatch("stop_recording", {}) == {"video": str(tmp_path / "clip.webm")}
+        assert live.page.video is None
+        assert live.page.url == url
+        assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
+        assert [p.name for p in tmp_path.iterdir()] == ["clip.webm"]
+        assert (tmp_path / "clip.webm").stat().st_size > 0
 
-    def _make_server(self):
-        """Create a SessionServer with mock Playwright objects."""
-        page = MagicMock()
-        page.url = "http://localhost:8000/"
-        page.title.return_value = "Test"
-        context = MagicMock()
-        context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
-        browser = MagicMock()
-        pw = MagicMock()
-        # Set up the new_context mock to return a proper recording context
-        rec_context = MagicMock()
-        rec_page = MagicMock()
-        rec_page.url = "http://localhost:8000/"
-        rec_page.video.path.return_value = "/tmp/video123.webm"
-        rec_context.new_page.return_value = rec_page
-        rec_context.cookies.return_value = [{"name": "session", "value": "abc", "url": "http://localhost:8000/"}]
-        browser.new_context.return_value = rec_context
-        server = SessionServer(0, pw, browser, context, page, (1280, 720))
-        return server, page, context, browser, rec_context, rec_page
-
-    def test_start_recording(self):
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        result = server.dispatch("start_recording", {"output": "/tmp/out.webm"})
-        assert result["recording"] is True
-        assert server.recording is True
-        # Should have created new context with video recording
-        browser.new_context.assert_called_once()
-        call_kwargs = browser.new_context.call_args[1]
-        assert "record_video_dir" in call_kwargs
-        # Should have copied cookies
-        rec_context.add_cookies.assert_called_once()
-        # Page should now be the recording page
-        assert server.page == rec_page
+    def test_switch_closes_the_old_page_and_keeps_its_console(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", TICKER_HTML)})
+        live.dispatch("js", {"expression": "console.log('before switch')"})
+        old_page, old_tag = live.page, live.dispatch("js", {"expression": "tag"})["result"]
+        live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")})
+        assert old_page.is_closed()
+        assert "before switch" in [m["text"] for m in live.dispatch("console", {})["console"]]
+        time.sleep(0.1)
+        new_tag = live.dispatch("js", {"expression": "tag"})["result"]
+        ticks = {m["text"] for m in live.dispatch("console", {})["console"]}
+        assert f"tick {new_tag}" in ticks
+        assert f"tick {old_tag}" not in ticks
+        live.dispatch("stop_recording", {})
 
     def test_start_recording_while_already_recording(self):
-        server, *_ = self._make_server()
+        server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), MagicMock(), (1280, 720))
         server.recording = True
-        result = server.dispatch("start_recording", {})
-        assert "error" in result
-        assert "Already recording" in result["error"]
-
-    def test_stop_recording(self, tmp_path):
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        # Start recording first
-        server.dispatch("start_recording", {"output": str(tmp_path / "out.webm")})
-
-        # Set up base_context to return a fresh page for restoration
-        restore_page = MagicMock()
-        restore_page.url = "http://localhost:8000/"
-        context.new_page.return_value = restore_page
-
-        # Create the fake video file so rename works
-        video_src = Path(rec_page.video.path.return_value)
-        video_src.parent.mkdir(parents=True, exist_ok=True)
-        video_src.write_bytes(b"fake video")
-
-        result = server.dispatch("stop_recording", {})
-        assert "video" in result
-        assert server.recording is False
-        # Recording context should be closed
-        rec_context.close.assert_called_once()
-        # Should have restored to base context
-        assert server.context == context
-        assert server.page == restore_page
+        assert server.dispatch("start_recording", {}) == {"error": "Already recording"}
 
     def test_stop_recording_when_not_recording(self):
-        server, *_ = self._make_server()
-        result = server.dispatch("stop_recording", {})
-        assert "error" in result
-        assert "Not recording" in result["error"]
-
-    def test_recording_preserves_navigation(self):
-        """After start_recording, the page should navigate to the same URL."""
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        page.url = "http://localhost:8000/dashboard"
-        server.dispatch("start_recording", {})
-        rec_page.goto.assert_called_with("http://localhost:8000/dashboard")
-
-    def test_interaction_during_recording_uses_recording_page(self):
-        """Commands during recording should operate on the recording page."""
-        server, page, context, browser, rec_context, rec_page = self._make_server()
-        server.dispatch("start_recording", {})
-        # Now click should go to rec_page (synthetic dispatch via locator)
-        server.dispatch("click", {"selector": "#btn"})
-        rec_page.locator.assert_called_once_with("#btn")
-        rec_page.locator.return_value.evaluate.assert_called_once()
-        # Original page should not be touched
-        page.locator.assert_not_called()
+        server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), MagicMock(), (1280, 720))
+        assert server.dispatch("stop_recording", {}) == {"error": "Not recording"}
 
 
 class TestActionRecording:
@@ -2129,6 +2271,7 @@ class TestEnhancedScrollCLI:
             container=".wrapper",
             top=1600,
             by=None,
+            wheel=None,
             selector=None,
             frame=None,
             scope=None,
@@ -2151,6 +2294,7 @@ class TestEnhancedScrollCLI:
             container=".wrapper",
             top=None,
             by=500,
+            wheel=None,
             selector=None,
             frame=None,
             scope=None,
@@ -2169,6 +2313,7 @@ class TestEnhancedScrollCLI:
             container=None,
             top=None,
             by=None,
+            wheel=None,
             selector="#footer",
             frame=None,
             scope=None,
@@ -2248,6 +2393,203 @@ class TestOpenTimeoutCLI:
         )
 
 
+class TestReload:
+    def test_reload_drops_js_edits_that_open_on_a_hash_url_keeps(self, live, site):
+        url = _page(site, "/learn/", "<p id='p'>served</p>") + "#/topics"
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.getElementById('p').textContent = 'edited'"})
+        live.dispatch("open", {"url": url})
+        assert live.dispatch("text", {"selector": "#p"})["text"] == "edited"
+        assert live.dispatch("reload", {"snapshot": "none"}) == {"url": url}
+        assert live.dispatch("text", {"selector": "#p"})["text"] == "served"
+
+    def test_reload_routes_load_options(self):
+        argv = ["drive-browser.py", "reload", "--session", "s1", "--no-wait-for-idle", "--snapshot", "diff"]
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "http://localhost/"}) as mock_send,
+            patch.object(mod.sys, "argv", argv),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "reload", timeout=None, no_wait_for_idle=True, scope=None, snapshot="diff"
+        )
+
+
+def test_snapshot_text_hint_matches_only_the_exact_label(live, site):
+    snapshot = live.dispatch(
+        "open", {"url": _page(site, "/", "<button>Generate log</button><button>Generate</button>")}
+    )["snapshot"]
+    hint = next(line.split("-> ")[1] for line in snapshot.splitlines() if '[button] "Generate" ' in line)
+    assert hint == 'text="Generate"'
+    live.dispatch("click", {"selector": hint, "native": True})
+    assert live.dispatch("js", {"expression": "document.activeElement.textContent"})["result"] == "Generate"
+
+
+def test_snapshot_lists_a_transparent_checkbox_by_its_label(live, site):
+    body = "<label><input type='checkbox' style='opacity:0'> Show hints</label>"
+    snapshot = live.dispatch("open", {"url": _page(site, "/", body)})["snapshot"]
+    assert '[checkbox] "Show hints" -> text="Show hints"' in snapshot
+
+
+# KDS UiPopover opens on Space's keyup and attaches its Escape listener in a setTimeout(0).
+POPOVER_HTML = """
+<button id='b'>Menu</button><div id='pop' hidden>open</div>
+<script>
+const pop = document.getElementById('pop');
+function esc(e) { if (e.key === 'Escape') pop.hidden = true; }
+document.getElementById('b').addEventListener('keyup', e => {
+  if (e.key !== ' ') return;
+  pop.hidden = false;
+  setTimeout(() => document.addEventListener('keydown', esc), 0);
+});
+</script>
+"""
+
+
+def test_press_lets_a_key_s_timers_run_before_the_next_key(live, site):
+    url = _page(site, "/", POPOVER_HTML)
+    for _ in range(5):
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.getElementById('b').focus()"})
+        live.dispatch("press", {"keys": ["Space", "Escape"], "snapshot": "none"})
+        assert live.dispatch("js", {"expression": "document.getElementById('pop').hidden"})["result"] is True
+
+
+RECORD_EVENTS_JS = """
+<script>
+window.seen = [];
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'wheel', 'focus']) {
+  document.addEventListener(type, e => seen.push([type, e.isTrusted, e.target.id || null]), true);
+}
+</script>
+"""
+
+
+class TestUserInput:
+    def _seen(self, server, *types):
+        return [e for e in server.dispatch("js", {"expression": "seen"})["result"] if e[0] in types]
+
+    def test_click_does_not_move_focus_but_native_click_does(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<button id='b'>B</button>")})
+        live.dispatch("click", {"selector": "#b"})
+        assert live.dispatch("js", {"expression": "document.activeElement.id"})["result"] == ""
+        live.dispatch("click", {"selector": "#b", "native": True})
+        assert live.dispatch("js", {"expression": "document.activeElement.id"})["result"] == "b"
+
+    def test_drag_moves_a_trusted_pointer_in_steps(self, live, site):
+        html = "<div id='a' style='height:40px'>A</div><div id='b' style='height:40px;margin-top:200px'>B</div>"
+        live.dispatch("open", {"url": _page(site, "/", html + RECORD_EVENTS_JS)})
+        result = live.dispatch("drag", {"source": "#a", "target": "#b", "snapshot": "none"})
+        assert result == {"dragged": "#a", "to": "#b"}
+        events = self._seen(live, "pointerdown", "pointermove", "pointerup")
+        down = events.index(["pointerdown", True, "a"])
+        moves = events[down + 1 : -1]
+        assert len(moves) >= mod.DRAG_STEPS
+        assert all(trusted for _, trusted, _ in moves)
+        assert events[-1] == ["pointerup", True, "b"]
+
+    def test_wheel_scrolls_the_page_with_a_trusted_wheel_event(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<div style='height:5000px'></div>" + RECORD_EVENTS_JS)})
+        result = live.dispatch("scroll", {"wheel": 400, "snapshot": "none"})
+        assert result == {"wheel": 400, "at": None}
+        assert live.dispatch("js", {"expression": "scrollY"})["result"] == 400
+        assert self._seen(live, "wheel")[0][1] is True
+
+    def test_wheel_over_a_container_scrolls_it(self, live, site):
+        html = "<div id='list' style='height:200px;overflow:auto'><div style='height:2000px'></div></div>"
+        live.dispatch("open", {"url": _page(site, "/", html + "<div style='height:5000px'></div>")})
+        live.dispatch("scroll", {"container": "#list", "wheel": 300, "snapshot": "none"})
+        assert live.dispatch("js", {"expression": "[list.scrollTop, scrollY]"})["result"] == [300, 0]
+
+    def test_tap_needs_touch(self, live):
+        assert live.dispatch("tap", {"selector": "#b"}) == {"error": "tap needs a session started with --touch"}
+
+    def test_tap_touches_in_a_touch_session(self, chromium, site):
+        pw, browser = chromium
+        context = browser.new_context(has_touch=True)
+        server = SessionServer(0, pw, browser, context, context.new_page(), (1280, 720), has_touch=True)
+        try:
+            server.dispatch("open", {"url": _page(site, "/", "<button id='b'>B</button>" + RECORD_EVENTS_JS)})
+            assert server.dispatch("tap", {"selector": "#b", "snapshot": "none"}) == {"tapped": "#b"}
+            assert self._seen(server, "touchstart") == [["touchstart", True, "b"]]
+        finally:
+            server.server_close()
+            context.close()
+
+    def test_ignoring_hide_scrollbars_shows_them(self, chromium, site):
+        url = _page(site, "/", "<div style='height:5000px'></div>")
+        widths = []
+        for options in ({}, {"ignore_default_args": ["--hide-scrollbars"]}):
+            browser = chromium[0].chromium.launch(**options)
+            page = browser.new_page()
+            page.goto(url)
+            widths.append(page.evaluate("innerWidth - document.documentElement.clientWidth"))
+            browser.close()
+        assert widths[0] == 0
+        assert widths[1] > 0
+
+    def test_input_commands_route(self):
+        lines = "drag #a #b --frame content\ntap #b --snapshot none\nscroll --container #list --wheel 300\n"
+        with (
+            patch.object(mod, "_send_command", return_value={}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(lines)),
+        ):
+            main()
+        assert mock_send.call_args_list == [
+            (("s1", "drag"), {"source": "#a", "target": "#b", "frame": "content"}),
+            (("s1", "tap"), {"selector": "#b", "snapshot": "none"}),
+            (("s1", "scroll"), {"container": "#list", "wheel": 300}),
+        ]
+        argv = ["drive-browser.py", "drag", "--session", "s1", "#a", "#b"]
+        with (
+            patch.object(mod, "_send_command", return_value={"dragged": "#a", "to": "#b"}) as mock_send,
+            patch.object(mod.sys, "argv", argv),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "drag", source="#a", target="#b", frame=None, scope=None, snapshot="full"
+        )
+
+
+def test_console_returns_messages_logged_after_the_last_command(live, site):
+    live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+    live.dispatch("js", {"expression": "setTimeout(() => console.log('late'), 50)"})
+    time.sleep(0.3)
+    assert [m["text"] for m in live.dispatch("console", {})["console"]] == ["late"]
+
+
+TWO_STEP_LOGIN = """
+<form onsubmit="event.preventDefault(); if (pw.value === 'right') document.body.innerHTML = '<p>home</p>'">
+  <input name="username">
+  <button type="button" class="login-btn" onclick="setTimeout(() => { step2.hidden = false }, 1200)">Next</button>
+  <div id="step2" hidden><input type="password" id="pw"><button type="submit">Sign in</button></div>
+</form>
+"""
+
+
+class TestAuth:
+    @pytest.fixture(autouse=True)
+    def short_timeout(self, monkeypatch):
+        monkeypatch.setattr(mod, "AUTH_TIMEOUT_MS", 2000)
+
+    def _auth(self, live, url, password="right"):
+        return live.dispatch("auth", {"auth_url": url, "username": "u", "password": password, "snapshot": "none"})
+
+    def test_two_step_waits_for_the_password_field(self, live, site):
+        url = _page(site, "/login", TWO_STEP_LOGIN)
+        assert self._auth(live, url) == {"authenticated": url}
+        assert live.dispatch("text", {"selector": "p"})["text"] == "home"
+
+    def test_form_still_shown_after_submit_errors(self, live, site):
+        url = _page(site, "/login", TWO_STEP_LOGIN)
+        assert "sign-in form still shown" in self._auth(live, url, password="wrong")["error"]
+
+    def test_missing_field_is_named(self, live, site):
+        url = _page(site, "/login", "<p>maintenance</p>")
+        assert "no username field" in self._auth(live, url)["error"]
+
+
 class TestBatchCommand:
     """batch command should execute commands from stdin sequentially."""
 
@@ -2284,7 +2626,7 @@ class TestBatchCommand:
 
         assert mock_send.call_count == 2
         mock_send.assert_any_call("s1", "click", selector="#btn")
-        mock_send.assert_any_call("s1", "screenshot", output="shot.png")
+        mock_send.assert_any_call("s1", "screenshot", output=os.path.abspath("shot.png"))
 
     def test_batch_wait_sleeps(self):
         """wait <ms> should sleep on the client side, not send a command."""
@@ -2350,6 +2692,7 @@ class TestBatchCommand:
     def test_batch_press_sequence_and_snapshot_flags(self):
         input_lines = (
             "press Tab Tab Enter --snapshot focus\nclick #b --scope .menu --snapshot diff\nconsole --level error\n"
+            "reload --no-wait-for-idle\n"
         )
         import io
 
@@ -2364,4 +2707,5 @@ class TestBatchCommand:
             (("s1", "press"), {"keys": ["Tab", "Tab", "Enter"], "snapshot": "focus"}),
             (("s1", "click"), {"selector": "#b", "scope": ".menu", "snapshot": "diff"}),
             (("s1", "console"), {"level": "error"}),
+            (("s1", "reload"), {"no_wait_for_idle": True}),
         ]

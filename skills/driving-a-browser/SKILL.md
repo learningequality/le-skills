@@ -12,7 +12,7 @@ All commands use `drive-browser.py`, which is on the PATH and self-bootstrapping
 
 Drive a browser using Playwright via persistent sessions. A session is a long-lived background browser process that you interact with step-by-step. Each command is fast (~200ms) because the browser stays running.
 
-Every interaction command (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
+Every interaction command (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `drag`, `tap`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
 
 Three independent feedback channels, each with its own command — reach for the narrowest one that answers your question:
 
@@ -44,8 +44,8 @@ drive-browser.py start --session myapp
 
 # 2. Navigate using snapshots, capture when needed
 drive-browser.py open --session myapp "http://localhost:8000/"
-# snapshot shows: [link] "Settings" -> text=Settings
-drive-browser.py click --session myapp "text=Settings"
+# snapshot shows: [link] "Settings" -> text="Settings"
+drive-browser.py click --session myapp 'text="Settings"'
 # snapshot shows the settings page structure
 drive-browser.py screenshot --session myapp --output settings.png
 
@@ -53,7 +53,9 @@ drive-browser.py screenshot --session myapp --output settings.png
 drive-browser.py stop --session myapp
 ```
 
-**Tip:** Set `export DRIVE_BROWSER_SESSION=myapp` to avoid repeating `--session` on every command.
+- Session names are scoped to the caller's git worktree, else its directory: two worktrees can each run `--session test` without touching the other's browser.
+- `--session` defaults to `DRIVE_BROWSER_SESSION`, else the worktree's directory name.
+- A relative `--output` resolves against your directory; replies print the absolute path.
 
 ## Commands Reference
 
@@ -64,11 +66,21 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 
 ### Key behavioral notes
 
-- **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. Use `--native` for Playwright's native click if synthetic events don't trigger framework handlers.
-- **auth** cookies persist for the session's lifetime.
+- **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`; `--native` is Playwright's trusted click.
+- A click that fires no handler hit the wrong element, not the wrong mode: on KDS controls `click`, `--native` and `js "el.click()"` all fire when the selector matches one element. Check with `js "document.querySelectorAll(SEL).length"`; `--native` takes the first match, hidden or under an overlay.
+- `--native` on a KSwitch or KCheckbox input times out, because its thumb or icon covers the transparent input. Click the label.
+- `js` takes CSS only: `document.querySelector` throws on `:has-text`.
+- **click** does not move focus, so a modal that restores focus on close returns it to the wrong element. Test focus with `press` or `click --native`.
+- **drag SOURCE TARGET** presses the mouse on SOURCE, moves to TARGET in steps, and releases: trusted pointer and mouse events, which SortableJS lists need.
+- **scroll --wheel DY** turns the mouse wheel over `--container`, else SELECTOR, else the viewport's centre. Other `scroll` forms fire no `wheel` event.
+- **tap SELECTOR** touches the element; it needs `start --touch`, which also makes the page report a touchscreen.
+- **start --show-scrollbars** keeps Chromium's scrollbars, which headless Chromium hides: without it they measure 0 wide and are missing from screenshots.
+- **open** to a URL that matches the current one up to its `#fragment` does not reload: DOM edits and app state survive. Use **reload**.
+- **auth** cookies persist for the session's lifetime. It waits up to 10 s for each field, errors naming one it cannot find, and errors when the sign-in form is still shown after submitting.
 - **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
 - **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
+- **start-recording** and **stop-recording** re-open the page: cookies, `localStorage` and `sessionStorage` carry over; DOM state, form input, open popovers and focus do not. Start recording before building the state to show.
 - **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
 - **press** takes a key sequence (`press Tab Tab Enter`) and prints one `KEY -> <focused element>` line per key — the main signal for keyboard a11y QA. Add `--snapshot none` to get only those lines.
 - **start** and **resize** print the measured viewport and DPR, with the requested size when they differ.
@@ -81,7 +93,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 Commands act on the main frame unless given `--frame`. Cross-origin and out-of-process iframes are reachable.
 
 - `frames` lists every frame's `index`, `name`, `url` and `parent` index.
-- `--frame F` on `click`, `fill`, `hover`, `scroll`, `wait`, `text`, `html`, `js` picks the frame whose name is `F`, else whose URL contains `F`. It errors if the URL match is ambiguous. The returned snapshot is of that frame.
+- `--frame F` on `click`, `fill`, `hover`, `scroll`, `drag`, `tap`, `wait`, `text`, `html`, `js` picks the frame whose name is `F`, else whose URL contains `F`. It errors if the URL match is ambiguous. The returned snapshot is of that frame.
 - `js --all-frames EXPR` evaluates in every frame and returns `[{name, url, value|error}]`.
 - Console messages from iframes land in the same buffer; `location.url` names the script that logged them.
 
@@ -106,7 +118,7 @@ drive-browser.py start --session old --browser firefox --version 91
 - The oldest local builds are Chromium 94, Firefox 91 and WebKit 15.0 (2021). Older versions are not available locally; `start` names the nearest ones.
 - WebKit builds need Ubuntu's system libraries. Elsewhere `start` fails with Playwright's missing-dependencies message.
 - `start` fails if the browser reports a different version than requested.
-- All commands work on Chromium 94 and Firefox 91. `--cdp-port` is Chromium-only.
+- All commands work on Chromium 94 and Firefox 91, except `scroll --wheel`, which needs Chromium 96 or Firefox 92. `--cdp-port` and `--show-scrollbars` are Chromium-only.
 - Playwright's Chromium builds lack H.264: `canPlayType('video/mp4; codecs="avc1.42E01E"')` returns `''`. An MP4 that won't play there is the build, not the app.
 - An ad-hoc Playwright script against an old build must run under that build's Playwright release. Wait with `page.wait_for_timeout`, not `time.sleep`: sleeping starves the event loop and iframes never appear in `page.frames`.
 
@@ -124,7 +136,7 @@ drive-browser.py start --session old --browser safari --version 11.1
 - `--version` is the branded version; omit it for the newest. `--os`/`--os-version` pin the platform; otherwise `start` picks the newest platform offering the version, and errors with the nearest versions when none does.
 - Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari and iOS devices report it as `bs-local.com`.
 - With `BROWSERSTACK_LOCAL_IDENTIFIER` set, `start` uses that already-running tunnel and sends no credentials, leaving authentication to a proxy.
-- Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`, and `swipe` on a device. No `--frame`, `--scope` or `--full-page`.
+- Commands: `open`, `reload`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`, and `swipe` on a device. No `--frame`, `--scope` or `--full-page`.
 - No page snapshot; interactions print the page title and URL. `press` still prints the focused element after each key.
 - Selectors are CSS only: `#save`, not `text=Save`.
 - `console` on Chrome, Edge and Android devices includes errors thrown during page load. Firefox, Safari and iOS devices only see messages logged after `open` or a click returns.
@@ -182,12 +194,12 @@ Reach for `console`, not `screenshot`, unless you also need to look at the page.
 
 ## Page Snapshot
 
-Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
+Interaction commands (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `drag`, `tap`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
 
 ```
 focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
 [navigation] "Main"
-  [link] "Home" current=page -> text=Home
+  [link] "Home" current=page -> text="Home"
 [main]
   [heading] level=1 "Dashboard"
   [toolbar] "Formatting"
@@ -195,7 +207,7 @@ focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
     [button] "More" expanded haspopup=menu controls=m1 focused -> #more
   [textbox] "Body" value="Hello" -> [aria-label="Body"]
 [menu] id=m1
-  [menuitemcheckbox] "Wrap" checked -> text=Wrap
+  [menuitemcheckbox] "Wrap" checked -> text="Wrap"
   [menu-item] invalid-role "Broken"
 ```
 
@@ -263,8 +275,10 @@ Inspect changed files to determine which pages need screenshots:
 
 Use the snapshot to navigate to the target pages — each interaction command prints the current on-screen elements with selector hints, so you can click through the UI without taking screenshots along the way. Reserve `screenshot` for when you've arrived at the page you need to capture.
 
-- **Prefer text-based selectors** from the snapshot like `text=Edit` or `text=Channels` — these are readable and resilient
+- **Prefer text-based selectors** from the snapshot like `text="Edit"` or `text="Channels"` — these are readable, resilient, and match the exact label
 - **Fall back to source code** if the snapshot is insufficient (e.g., elements without labels)
+- **Take selectors from the snapshot, never from screenshot text.** Text selectors match DOM text, which CSS `text-transform` does not change: a KDS button reading `GENERATE` holds `Generate`, so `button:text-is('GENERATE')` times out.
+- `:has-text('X')` and unquoted `text=X` match any element containing `X`, ignoring case: `button:has-text('Generate')` can pick `GENERATE LOG`. Use `:text-is('X')` or `text="X"` for an exact label.
 
 ### Record-then-replay (agent-human collaboration)
 
@@ -304,7 +318,7 @@ The rule binds the *purpose*, not the file: a capture taken as evidence for a hu
 5. Run a11y audit to check accessibility
 6. Diagnose issues from snapshot + visual + console + a11y evidence
 7. Make code fixes
-8. Reload (open same URL) → verify fix via snapshot + screenshot
+8. `reload` → verify fix via snapshot + screenshot
 9. Repeat until correct
 10. Stop session
 ```
@@ -319,7 +333,7 @@ drive-browser.py open --session debug "http://localhost:8000/page"
 # snapshot shows page structure — identify the issue from snapshot + screenshot
 drive-browser.py screenshot --session debug --output before.png
 # ... read before.png, make code fixes ...
-drive-browser.py open --session debug "http://localhost:8000/page"
+drive-browser.py reload --session debug
 # snapshot shows updated structure — check if elements changed as expected
 drive-browser.py screenshot --session debug --output after.png
 # ... read after.png to visually verify the fix ...
@@ -369,7 +383,7 @@ drive-browser.py stop --session test
 # Capture screenshot of the starting state
 drive-browser.py screenshot --session ID --output feature-before.png
 
-# Record the interaction
+# Record the interaction; start-recording re-opens the page
 drive-browser.py start-recording --session ID --output feature-demo.webm
 drive-browser.py click --session ID "text=Save"
 drive-browser.py wait --session ID ".success-toast"
@@ -378,6 +392,18 @@ drive-browser.py stop-recording --session ID
 
 # Read both screenshots to visually verify
 ```
+
+### Proving a Change Renders Unchanged
+
+When a change must not alter rendering, prove it with identical capture hashes, not before/after pairs to eyeball.
+
+1. Commit the change. Capture each affected page at a fixed viewport and scroll offset.
+2. `git checkout <base> -- $(git diff --name-only --diff-filter=M <base> HEAD)`, wait for the dev server to serve the rebuilt bundle, then `reload`.
+3. Recapture each page at the same viewport and scroll offset.
+4. Restore the branch: `git checkout HEAD -- $(git diff --name-only --diff-filter=M <base> HEAD)`
+5. `md5sum` each pair. Identical hashes prove a pixel-identical render; a mismatch names the page to inspect.
+
+The same swap settles whether an `a11y` violation is introduced or pre-existing.
 
 ### When to Use This Workflow
 
@@ -399,12 +425,12 @@ The `creating-pull-requests` skill should:
 
 | Issue | Fix |
 |-------|-----|
-| "Playwright not found" | Should not happen — Chromium is auto-installed. Check `~/.drive-browser/sessions/ID/daemon.log` |
+| "Playwright not found" | Should not happen — Chromium is auto-installed. Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` |
 | "Connection refused" | Dev server not running on specified port |
 | "Navigation timeout" | Page slow to load, increase timeout or check URL |
 | "Element not found" | Selector incorrect, inspect page to verify |
 | "Session already running" | Run `stop` first, or use a different `--session` ID |
-| "Daemon not responding" | Check `~/.drive-browser/sessions/ID/daemon.log` for errors |
+| "Daemon not responding" | Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` for errors |
 | Navigation timeout on loaded page | Page has persistent connections (WebSocket, long-polling). Use `--no-wait-for-idle`: `open --session ID URL --no-wait-for-idle` |
 | Responsive testing | Use `resize` to change viewport without restarting: `resize --session ID --width 412 --height 915` |
 
@@ -419,6 +445,9 @@ drive-browser.py scroll --session ID --container ".content-wrapper" --top 1600
 
 # Scroll by a relative amount
 drive-browser.py scroll --session ID --container ".content-wrapper" --by 500
+
+# Scroll as a user does, firing wheel events
+drive-browser.py scroll --session ID --container ".content-wrapper" --wheel 500
 ```
 
 To discover which element scrolls, use `js` to inspect the DOM:
