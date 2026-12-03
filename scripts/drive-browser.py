@@ -258,7 +258,7 @@ RECORDER_JS = """
     var text = el.textContent.trim();
     if (['a','button','label','th','td','li','span','h1','h2','h3','h4','h5','h6'].includes(tag)
         && text.length > 0 && text.length <= 40 && !text.includes('\\n')) {
-      return 'text=' + text;
+      return 'text="' + text.replace(/"/g, '\\\\"') + '"';
     }
     // 7. CSS path fallback
     var path = [];
@@ -461,7 +461,7 @@ _SNAPSHOT_LIB_JS = """
         if (el.id) return '#' + CSS.escape(el.id);
         const a = el.getAttribute('aria-label');
         if (a) return '[aria-label="' + a.replace(/"/g, '\\\\"') + '"]';
-        if (name && name.length <= 50) return 'text=' + name;
+        if (name && name.length <= 50) return 'text="' + name.replace(/"/g, '\\\\"') + '"';
         return null;
     }
 

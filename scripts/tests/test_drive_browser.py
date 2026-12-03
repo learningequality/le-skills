@@ -2415,6 +2415,16 @@ class TestReload:
         )
 
 
+def test_snapshot_text_hint_matches_only_the_exact_label(live, site):
+    snapshot = live.dispatch(
+        "open", {"url": _page(site, "/", "<button>Generate log</button><button>Generate</button>")}
+    )["snapshot"]
+    hint = next(line.split("-> ")[1] for line in snapshot.splitlines() if '[button] "Generate" ' in line)
+    assert hint == 'text="Generate"'
+    live.dispatch("click", {"selector": hint, "native": True})
+    assert live.dispatch("js", {"expression": "document.activeElement.textContent"})["result"] == "Generate"
+
+
 RECORD_EVENTS_JS = """
 <script>
 window.seen = [];

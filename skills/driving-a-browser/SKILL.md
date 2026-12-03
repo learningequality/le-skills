@@ -44,8 +44,8 @@ drive-browser.py start --session myapp
 
 # 2. Navigate using snapshots, capture when needed
 drive-browser.py open --session myapp "http://localhost:8000/"
-# snapshot shows: [link] "Settings" -> text=Settings
-drive-browser.py click --session myapp "text=Settings"
+# snapshot shows: [link] "Settings" -> text="Settings"
+drive-browser.py click --session myapp 'text="Settings"'
 # snapshot shows the settings page structure
 drive-browser.py screenshot --session myapp --output settings.png
 
@@ -196,7 +196,7 @@ Interaction commands (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scro
 ```
 focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
 [navigation] "Main"
-  [link] "Home" current=page -> text=Home
+  [link] "Home" current=page -> text="Home"
 [main]
   [heading] level=1 "Dashboard"
   [toolbar] "Formatting"
@@ -204,7 +204,7 @@ focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
     [button] "More" expanded haspopup=menu controls=m1 focused -> #more
   [textbox] "Body" value="Hello" -> [aria-label="Body"]
 [menu] id=m1
-  [menuitemcheckbox] "Wrap" checked -> text=Wrap
+  [menuitemcheckbox] "Wrap" checked -> text="Wrap"
   [menu-item] invalid-role "Broken"
 ```
 
@@ -272,8 +272,10 @@ Inspect changed files to determine which pages need screenshots:
 
 Use the snapshot to navigate to the target pages — each interaction command prints the current on-screen elements with selector hints, so you can click through the UI without taking screenshots along the way. Reserve `screenshot` for when you've arrived at the page you need to capture.
 
-- **Prefer text-based selectors** from the snapshot like `text=Edit` or `text=Channels` — these are readable and resilient
+- **Prefer text-based selectors** from the snapshot like `text="Edit"` or `text="Channels"` — these are readable, resilient, and match the exact label
 - **Fall back to source code** if the snapshot is insufficient (e.g., elements without labels)
+- **Take selectors from the snapshot, never from screenshot text.** Text selectors match DOM text, which CSS `text-transform` does not change: a KDS button reading `GENERATE` holds `Generate`, so `button:text-is('GENERATE')` times out.
+- `:has-text('X')` and unquoted `text=X` match any element containing `X`, ignoring case: `button:has-text('Generate')` can pick `GENERATE LOG`. Use `:text-is('X')` or `text="X"` for an exact label.
 
 ### Record-then-replay (agent-human collaboration)
 
