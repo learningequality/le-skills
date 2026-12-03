@@ -12,7 +12,7 @@ All commands use `drive-browser.py`, which is on the PATH and self-bootstrapping
 
 Drive a browser using Playwright via persistent sessions. A session is a long-lived background browser process that you interact with step-by-step. Each command is fast (~200ms) because the browser stays running.
 
-Every interaction command (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
+Every interaction command (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
 
 Three independent feedback channels, each with its own command — reach for the narrowest one that answers your question:
 
@@ -67,6 +67,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 ### Key behavioral notes
 
 - **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. Use `--native` for Playwright's native click if synthetic events don't trigger framework handlers.
+- **open** to a URL that matches the current one up to its `#fragment` does not reload: DOM edits and app state survive. Use **reload**.
 - **auth** cookies persist for the session's lifetime.
 - **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
 - **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
@@ -126,7 +127,7 @@ drive-browser.py start --session old --browser safari --version 11.1
 - `--version` is the branded version; omit it for the newest. `--os`/`--os-version` pin the platform; otherwise `start` picks the newest platform offering the version, and errors with the nearest versions when none does.
 - Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari and iOS devices report it as `bs-local.com`.
 - With `BROWSERSTACK_LOCAL_IDENTIFIER` set, `start` uses that already-running tunnel and sends no credentials, leaving authentication to a proxy.
-- Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`, and `swipe` on a device. No `--frame`, `--scope` or `--full-page`.
+- Commands: `open`, `reload`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`, and `swipe` on a device. No `--frame`, `--scope` or `--full-page`.
 - No page snapshot; interactions print the page title and URL. `press` still prints the focused element after each key.
 - Selectors are CSS only: `#save`, not `text=Save`.
 - `console` on Chrome, Edge and Android devices includes errors thrown during page load. Firefox, Safari and iOS devices only see messages logged after `open` or a click returns.
@@ -184,7 +185,7 @@ Reach for `console`, not `screenshot`, unless you also need to look at the page.
 
 ## Page Snapshot
 
-Interaction commands (`open`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
+Interaction commands (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
 
 ```
 focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
@@ -306,7 +307,7 @@ The rule binds the *purpose*, not the file: a capture taken as evidence for a hu
 5. Run a11y audit to check accessibility
 6. Diagnose issues from snapshot + visual + console + a11y evidence
 7. Make code fixes
-8. Reload (open same URL) → verify fix via snapshot + screenshot
+8. `reload` → verify fix via snapshot + screenshot
 9. Repeat until correct
 10. Stop session
 ```
@@ -321,7 +322,7 @@ drive-browser.py open --session debug "http://localhost:8000/page"
 # snapshot shows page structure — identify the issue from snapshot + screenshot
 drive-browser.py screenshot --session debug --output before.png
 # ... read before.png, make code fixes ...
-drive-browser.py open --session debug "http://localhost:8000/page"
+drive-browser.py reload --session debug
 # snapshot shows updated structure — check if elements changed as expected
 drive-browser.py screenshot --session debug --output after.png
 # ... read after.png to visually verify the fix ...

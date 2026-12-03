@@ -488,6 +488,11 @@ class TestBrowserStackServer:
         driver.get.assert_called_once_with("http://localhost:8000/")
         assert result == {"url": "http://localhost:8000/", "page": {"url": "http://localhost:8000/", "title": "Home"}}
 
+    def test_reload_refreshes(self, server, driver):
+        result = server.dispatch("reload", {})
+        driver.refresh.assert_called_once_with()
+        assert result == {"url": "http://localhost:8000/", "page": {"url": "http://localhost:8000/", "title": "Home"}}
+
     def test_click_finds_by_css(self, server, driver):
         server.dispatch("click", {"selector": "#save"})
         driver.find_elements.assert_called_once_with("css selector", "#save")

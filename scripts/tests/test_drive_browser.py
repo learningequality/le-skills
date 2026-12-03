@@ -1,17 +1,21 @@
 import http.client
+import http.server
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from playwright.sync_api import sync_playwright
 
 # Import the script as a module (same pattern as test_extract_pr_media.py)
 _script = Path(__file__).resolve().parent.parent / "drive-browser.py"
@@ -26,6 +30,60 @@ execute_actions = mod.execute_actions
 main = mod.main
 SessionServer = mod.SessionServer
 SessionHandler = mod.SessionHandler
+
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        html, headers = self.server.pages.get(urllib.parse.urlsplit(self.path).path, ("", {}))
+        body = html.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture
+def site():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+    server.pages = {}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def _page(site, path: str, html: str, headers: dict | None = None) -> str:
+    site.pages[path] = (html, headers or {})
+    return f"http://127.0.0.1:{site.server_port}{path}"
+
+
+@pytest.fixture(scope="module")
+def chromium():
+    pw = sync_playwright().start()
+    try:
+        browser = pw.chromium.launch()
+    except Exception:
+        mod._ensure_browser("chromium")
+        browser = pw.chromium.launch()
+    yield pw, browser
+    browser.close()
+    pw.stop()
+
+
+@pytest.fixture
+def live(chromium):
+    pw, browser = chromium
+    context = browser.new_context(viewport={"width": 1280, "height": 720})
+    server = SessionServer(0, pw, browser, context, context.new_page(), (1280, 720))
+    yield server
+    server.server_close()
+    server.context.close()
 
 
 class TestGotoAction:
@@ -2340,6 +2398,28 @@ class TestOpenTimeoutCLI:
         )
 
 
+class TestReload:
+    def test_reload_drops_js_edits_that_open_on_a_hash_url_keeps(self, live, site):
+        url = _page(site, "/learn/", "<p id='p'>served</p>") + "#/topics"
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.getElementById('p').textContent = 'edited'"})
+        live.dispatch("open", {"url": url})
+        assert live.dispatch("text", {"selector": "#p"})["text"] == "edited"
+        assert live.dispatch("reload", {"snapshot": "none"}) == {"url": url}
+        assert live.dispatch("text", {"selector": "#p"})["text"] == "served"
+
+    def test_reload_routes_load_options(self):
+        argv = ["drive-browser.py", "reload", "--session", "s1", "--no-wait-for-idle", "--snapshot", "diff"]
+        with (
+            patch.object(mod, "_send_command", return_value={"url": "http://localhost/"}) as mock_send,
+            patch.object(mod.sys, "argv", argv),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "reload", timeout=None, no_wait_for_idle=True, scope=None, snapshot="diff"
+        )
+
+
 class TestBatchCommand:
     """batch command should execute commands from stdin sequentially."""
 
@@ -2442,6 +2522,7 @@ class TestBatchCommand:
     def test_batch_press_sequence_and_snapshot_flags(self):
         input_lines = (
             "press Tab Tab Enter --snapshot focus\nclick #b --scope .menu --snapshot diff\nconsole --level error\n"
+            "reload --no-wait-for-idle\n"
         )
         import io
 
@@ -2456,4 +2537,5 @@ class TestBatchCommand:
             (("s1", "press"), {"keys": ["Tab", "Tab", "Enter"], "snapshot": "focus"}),
             (("s1", "click"), {"selector": "#b", "scope": ".menu", "snapshot": "diff"}),
             (("s1", "console"), {"level": "error"}),
+            (("s1", "reload"), {"no_wait_for_idle": True}),
         ]

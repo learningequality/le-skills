@@ -16,6 +16,7 @@ Session lifecycle:
 Navigation & interaction (FRAME = frame name or URL substring, see `frames`).
 Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
+    ./drive-browser.py reload --session ID [--timeout MS] [--no-wait-for-idle]
     ./drive-browser.py click --session ID SELECTOR [--native] [--frame FRAME]
     ./drive-browser.py fill --session ID SELECTOR VALUE [--frame FRAME]
     ./drive-browser.py hover --session ID SELECTOR [--frame FRAME]
@@ -1228,12 +1229,19 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
     ) -> dict:
         """Navigate to a URL."""
         self._drain_recorded_actions()
-        goto_kwargs = {}
-        if timeout is not None:
-            goto_kwargs["timeout"] = timeout
-        self.page.goto(url, **goto_kwargs)
-        wait_state = "domcontentloaded" if no_wait_for_idle else "networkidle"
-        self.page.wait_for_load_state(wait_state)
+        self.page.goto(url, **({} if timeout is None else {"timeout": timeout}))
+        return self._loaded(no_wait_for_idle, scope, snapshot)
+
+    def cmd_reload(
+        self, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        """Reload the current page, which `open` does not do when only the URL's fragment differs."""
+        self._drain_recorded_actions()
+        self.page.reload(**({} if timeout is None else {"timeout": timeout}))
+        return self._loaded(no_wait_for_idle, scope, snapshot)
+
+    def _loaded(self, no_wait_for_idle: bool, scope: str, snapshot: str) -> dict:
+        self.page.wait_for_load_state("domcontentloaded" if no_wait_for_idle else "networkidle")
         return {"url": self.page.url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_click(
@@ -1793,11 +1801,19 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
     def cmd_open(
         self, url: str, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
     ) -> dict:
+        return self._navigate(lambda: self.driver.get(url), timeout, scope)
+
+    def cmd_reload(
+        self, timeout: int = None, no_wait_for_idle: bool = False, scope: str = None, snapshot: str = "full"
+    ) -> dict:
+        return self._navigate(self.driver.refresh, timeout, scope)
+
+    def _navigate(self, go, timeout: int | None, scope: str | None) -> dict:
         self._unsupported(scope=scope)
         if timeout is not None:
             self.driver.set_page_load_timeout(timeout / 1000)
         self._collect_console()
-        self.driver.get(url)
+        go()
         self._install_console_shim()
         page = self._page()
         return {"url": page["url"], "page": page}
@@ -2424,6 +2440,14 @@ def main():
     )
     open_parser.add_argument("url", help="URL to navigate to")
 
+    reload_parser = subparsers.add_parser("reload", help="Reload the current page")
+    _add_session_arg(reload_parser)
+    _add_snapshot_args(reload_parser)
+    reload_parser.add_argument("--timeout", type=int, default=None, help="Navigation timeout in ms")
+    reload_parser.add_argument(
+        "--no-wait-for-idle", action="store_true", help="Don't wait for network idle (use domcontentloaded)"
+    )
+
     click_parser = subparsers.add_parser("click", help="Click an element")
     _add_session_arg(click_parser)
     click_parser.add_argument(
@@ -2633,15 +2657,10 @@ def main():
             frame_flag = {"--frame": ("frame", str)}
             snapshot_flags = {"--scope": ("scope", str), "--snapshot": ("snapshot", str)}
             level_flag = {"--level": ("level", str)}
+            load_flags = {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)}
             _batch_specs = {
-                "open": {
-                    "positional": ["url"],
-                    "flags": {
-                        "--timeout": ("timeout", int),
-                        "--no-wait-for-idle": ("no_wait_for_idle", None),
-                        **snapshot_flags,
-                    },
-                },
+                "open": {"positional": ["url"], "flags": {**load_flags, **snapshot_flags}},
+                "reload": {"positional": [], "flags": {**load_flags, **snapshot_flags}},
                 "click": {
                     "positional": ["selector"],
                     "flags": {"--native": ("native", None), **frame_flag, **snapshot_flags},
@@ -2728,6 +2747,19 @@ def main():
                 sid,
                 "open",
                 url=args.url,
+                timeout=args.timeout,
+                no_wait_for_idle=args.no_wait_for_idle,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
+            print(result["url"])
+            _print_snapshot(result)
+
+        elif args.command == "reload":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid,
+                "reload",
                 timeout=args.timeout,
                 no_wait_for_idle=args.no_wait_for_idle,
                 scope=args.scope,
