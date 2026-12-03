@@ -93,6 +93,10 @@ ad-hoc role checks scattered through views (one concern, one layer).
 - **Model field change with no migration in the diff** — `blocking`.
 - **Non-reversible migration** — check for `reverse_code` on `RunPython`;
   large-table data migrations should batch.
+- **Existing migration edited, renumbered or merged** — check `gh release list`
+  (or `git tag --contains` on the commit that added it). If no release shipped
+  it, it is not a finding: no shipped install has run it. If a release did,
+  `blocking`: add a new migration instead.
 - **Naming and FK conventions are repo-specific — defer to the repo's docs.**
   Some repos enforce descriptive migration names and special handling for
   user-model foreign keys (e.g. Kolibri's de-swapped `FacilityUser` FKs and its

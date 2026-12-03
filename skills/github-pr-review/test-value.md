@@ -34,11 +34,15 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
   guarantee is observable publicly, so a storage refactor breaks the test with
   behavior intact. Where nothing public exposes it, the private reach is the
   only way to test it. A *component's* internals are
-  [frontend-review.md](frontend-review.md)'s rule.
+  [frontend-review.md](frontend-review.md)'s rule. A test calling a private
+  function of a dependency pinned to an exact version is not a finding: only a
+  deliberate pin change can break it (kolibri#14981).
 - **Duplicates coverage that exists at a better level** — the test reaches no
   code path the covering test doesn't. Cite that test by `file:line`, or don't
   flag. A test that reaches a branch the cited test never enters is not a
-  duplicate, however similar the setup looks.
+  duplicate, however similar the setup looks. Tests of each filter clause alone
+  and of the clauses combined are not duplicates: the combined test pins that
+  the clauses compose (kolibri#15185).
 - **Asserts only the mock, not an effect** — `assert_called_with` and the
   like, with no observation of the real outcome, so a refactor reaching the
   same end state a different way still fails it. Mocking past the boundary
