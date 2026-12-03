@@ -122,17 +122,31 @@ drive-browser.py start --session old --browser safari --version 11.1
 
 - `--browser chrome|edge|safari` always runs there. `firefox` goes there when no local build has the version, or with `--remote browserstack`.
 - `--version` is the branded version; omit it for the newest. `--os`/`--os-version` pin the platform; otherwise `start` picks the newest platform offering the version, and errors with the nearest versions when none does.
-- Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari reports it as `bs-local.com`.
+- Needs `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. A tunnel makes `localhost` reachable from the remote browser; Safari and iOS devices report it as `bs-local.com`.
 - With `BROWSERSTACK_LOCAL_IDENTIFIER` set, `start` uses that already-running tunnel and sends no credentials, leaving authentication to a proxy.
-- Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`. No `--frame`, `--scope` or `--full-page`.
+- Commands: `open`, `click`, `fill`, `press`, `screenshot`, `console`, `js`, `status`, `stop`, and `swipe` on a device. No `--frame`, `--scope` or `--full-page`.
 - No page snapshot; interactions print the page title and URL. `press` still prints the focused element after each key.
 - Selectors are CSS only: `#save`, not `text=Save`.
-- `console` on Chrome and Edge includes errors thrown during page load. Firefox and Safari only see messages logged after `open` or a click returns.
+- `console` on Chrome, Edge and Android devices includes errors thrown during page load. Firefox, Safari and iOS devices only see messages logged after `open` or a click returns.
 - The window fits a 1920x1080 screen; a larger `--width`/`--height` is clipped, and `start` prints the size it got.
 - With `--headful`, give the user the session URL from `start`. It streams the browser live, and they can turn on BrowserStack's interactive debugging there to control it.
 - Tell them BrowserStack ends the session after about 6 minutes without a command.
 - A command sent after that timeout starts a new session, reopens the last URL, and prints the new session URL; pass it on. Page state such as login or form input is lost.
 - `stop` prints the session URL with BrowserStack's video and logs.
+
+Phones and tablets run on BrowserStack's real devices:
+
+```bash
+drive-browser.py start --session phone --device "Google Pixel 7"
+# Browser: chrome 152.0.0.0 on Google Pixel 7, android 13.0 (BrowserStack)
+drive-browser.py swipe --session phone "#pane" --dy -200
+# {"from": [206, 263], "to": [206, 63]}
+```
+
+- `--device` takes a device name; an unknown one errors with every device offered. `--os-version` pins the OS; otherwise the newest.
+- `--browser chrome|samsung|safari` picks the device's browser: Chrome by default on Android, Safari on iOS. Each device runs the browser version installed on it; `--version` is refused.
+- The viewport is the device's screen; `--width`/`--height` are ignored.
+- `swipe [SELECTOR] --dx PX --dy PX` drags a finger from the element's centre, or the viewport's, by that many CSS pixels; a negative `--dy` scrolls content down. It is a real touch, so it honours `touch-action` where `scroll` and `js` would not. Read the result back with `js`.
 
 ## Console Output
 

@@ -46,6 +46,75 @@ BROWSERS = [
 ]
 
 
+def _device(os, os_version, browser, device):
+    return {**_offer(os, os_version, browser, None), "device": device, "real_mobile": True}
+
+
+DEVICES = [
+    *BROWSERS,
+    _device("android", "12.0", "android", "Google Pixel 7"),
+    _device("android", "13.0", "android", "Google Pixel 7"),
+    _device("android", "13.0", "samsung", "Samsung Galaxy S23"),
+    _device("android", "13.0", "android", "Samsung Galaxy S23"),
+    _device("ios", "17", "iphone", "iPhone 15"),
+    _device("ios", "17", "chromium", "iPhone 15"),
+    _device("ios", "17", "ipad", "iPad Pro 13 2024"),
+]
+
+
+class TestResolveDevice:
+    def test_android_defaults_to_chrome_on_newest_os(self):
+        assert mod.resolve_device("Google Pixel 7", None, None, DEVICES) == (
+            "chrome",
+            "Google Pixel 7",
+            "android",
+            "13.0",
+        )
+
+    def test_ios_defaults_to_safari(self):
+        assert mod.resolve_device("iPad Pro 13 2024", None, None, DEVICES).browser == "safari"
+
+    def test_name_is_case_insensitive(self):
+        assert mod.resolve_device("samsung galaxy s23", "samsung", None, DEVICES).device == "Samsung Galaxy S23"
+
+    def test_os_version_filter(self):
+        assert mod.resolve_device("Google Pixel 7", None, "12.0", DEVICES).os_version == "12.0"
+
+    def test_unoffered_os_version_names_offered(self):
+        with pytest.raises(ValueError, match="Google Pixel 7 on android 12.0, 13.0 only"):
+            mod.resolve_device("Google Pixel 7", None, "14.0", DEVICES)
+
+    def test_unknown_device_lists_devices(self):
+        with pytest.raises(
+            ValueError, match="no device 'Nokia 3310'; it offers Google Pixel 7, Samsung Galaxy S23, iPad"
+        ):
+            mod.resolve_device("Nokia 3310", None, None, DEVICES)
+
+    def test_browser_the_device_lacks(self):
+        with pytest.raises(ValueError, match="no samsung on iPhone 15"):
+            mod.resolve_device("iPhone 15", "samsung", None, DEVICES)
+
+
+class TestDeviceCapabilities:
+    def _caps(self, target):
+        return mod.browserstack_capabilities(("user", "key"), "tunnel-1", "s", target)
+
+    def test_names_device_and_tunnel(self):
+        caps = self._caps(mod.RemoteDevice("chrome", "Google Pixel 7", "android", "13.0"))
+        assert caps["browserName"] == "chrome"
+        options = caps["bstack:options"]
+        assert (options["deviceName"], options["osVersion"], options["realMobile"]) == (
+            "Google Pixel 7",
+            "13.0",
+            "true",
+        )
+        assert options["localIdentifier"] == "tunnel-1"
+        assert "browserVersion" not in caps and "resolution" not in options and "goog:loggingPrefs" not in caps
+
+    def test_chrome_on_ios_is_chromium(self):
+        assert self._caps(mod.RemoteDevice("chrome", "iPhone 15", "ios", "17"))["browserName"] == "chromium"
+
+
 class TestResolveBrowserstack:
     def test_old_chrome_picks_newest_windows_offering_it(self):
         assert mod.resolve_browserstack("chrome", "49", None, None, BROWSERS) == ("chrome", "49.0", "Windows", "10")
@@ -313,6 +382,57 @@ class TestRouting:
         assert "https://automate.browserstack.com/builds/b/sessions/abc" in out
 
 
+class TestDeviceRouting:
+    @pytest.fixture
+    def device_spawn(self, spawn, monkeypatch):
+        monkeypatch.setattr(mod, "_browserstack_api", lambda path, credentials: DEVICES)
+        browser = {
+            "engine": "chrome",
+            "version": "152.0.0.0",
+            "os": "android",
+            "os_version": "13.0",
+            "device": "Google Pixel 7",
+            "backend": "browserstack",
+            "session_url": "https://automate.browserstack.com/builds/b/sessions/dev",
+        }
+        status = {"viewport": {"width": 411, "height": 789, "dpr": 2.625}, "browser": browser}
+        monkeypatch.setattr(mod.urllib.request, "urlopen", lambda *a, **k: _Status(status))
+        return spawn
+
+    def test_device_runs_on_browserstack(self, device_spawn):
+        mod.session_start("s", port=19876, device="Google Pixel 7")
+        cmd = device_spawn.call_args.args[0]
+        assert cmd[cmd.index("--device") + 1] == "Google Pixel 7"
+        assert cmd[cmd.index("--browser") + 1] == "chrome"
+        assert (cmd[cmd.index("--os") + 1], cmd[cmd.index("--os-version") + 1]) == ("android", "13.0")
+        assert "--expect-version" not in cmd
+
+    def test_start_prints_device_and_its_own_viewport(self, device_spawn, capsys):
+        mod.session_start("s", port=19876, device="Google Pixel 7")
+        out = capsys.readouterr().out
+        assert "Viewport: 411x789 @ DPR 2.625\n" in out
+        assert "Browser: chrome 152.0.0.0 on Google Pixel 7, android 13.0 (BrowserStack)" in out
+
+    @pytest.mark.parametrize(
+        ("options", "error"),
+        [
+            ({"browser": "chrome", "version": "120"}, "drop --version and --os"),
+            ({"os_name": "android"}, "drop --version and --os"),
+            ({"browser": "edge"}, "edge does not run on BrowserStack devices"),
+        ],
+    )
+    def test_device_refuses_desktop_options(self, device_spawn, capsys, options, error):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, device="Google Pixel 7", **options)
+        assert error in capsys.readouterr().err
+        device_spawn.assert_not_called()
+
+    def test_samsung_needs_a_device(self, device_spawn, capsys):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="samsung")
+        assert "add --device" in capsys.readouterr().err
+
+
 def test_start_parses_remote_flags():
     argv = [
         "drive-browser.py",
@@ -485,9 +605,62 @@ class TestBrowserStackConsole:
         assert result["console"] == [{"type": "error", "text": "http://localhost/app.js 3:7 Uncaught Error: boom"}]
         driver.execute_script.assert_not_called()
 
+    def test_ios_device_uses_shim_despite_empty_driver_log(self, driver):
+        driver.execute.side_effect = None
+        driver.execute.return_value = {"value": []}
+        driver.execute_script.return_value = json.dumps([{"type": "error", "text": "boom"}])
+        s = mod.BrowserStackServer(0, lambda: (driver, {**INFO, "os": "ios", "device": "iPhone 15"}))
+        try:
+            assert s.dispatch("console", {})["console"] == [{"type": "error", "text": "boom"}]
+        finally:
+            s.server_close()
+
     def test_navigation_reinstalls_shim(self, server, driver):
         server.dispatch("open", {"url": "http://localhost:8000/"})
         assert driver.execute_script.call_args.args[0] == mod.CONSOLE_SHIM_JS
+
+
+class TestSwipe:
+    @pytest.fixture
+    def device_server(self, driver):
+        driver.execute.side_effect = None
+        driver.execute_script.return_value = json.dumps([[200, 600], [200, 400]])
+        s = mod.BrowserStackServer(0, lambda: (driver, {**INFO, "os": "android", "device": "Google Pixel 7"}))
+        yield s
+        s.server_close()
+
+    def test_drags_a_touch_pointer_from_the_element(self, device_server, driver):
+        result = device_server.dispatch("swipe", {"selector": "#pane", "dy": -200})
+        assert result["swiped"] == {"from": [200, 600], "to": [200, 400]}
+        script_args = driver.execute_script.call_args_list[0].args
+        assert script_args[1:] == (driver.find_elements.return_value[0], 0, -200)
+        actions = driver.execute.call_args.args[1]["actions"][0]
+        assert actions["parameters"] == {"pointerType": "touch"}
+        moves = [(a["type"], a.get("x"), a.get("y")) for a in actions["actions"]]
+        assert moves == [
+            ("pointerMove", 200, 600),
+            ("pointerDown", None, None),
+            ("pointerMove", 200, 400),
+            ("pointerUp", None, None),
+        ]
+
+    def test_desktop_session_refuses(self, server):
+        assert server.dispatch("swipe", {"dy": -200}) == {"error": mod.SWIPE_NEEDS_DEVICE}
+
+
+class TestDeviceVersion:
+    @pytest.mark.parametrize(
+        ("engine", "agent", "version"),
+        [
+            ("chrome", "Mozilla/5.0 (Linux; Android 10; K) Chrome/152.0.0.0 Mobile Safari/537.36", "152.0.0.0"),
+            ("chrome", "Mozilla/5.0 (iPhone) CriOS/137.0.7151.107 Mobile/15E148 Safari/604.1", "137.0.7151.107"),
+            ("samsung", "Mozilla/5.0 (Linux) SamsungBrowser/30.0 Chrome/143.0.0.0 Mobile", "30.0"),
+            ("safari", "Mozilla/5.0 (iPhone) Version/17.4 Mobile/15E148 Safari/604.1", "17.4"),
+        ],
+    )
+    def test_reads_user_agent(self, driver, engine, agent, version):
+        driver.execute_script.return_value = agent
+        assert mod._device_version(driver, engine) == version
 
 
 class TestLaunchedVersion:

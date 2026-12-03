@@ -6,6 +6,7 @@ Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
         [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
         [--remote browserstack] [--os OS] [--os-version V]
+    ./drive-browser.py start --session ID --device NAME [--browser chrome|safari|samsung] [--os-version V]
     ./drive-browser.py stop --session ID
     ./drive-browser.py status [--session ID]
 
@@ -19,6 +20,7 @@ Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
+    ./drive-browser.py swipe --session ID [SELECTOR] [--dx PX] [--dy PX]
     ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
     ./drive-browser.py auth --session ID --auth-url URL --username U --password P
 
@@ -691,7 +693,13 @@ def _nearest_hint(shipped: list[str], wanted: str) -> str:
 
 REMOTE_ONLY_ENGINES = ("chrome", "edge", "safari")
 REMOTE_ENGINES = (*REMOTE_ONLY_ENGINES, "firefox")
-BROWSER_CHOICES = (*BROWSER_ENGINES, *REMOTE_ONLY_ENGINES)
+BROWSER_CHOICES = (*BROWSER_ENGINES, *REMOTE_ONLY_ENGINES, "samsung")
+DEVICE_OFFERS = {"chrome": ("android", "chromium"), "samsung": ("samsung",), "safari": ("iphone", "ipad")}
+DEVICE_VERSION_PATTERNS = {
+    "chrome": r"(?:Chrome|CriOS)/([\d.]+)",
+    "samsung": r"SamsungBrowser/([\d.]+)",
+    "safari": r"Version/([\d.]+)",
+}
 BROWSERSTACK_ALTERNATIVE = {
     "chromium": "--browser chrome",
     "webkit": "--browser safari",
@@ -699,6 +707,7 @@ BROWSERSTACK_ALTERNATIVE = {
 }
 BROWSERSTACK_HUB = "https://hub-cloud.browserstack.com/wd/hub"
 BROWSERSTACK_API = "https://api.browserstack.com/automate"
+SWIPE_NEEDS_DEVICE = "swipe needs a BrowserStack --device session"
 BROWSERSTACK_SETUP = (
     "BrowserStack needs BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY in the environment; "
     "both are under 'Access Key' at https://www.browserstack.com/accounts/settings"
@@ -710,6 +719,18 @@ class RemoteBrowser(NamedTuple):
     browser_version: str
     os: str
     os_version: str
+
+
+class RemoteDevice(NamedTuple):
+    browser: str
+    device: str
+    os: str
+    os_version: str
+
+    @property
+    def browser_name(self) -> str:
+        # BrowserStack names Chrome on iOS "chromium", in browsers.json and in capabilities.
+        return "chromium" if (self.os, self.browser) == ("ios", "chrome") else self.browser
 
 
 def shared_tunnel() -> str | None:
@@ -782,14 +803,47 @@ def resolve_browserstack(
     return RemoteBrowser(engine, best["browser_version"], best["os"], best["os_version"])
 
 
+def resolve_device(device: str, engine: str | None, os_version: str | None, browsers: list[dict]) -> RemoteDevice:
+    on_device = [b for b in browsers if (b.get("device") or "").lower() == device.lower()]
+    if not on_device:
+        names = sorted({b["device"] for b in browsers if b.get("device")})
+        raise ValueError(f"BrowserStack offers no device {device!r}; it offers {', '.join(names)}")
+    device_os = on_device[0]["os"]
+    engine = engine or ("safari" if device_os == "ios" else "chrome")
+    offered = [b for b in on_device if b["browser"] in DEVICE_OFFERS.get(engine, ())]
+    if not offered:
+        raise ValueError(f"BrowserStack offers no {engine} on {on_device[0]['device']}")
+    matches = [b for b in offered if os_version is None or b["os_version"] == os_version]
+    if not matches:
+        shipped = ", ".join(sorted({b["os_version"] for b in offered}, key=_numeric))
+        raise ValueError(f"BrowserStack offers {on_device[0]['device']} on {device_os} {shipped} only")
+    best = max(matches, key=lambda b: _numeric(b["os_version"]))
+    return RemoteDevice(engine, best["device"], device_os, best["os_version"])
+
+
 def _resolve_remote(engine: str, version: str | None, os_name: str | None, os_version: str | None) -> RemoteBrowser:
     browsers = _browserstack_api("browsers.json", browserstack_credentials())
     return resolve_browserstack(engine, version, os_name, os_version, browsers)
 
 
 def plan_session(
-    engine: str, version: str | None, remote: str | None, os_name: str | None, os_version: str | None
-) -> tuple[PinnedRelease | None, RemoteBrowser | None]:
+    engine: str,
+    version: str | None,
+    remote: str | None,
+    os_name: str | None,
+    os_version: str | None,
+    device: str | None = None,
+    browser: str | None = None,
+) -> tuple[PinnedRelease | None, RemoteBrowser | RemoteDevice | None]:
+    if device:
+        if version or os_name:
+            raise ValueError("--device runs the device's own browser on the device's OS; drop --version and --os")
+        if browser and browser not in DEVICE_OFFERS:
+            raise ValueError(f"{browser} does not run on BrowserStack devices; use {', '.join(DEVICE_OFFERS)}")
+        browsers = _browserstack_api("browsers.json", browserstack_credentials())
+        return None, resolve_device(device, browser, os_version, browsers)
+    if engine == "samsung":
+        raise ValueError("samsung runs on a BrowserStack device only; add --device, e.g. 'Samsung Galaxy S23'")
     if engine in REMOTE_ONLY_ENGINES or remote or os_name or os_version:
         if engine not in REMOTE_ENGINES:
             raise ValueError(f"{engine} runs locally only; use {BROWSERSTACK_ALTERNATIVE[engine]} for BrowserStack")
@@ -809,25 +863,27 @@ def plan_session(
 
 
 def browserstack_capabilities(
-    credentials: tuple[str, str] | None, local_id: str, session_id: str, target: RemoteBrowser
+    credentials: tuple[str, str] | None, local_id: str, session_id: str, target: RemoteBrowser | RemoteDevice
 ) -> dict:
-    caps = {
-        "browserName": target.browser.capitalize(),
-        "browserVersion": target.browser_version,
-        "bstack:options": {
-            "os": target.os,
-            "osVersion": target.os_version,
-            "local": "true",
-            "localIdentifier": local_id,
-            "sessionName": session_id,
-            "buildName": "drive-browser",
-            "resolution": "1920x1080",
-            "consoleLogs": "verbose",
-            "idleTimeout": 300,
-        },
+    if isinstance(target, RemoteDevice):
+        caps = {"browserName": target.browser_name}
+        platform_options = {"deviceName": target.device, "osVersion": target.os_version, "realMobile": "true"}
+    else:
+        caps = {"browserName": target.browser.capitalize(), "browserVersion": target.browser_version}
+        platform_options = {"os": target.os, "osVersion": target.os_version, "resolution": "1920x1080"}
+    caps["bstack:options"] = {
+        **platform_options,
+        "local": "true",
+        "localIdentifier": local_id,
+        "sessionName": session_id,
+        "buildName": "drive-browser",
+        "consoleLogs": "verbose",
+        "idleTimeout": 300,
     }
     if credentials:
         caps["bstack:options"]["userName"], caps["bstack:options"]["accessKey"] = credentials
+    if isinstance(target, RemoteDevice):
+        return caps
     if target.browser == "chrome":
         caps["goog:loggingPrefs"] = {"browser": "ALL"}
     elif target.browser == "edge":
@@ -1228,6 +1284,9 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         result.update(self._snapshot(target, scope, snapshot, frame))
         return result
 
+    def cmd_swipe(self, selector: str = None, dx: int = 0, dy: int = 0) -> dict:
+        raise ValueError(SWIPE_NEEDS_DEVICE)
+
     def cmd_resize(self, width: int, height: int, scope: str = None, snapshot: str = "full") -> dict:
         """Resize the viewport without restarting the session."""
         self.page.set_viewport_size({"width": width, "height": height})
@@ -1601,6 +1660,16 @@ return name ? d + ' "' + name + '"' : d;
 """
 
 VIEWPORT_ES5_JS = "return {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio};"
+SWIPE_POINTS_ES5_JS = """
+var el = arguments[0], w = window.innerWidth, h = window.innerHeight, x = w / 2, y = h / 2;
+function clamp(v, max) { return Math.round(Math.max(1, Math.min(max - 2, v))); }
+if (el) {
+  var r = el.getBoundingClientRect();
+  x = (Math.max(r.left, 0) + Math.min(r.right, w)) / 2;
+  y = (Math.max(r.top, 0) + Math.min(r.bottom, h)) / 2;
+}
+return [[clamp(x, w), clamp(y, h)], [clamp(x + arguments[1], w), clamp(y + arguments[2], h)]];
+"""
 
 FIND_TIMEOUT = 5
 
@@ -1628,8 +1697,9 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
     def _attach(self):
         self.driver, self.browser_info = self.connect()
         self.driver.command_executor.add_command("getBrowserLog", "POST", "/session/$sessionId/log")
-        # Firefox and Safari on BrowserStack have no driver log; the JS shim misses messages logged before it installs.
-        self.driver_log = self._driver_log() is not None
+        # Firefox and Safari on BrowserStack have no driver log, and iOS devices return one that stays empty;
+        # the JS shim misses messages logged before it installs.
+        self.driver_log = self.browser_info.get("os") != "ios" and self._driver_log() is not None
 
     def _reconnect(self) -> dict:
         self._attach()
@@ -1770,6 +1840,23 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
         self._unsupported(frame=frame, all_frames=all_frames)
         return {"result": _script_json(self.driver, "return eval(arguments[0]);", expression)}
 
+    def cmd_swipe(self, selector: str = None, dx: int = 0, dy: int = 0) -> dict:
+        from selenium.webdriver.common.actions import interaction
+        from selenium.webdriver.common.actions.action_builder import ActionBuilder
+        from selenium.webdriver.common.actions.pointer_input import PointerInput
+
+        if "device" not in self.browser_info:
+            raise ValueError(SWIPE_NEEDS_DEVICE)
+        element = self._find(selector) if selector else None
+        start, end = _script_json(self.driver, SWIPE_POINTS_ES5_JS, element, dx, dy)
+        finger = ActionBuilder(self.driver, mouse=PointerInput(interaction.POINTER_TOUCH, "finger"))
+        finger.pointer_action.move_to_location(*start)
+        finger.pointer_action.pointer_down()
+        finger.pointer_action.move_to_location(*end)
+        finger.pointer_action.pointer_up()
+        finger.perform()
+        return {"swiped": {"from": start, "to": end}, "page": self._page()}
+
 
 def _script_json(driver, script: str, *args):
     # BrowserStack's JSONWire sessions add sessionId and capabilities keys to any object a script returns.
@@ -1841,8 +1928,18 @@ def _launched_version(driver, engine: str) -> str:
     return driver.capabilities.get("browserVersion") or driver.capabilities.get("version", "")
 
 
+def _device_version(driver, engine: str) -> str:
+    match = re.search(DEVICE_VERSION_PATTERNS[engine], driver.execute_script("return navigator.userAgent;"))
+    return match.group(1) if match else ""
+
+
 def _connect_browserstack(
-    credentials: tuple[str, str] | None, local_id: str, session_id: str, target: RemoteBrowser, width: int, height: int
+    credentials: tuple[str, str] | None,
+    local_id: str,
+    session_id: str,
+    target: RemoteBrowser | RemoteDevice,
+    width: int,
+    height: int,
 ):
     from selenium import webdriver
     from selenium.webdriver.common.options import ArgOptions
@@ -1852,10 +1949,15 @@ def _connect_browserstack(
         options.set_capability(name, value)
     driver = webdriver.Remote(command_executor=BROWSERSTACK_HUB, options=options)
     try:
-        reported = _launched_version(driver, target.browser)
-        if not _version_matches(target.browser_version, reported):
-            sys.exit(f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}")
-        _fit_viewport(driver, width, height)
+        if isinstance(target, RemoteDevice):
+            reported = _device_version(driver, target.browser)
+        else:
+            reported = _launched_version(driver, target.browser)
+            if not _version_matches(target.browser_version, reported):
+                sys.exit(
+                    f"Error: requested {target.browser} {target.browser_version} but BrowserStack launched {reported}"
+                )
+            _fit_viewport(driver, width, height)
         details = _browserstack_api(f"sessions/{driver.session_id}.json", credentials)["automation_session"]
     except BaseException:
         _quit(driver)
@@ -1868,6 +1970,8 @@ def _connect_browserstack(
         "backend": "browserstack",
         "session_url": details["browser_url"],
     }
+    if isinstance(target, RemoteDevice):
+        browser_info["device"] = target.device
     return driver, browser_info
 
 
@@ -1878,7 +1982,7 @@ def _quit(driver):
         pass
 
 
-def _serve_browserstack(session_id: str, port: int, width: int, height: int, target: RemoteBrowser):
+def _serve_browserstack(session_id: str, port: int, width: int, height: int, target: RemoteBrowser | RemoteDevice):
     credentials = browserstack_credentials()
     local_id = shared_tunnel()
     tunnel = None
@@ -1988,6 +2092,7 @@ def session_start(
     remote: str = None,
     os_name: str = None,
     os_version: str = None,
+    device: str = None,
 ):
     """Start a new session daemon."""
     # Check for existing session
@@ -2000,14 +2105,16 @@ def session_start(
         _remove_state(session_id)
 
     engine = browser or "chromium"
-    if cdp_port is not None and engine != "chromium":
+    if cdp_port is not None and (engine != "chromium" or device):
         print("Error: --cdp-port needs --browser chromium", file=sys.stderr)
         sys.exit(1)
     try:
-        pinned, target = plan_session(engine, version, remote, os_name, os_version)
+        pinned, target = plan_session(engine, version, remote, os_name, os_version, device, browser)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+    if target:
+        engine = target.browser
     if target:
         python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
     elif pinned:
@@ -2068,18 +2175,11 @@ def session_start(
     if pinned:
         cmd.extend(["--expect-version", version_key(engine, version)])
     if target:
-        cmd.extend(
-            [
-                "--remote",
-                "browserstack",
-                "--expect-version",
-                target.browser_version,
-                "--os",
-                target.os,
-                "--os-version",
-                target.os_version,
-            ]
-        )
+        cmd.extend(["--remote", "browserstack", "--os", target.os, "--os-version", target.os_version])
+    if isinstance(target, RemoteDevice):
+        cmd.extend(["--device", target.device])
+    elif target:
+        cmd.extend(["--expect-version", target.browser_version])
 
     proc = subprocess.Popen(
         cmd,
@@ -2110,9 +2210,18 @@ def session_start(
             )
             status = json.loads(urllib.request.urlopen(req, timeout=2).read())
             print(f'Started session "{session_id}" (PID {proc.pid}) on port {port}')
-            print(_format_viewport(status.get("viewport"), width, height))
+            viewport = status.get("viewport")
+            if isinstance(target, RemoteDevice) and viewport:
+                width, height = viewport["width"], viewport["height"]
+            print(_format_viewport(viewport, width, height))
             info = status.get("browser") or {}
-            if target:
+            if isinstance(target, RemoteDevice):
+                print(
+                    f"Browser: {info['engine']} {info['version']} on {info['device']}, "
+                    f"{info['os']} {info['os_version']} (BrowserStack)"
+                )
+                print(f"BrowserStack session: {info['session_url']}")
+            elif target:
                 print(
                     f"Browser: {info['engine']} {info['version']} on {info['os']} {info['os_version']} (BrowserStack)"
                 )
@@ -2250,7 +2359,8 @@ def main():
     start_parser.add_argument(
         "--browser",
         choices=BROWSER_CHOICES,
-        help="chromium, firefox, webkit run locally; chrome, edge, safari run on BrowserStack (default: chromium)",
+        help="chromium, firefox, webkit run locally; chrome, edge, safari run on BrowserStack; "
+        "with --device: chrome, safari or samsung (default: chromium, or the device's own)",
     )
     start_parser.add_argument(
         "--version",
@@ -2260,6 +2370,7 @@ def main():
     start_parser.add_argument("--remote", choices=["browserstack"], help="Run firefox on BrowserStack")
     start_parser.add_argument("--os", dest="os_name", help="BrowserStack OS, e.g. Windows or 'OS X'")
     start_parser.add_argument("--os-version", help="BrowserStack OS version, e.g. 10 or 'High Sierra'")
+    start_parser.add_argument("--device", help="BrowserStack real device, e.g. 'Google Pixel 7' or 'iPhone 15'")
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
     stop_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
@@ -2335,6 +2446,12 @@ def main():
     scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
     _add_frame_arg(scroll_parser)
     _add_snapshot_args(scroll_parser)
+
+    swipe_parser = subparsers.add_parser("swipe", help="Drag a finger on a BrowserStack device")
+    _add_session_arg(swipe_parser)
+    swipe_parser.add_argument("selector", nargs="?", default=None, help="CSS selector to start on (default: viewport)")
+    swipe_parser.add_argument("--dx", type=int, default=0, help="Finger's horizontal travel in CSS pixels")
+    swipe_parser.add_argument("--dy", type=int, default=0, help="Finger's vertical travel; negative scrolls down")
 
     resize_parser = subparsers.add_parser("resize", help="Resize viewport without restarting session")
     _add_session_arg(resize_parser)
@@ -2428,13 +2545,14 @@ def main():
     serve_parser.add_argument("--remote", choices=["browserstack"])
     serve_parser.add_argument("--os", dest="os_name")
     serve_parser.add_argument("--os-version")
+    serve_parser.add_argument("--device")
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
     _add_session_arg(batch_parser)
 
     args = parser.parse_args()
-    if args.command == "start" and args.version and not args.browser:
+    if args.command == "start" and args.version and not (args.browser or args.device):
         start_parser.error("--version needs --browser")
 
     try:
@@ -2468,6 +2586,7 @@ def main():
                 remote=args.remote,
                 os_name=args.os_name,
                 os_version=args.os_version,
+                device=args.device,
             )
 
         elif args.command == "stop":
@@ -2478,7 +2597,10 @@ def main():
             session_status(getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION"))
 
         elif args.command == "_serve" and args.remote:
-            target = RemoteBrowser(args.browser, args.expect_version, args.os_name, args.os_version)
+            if args.device:
+                target = RemoteDevice(args.browser, args.device, args.os_name, args.os_version)
+            else:
+                target = RemoteBrowser(args.browser, args.expect_version, args.os_name, args.os_version)
             _serve_browserstack(args.session, args.port, args.width, args.height, target)
 
         elif args.command == "_serve":
@@ -2524,6 +2646,7 @@ def main():
                         **snapshot_flags,
                     },
                 },
+                "swipe": {"positional": ["selector"], "flags": {"--dx": ("dx", int), "--dy": ("dy", int)}},
                 "resize": {
                     "positional": [],
                     "flags": {"--width": ("width", int), "--height": ("height", int), **snapshot_flags},
@@ -2653,6 +2776,12 @@ def main():
                 snapshot=args.snapshot,
             )
             print(json.dumps({k: v for k, v in result.items() if k not in ("snapshot", "diff", "focus")}))
+            _print_snapshot(result)
+
+        elif args.command == "swipe":
+            sid = _get_session_id(args)
+            result = _send_command(sid, "swipe", selector=args.selector, dx=args.dx, dy=args.dy)
+            print(json.dumps(result["swiped"]))
             _print_snapshot(result)
 
         elif args.command == "resize":

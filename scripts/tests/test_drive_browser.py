@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_loader("drive_browser", _loader)
 mod = importlib.util.module_from_spec(_spec)
 _loader.exec_module(mod)
 
-NO_TARGET = {"browser": None, "version": None, "remote": None, "os_name": None, "os_version": None}
+NO_TARGET = {"browser": None, "version": None, "remote": None, "os_name": None, "os_version": None, "device": None}
 
 execute_actions = mod.execute_actions
 main = mod.main
