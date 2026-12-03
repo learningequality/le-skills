@@ -390,6 +390,18 @@ drive-browser.py stop-recording --session ID
 # Read both screenshots to visually verify
 ```
 
+### Proving a Change Renders Unchanged
+
+When a change must not alter rendering, prove it with identical capture hashes, not before/after pairs to eyeball.
+
+1. Commit the change. Capture each affected page at a fixed viewport and scroll offset.
+2. `git checkout <base> -- $(git diff --name-only --diff-filter=M <base> HEAD)`, wait for the dev server to serve the rebuilt bundle, then `reload`.
+3. Recapture each page at the same viewport and scroll offset.
+4. Restore the branch: `git checkout HEAD -- $(git diff --name-only --diff-filter=M <base> HEAD)`
+5. `md5sum` each pair. Identical hashes prove a pixel-identical render; a mismatch names the page to inspect.
+
+The same swap settles whether an `a11y` violation is introduced or pre-existing.
+
 ### When to Use This Workflow
 
 - **After any UI code change** - Run a11y audit alongside visual verification, especially for changes affecting interactive elements, forms, color/contrast, or semantic structure
