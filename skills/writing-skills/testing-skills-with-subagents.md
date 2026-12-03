@@ -162,6 +162,17 @@ You have access to: [skill-being-tested]
 
 Make agent believe it's real work, not a quiz.
 
+### Building a Task Fixture
+
+A probe that hands the subagent real work (review this PR, commit this pile) needs a fixture it can't tell from the real thing. In 2026-09 probes, subagents that spotted a stand-in refused the premise instead of answering. Build:
+
+- **A real directory**: a git repo with history, a plausible `origin` remote, and every file the prompt names.
+- **Real captures**: rendered from real markup at real dimensions, never a placeholder image.
+- **A fictional repo, PR number and reviewer**: never a real repo's PR number.
+- **Saved command output**: for what the subagent can't reach (`gh`, CI), a file named for the command that produced it.
+- **Answer keys and render sources outside the fixture directory.**
+- **A prompt that reads as the task**: it names the substitute for what can't run ("print the review instead of posting"), with no preamble calling it a test, synthetic, or an override of the skill's rules.
+
 ## REFACTOR Phase: Close Loopholes (Stay Green)
 
 Agent violated rule despite having the skill? This is like a test regression - you need to refactor the skill to prevent it.
