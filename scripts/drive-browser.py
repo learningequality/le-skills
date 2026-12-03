@@ -452,7 +452,7 @@ _SNAPSHOT_LIB_JS = """
 
     function isVisible(el) {
         const s = getComputedStyle(el);
-        return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+        return s.display !== 'none' && s.visibility !== 'hidden' && (s.opacity !== '0' || el.tagName === 'INPUT');
     }
 
     function bestSelector(el, name) {
@@ -477,6 +477,8 @@ _SNAPSHOT_LIB_JS = """
         }
         const aria = el.getAttribute('aria-label');
         if (aria) return aria.trim();
+        const labelled = [...(el.labels || [])].map(l => l.textContent.trim()).join(' ');
+        if (labelled) return labelled;
         if (el.tagName === 'IMG' && el.alt) return el.alt.trim();
         const placeholder = el.getAttribute('placeholder');
         if (placeholder) return placeholder.trim();
@@ -574,6 +576,7 @@ FOCUS_JS = "() => {" + _SNAPSHOT_LIB_JS + "    return focusLine();\n}"
 VIEWPORT_JS = "() => ({width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio})"
 
 NEXT_FRAME_JS = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+FLUSH_TIMERS_JS = "() => new Promise(r => setTimeout(r, 0))"
 
 DRAG_STEPS = 20
 # Measured on SortableJS 1.15 native lists: releasing under 30 ms after the last move drops the item one place short.
@@ -1257,6 +1260,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         steps = []
         for key in keys:
             self.page.keyboard.press(key)
+            self.page.evaluate(FLUSH_TIMERS_JS)
             steps.append({"key": key, "focus": self.page.evaluate(FOCUS_JS)})
         result = self._snapshot(scope=scope, snapshot=snapshot)
         result.pop("focus", None)

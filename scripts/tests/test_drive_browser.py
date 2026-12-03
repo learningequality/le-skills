@@ -2425,6 +2425,36 @@ def test_snapshot_text_hint_matches_only_the_exact_label(live, site):
     assert live.dispatch("js", {"expression": "document.activeElement.textContent"})["result"] == "Generate"
 
 
+def test_snapshot_lists_a_transparent_checkbox_by_its_label(live, site):
+    body = "<label><input type='checkbox' style='opacity:0'> Show hints</label>"
+    snapshot = live.dispatch("open", {"url": _page(site, "/", body)})["snapshot"]
+    assert '[checkbox] "Show hints" -> text="Show hints"' in snapshot
+
+
+# KDS UiPopover opens on Space's keyup and attaches its Escape listener in a setTimeout(0).
+POPOVER_HTML = """
+<button id='b'>Menu</button><div id='pop' hidden>open</div>
+<script>
+const pop = document.getElementById('pop');
+function esc(e) { if (e.key === 'Escape') pop.hidden = true; }
+document.getElementById('b').addEventListener('keyup', e => {
+  if (e.key !== ' ') return;
+  pop.hidden = false;
+  setTimeout(() => document.addEventListener('keydown', esc), 0);
+});
+</script>
+"""
+
+
+def test_press_lets_a_key_s_timers_run_before_the_next_key(live, site):
+    url = _page(site, "/", POPOVER_HTML)
+    for _ in range(5):
+        live.dispatch("open", {"url": url})
+        live.dispatch("js", {"expression": "document.getElementById('b').focus()"})
+        live.dispatch("press", {"keys": ["Space", "Escape"], "snapshot": "none"})
+        assert live.dispatch("js", {"expression": "document.getElementById('pop').hidden"})["result"] is True
+
+
 RECORD_EVENTS_JS = """
 <script>
 window.seen = [];

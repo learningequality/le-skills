@@ -66,7 +66,10 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 
 ### Key behavioral notes
 
-- **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. Use `--native` for Playwright's native click if synthetic events don't trigger framework handlers.
+- **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`; `--native` is Playwright's trusted click.
+- A click that fires no handler hit the wrong element, not the wrong mode: on KDS controls `click`, `--native` and `js "el.click()"` all fire when the selector matches one element. Check with `js "document.querySelectorAll(SEL).length"`; `--native` takes the first match, hidden or under an overlay.
+- `--native` on a KSwitch or KCheckbox input times out, because its thumb or icon covers the transparent input. Click the label.
+- `js` takes CSS only: `document.querySelector` throws on `:has-text`.
 - **click** does not move focus, so a modal that restores focus on close returns it to the wrong element. Test focus with `press` or `click --native`.
 - **drag SOURCE TARGET** presses the mouse on SOURCE, moves to TARGET in steps, and releases: trusted pointer and mouse events, which SortableJS lists need.
 - **scroll --wheel DY** turns the mouse wheel over `--container`, else SELECTOR, else the viewport's centre. Other `scroll` forms fire no `wheel` event.
