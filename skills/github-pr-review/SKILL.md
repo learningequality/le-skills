@@ -347,7 +347,10 @@ Attempt to generate screenshots using `drive-browser.py` from the `driving-a-bro
 curl -sf http://localhost:<port>/ > /dev/null
 
 # Capture each relevant page
-drive-browser.py capture "http://localhost:<port>/<route>" --output /tmp/ui-review-1.png --path-only
+drive-browser.py start --session review
+drive-browser.py open --session review "http://localhost:<port>/<route>"
+drive-browser.py screenshot --session review --output /tmp/ui-review-1.png
+drive-browser.py stop --session review
 ```
 
 **3. If generation succeeds:**
