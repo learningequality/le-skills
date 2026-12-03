@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import time
 import urllib.error
 from pathlib import Path
@@ -184,7 +185,7 @@ class TestRecordCommand:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "record", output="actions.json")
+        mock_send.assert_called_once_with("s1", "record", output=os.path.abspath("actions.json"))
 
     def test_stop_record_routes_to_send_command(self):
         with (
@@ -446,6 +447,7 @@ class _StatusResponse:
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(mod, "_worktree", lambda: tmp_path)
     monkeypatch.delenv("BROWSERSTACK_ACCESS_KEY", raising=False)
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
     popen = MagicMock()
@@ -483,6 +485,13 @@ class TestStartBrowserSelection:
             mod.session_start("s", port=19876, cdp_port=19877, browser="firefox")
         spawn.assert_not_called()
 
+    def test_control_port_avoids_cdp_port(self, spawn):
+        cdp_port = mod._find_available_port()
+        mod.session_start("s", cdp_port=cdp_port)
+        cmd = spawn.call_args.args[0]
+        assert cmd[cmd.index("--cdp-port") + 1] == str(cdp_port)
+        assert cmd[cmd.index("--port") + 1] != str(cdp_port)
+
     def test_versioned_start_needs_uv(self, spawn, monkeypatch):
         monkeypatch.setattr(mod.shutil, "which", lambda name: None)
         with pytest.raises(SystemExit):
@@ -505,7 +514,7 @@ class TestStartBrowserSelection:
 
     def test_daemon_exit_prints_its_log(self, spawn, monkeypatch, capsys):
         def refuse(*a, **k):
-            (mod.SESSIONS_DIR / "s" / "daemon.log").write_text("Host system is missing dependencies")
+            (mod._session_dir("s") / "daemon.log").write_text("Host system is missing dependencies")
             raise ConnectionRefusedError
 
         monkeypatch.setattr(mod.urllib.request, "urlopen", refuse)
@@ -699,12 +708,90 @@ class TestGetSessionId:
         args.session = None
         assert mod._get_session_id(args) == "envapp"
 
-    def test_missing_exits(self, monkeypatch):
+    def test_defaults_to_worktree_name(self, monkeypatch):
         monkeypatch.delenv("DRIVE_BROWSER_SESSION", raising=False)
+        monkeypatch.setattr(mod, "_worktree", lambda: Path("/src/kolibri-pr"))
         args = MagicMock()
         args.session = None
+        assert mod._get_session_id(args) == "kolibri-pr"
+
+
+class _Reply:
+    def __init__(self, body):
+        self._body = json.dumps(body).encode()
+
+    def read(self):
+        return self._body
+
+
+class TestWorktreeSessions:
+    @pytest.fixture
+    def worktrees(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        monkeypatch.delenv("DRIVE_BROWSER_SESSION", raising=False)
+        trees = []
+        for name in ("a", "b"):
+            (tmp_path / name / "sub").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(tmp_path / name)], check=True)
+            trees.append(tmp_path / name)
+        return trees
+
+    @pytest.fixture
+    def daemons(self, monkeypatch):
+        real_popen = subprocess.Popen
+        daemon = MagicMock(pid=4321)
+        daemon.poll.return_value = None
+        monkeypatch.setattr(
+            mod.subprocess, "Popen", lambda cmd, *a, **k: real_popen(cmd, *a, **k) if cmd[0] == "git" else daemon
+        )
+        monkeypatch.setattr(mod, "_is_process_alive", lambda pid: True)
+        sent = []
+
+        def urlopen(req, timeout):
+            sent.append(req.full_url)
+            browser = {"engine": "chromium", "version": "1", "playwright": "1"}
+            return _Reply({"viewport": {"width": 1280, "height": 720, "dpr": 1}, "browser": browser, "clicked": "#x"})
+
+        monkeypatch.setattr(mod.urllib.request, "urlopen", urlopen)
+        return sent
+
+    def _run(self, *argv):
+        with patch.object(mod.sys, "argv", ["drive-browser.py", *argv]):
+            main()
+
+    def test_worktree_is_git_toplevel(self, worktrees, monkeypatch):
+        monkeypatch.chdir(worktrees[0] / "sub")
+        assert mod._worktree() == worktrees[0].resolve()
+
+    def test_worktree_outside_git_is_cwd(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        assert mod._worktree() == tmp_path.resolve()
+
+    def test_same_name_in_two_worktrees_is_two_sessions(self, worktrees, daemons, monkeypatch, capsys):
+        for tree, port in zip(worktrees, ("19801", "19802")):
+            monkeypatch.chdir(tree / "sub")
+            self._run("start", "--session", "test", "--port", port)
+        for tree, port in zip(worktrees, ("19801", "19802")):
+            monkeypatch.chdir(tree)
+            daemons.clear()
+            self._run("click", "--session", "test", "#x")
+            assert daemons == [f"http://127.0.0.1:{port}"]
+        capsys.readouterr()
+        self._run("status")
+        listed = json.loads(capsys.readouterr().out)
+        assert sorted((s["session_id"], s["worktree"]) for s in listed) == [
+            ("test", str(worktrees[0].resolve())),
+            ("test", str(worktrees[1].resolve())),
+        ]
+
+    def test_env_session_name_is_scoped_too(self, worktrees, daemons, monkeypatch):
+        monkeypatch.setenv("DRIVE_BROWSER_SESSION", "shared")
+        monkeypatch.chdir(worktrees[0])
+        self._run("start", "--port", "19801")
+        monkeypatch.chdir(worktrees[1])
         with pytest.raises(SystemExit):
-            mod._get_session_id(args)
+            self._run("click", "#x")
+        assert len(daemons) == 1
 
 
 class TestSessionServerDispatch:
@@ -954,11 +1041,13 @@ class TestSessionCommands:
         assert result["title"] == "Test Page"
         assert "console" in result
 
-    def test_cmd_screenshot_default_output(self):
+    def test_cmd_screenshot_default_output_is_absolute(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         server, page, *_ = self._make_server()
-        result = server.dispatch("screenshot", {})
-        assert result["screenshot"].startswith("capture_")
-        assert result["screenshot"].endswith(".png")
+        shot = Path(server.dispatch("screenshot", {})["screenshot"])
+        assert shot.parent == tmp_path
+        assert shot.name.startswith("capture_")
+        assert shot.suffix == ".png"
 
     def test_cmd_screenshot_drains_console(self):
         server, page, *_ = self._make_server()
@@ -1577,7 +1666,8 @@ class TestSessionCommandsCLI:
             "s1", "fill", selector="#input", value="hello", frame=None, scope=None, snapshot="full"
         )
 
-    def test_screenshot_routes_to_send_command(self):
+    def test_screenshot_routes_to_send_command(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         with (
             patch.object(
                 mod,
@@ -1599,7 +1689,9 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "screenshot", output="out.png", full_page=True, level="error,warning")
+        mock_send.assert_called_once_with(
+            "s1", "screenshot", output=str(tmp_path / "out.png"), full_page=True, level="error,warning"
+        )
 
     def test_console_routes_level(self):
         with (
@@ -1699,7 +1791,7 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "start_recording", output="vid.webm")
+        mock_send.assert_called_once_with("s1", "start_recording", output=os.path.abspath("vid.webm"))
 
     def test_stop_recording_routes_to_send_command(self):
         with (
@@ -2284,7 +2376,7 @@ class TestBatchCommand:
 
         assert mock_send.call_count == 2
         mock_send.assert_any_call("s1", "click", selector="#btn")
-        mock_send.assert_any_call("s1", "screenshot", output="shot.png")
+        mock_send.assert_any_call("s1", "screenshot", output=os.path.abspath("shot.png"))
 
     def test_batch_wait_sleeps(self):
         """wait <ms> should sleep on the client side, not send a command."""

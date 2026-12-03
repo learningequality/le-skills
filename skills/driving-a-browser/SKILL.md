@@ -53,7 +53,9 @@ drive-browser.py screenshot --session myapp --output settings.png
 drive-browser.py stop --session myapp
 ```
 
-**Tip:** Set `export DRIVE_BROWSER_SESSION=myapp` to avoid repeating `--session` on every command.
+- Session names are scoped to the caller's git worktree, else its directory: two worktrees can each run `--session test` without touching the other's browser.
+- `--session` defaults to `DRIVE_BROWSER_SESSION`, else the worktree's directory name.
+- A relative `--output` resolves against your directory; replies print the absolute path.
 
 ## Commands Reference
 
@@ -399,12 +401,12 @@ The `creating-pull-requests` skill should:
 
 | Issue | Fix |
 |-------|-----|
-| "Playwright not found" | Should not happen — Chromium is auto-installed. Check `~/.drive-browser/sessions/ID/daemon.log` |
+| "Playwright not found" | Should not happen — Chromium is auto-installed. Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` |
 | "Connection refused" | Dev server not running on specified port |
 | "Navigation timeout" | Page slow to load, increase timeout or check URL |
 | "Element not found" | Selector incorrect, inspect page to verify |
 | "Session already running" | Run `stop` first, or use a different `--session` ID |
-| "Daemon not responding" | Check `~/.drive-browser/sessions/ID/daemon.log` for errors |
+| "Daemon not responding" | Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` for errors |
 | Navigation timeout on loaded page | Page has persistent connections (WebSocket, long-polling). Use `--no-wait-for-idle`: `open --session ID URL --no-wait-for-idle` |
 | Responsive testing | Use `resize` to change viewport without restarting: `resize --session ID --width 412 --height 915` |
 

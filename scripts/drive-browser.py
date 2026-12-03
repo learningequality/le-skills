@@ -2,6 +2,9 @@
 """
 Drive a browser using Playwright via persistent sessions.
 
+A session name is scoped to the caller's git worktree, else its directory; --session defaults to
+DRIVE_BROWSER_SESSION, else the worktree's name. A relative --output resolves against the caller's directory.
+
 Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
         [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
@@ -60,6 +63,7 @@ from __future__ import annotations
 import argparse
 import base64
 import difflib
+import hashlib
 import http.client
 import http.server
 import importlib.metadata
@@ -928,12 +932,29 @@ BROWSERSTACK_LOCAL_PLATFORMS = {
 TUNNEL_READY = "You can now access your local server(s)"
 
 
+def _worktree() -> Path:
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        top = ""
+    return Path(top or os.getcwd()).resolve()
+
+
+def _session_dir(session_id: str) -> Path:
+    worktree = _worktree()
+    namespace = f"{worktree.name}-{hashlib.sha256(str(worktree).encode()).hexdigest()[:12]}"
+    return SESSIONS_DIR / namespace / session_id
+
+
 def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = None, browser: dict | None = None) -> Path:
     """Write session state to disk."""
-    session_dir = SESSIONS_DIR / session_id
+    session_dir = _session_dir(session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
     state = {
         "session_id": session_id,
+        "worktree": str(_worktree()),
         "pid": pid,
         "port": port,
         "cdp_port": cdp_port,
@@ -947,7 +968,7 @@ def _save_state(session_id: str, pid: int, port: int, cdp_port: int | None = Non
 
 def _load_state(session_id: str) -> dict | None:
     """Load session state from disk. Returns None if not found."""
-    state_file = SESSIONS_DIR / session_id / "state.json"
+    state_file = _session_dir(session_id) / "state.json"
     if not state_file.exists():
         return None
     return json.loads(state_file.read_text())
@@ -955,30 +976,26 @@ def _load_state(session_id: str) -> dict | None:
 
 def _remove_state(session_id: str):
     """Remove session state from disk."""
-    session_dir = SESSIONS_DIR / session_id
+    session_dir = _session_dir(session_id)
     state_file = session_dir / "state.json"
     if state_file.exists():
         state_file.unlink()
     for log in ("daemon.log", "tunnel.log"):
         (session_dir / log).unlink(missing_ok=True)
-    # Remove directory if empty
-    try:
-        session_dir.rmdir()
-    except OSError:
-        pass
+    for empty in (session_dir, session_dir.parent):
+        try:
+            empty.rmdir()
+        except OSError:
+            break
 
 
 def _list_sessions() -> list[dict]:
-    """List all sessions with state files, annotated with liveness."""
-    if not SESSIONS_DIR.exists():
-        return []
+    """List every worktree's sessions with state files, annotated with liveness."""
     sessions = []
-    for session_dir in sorted(SESSIONS_DIR.iterdir()):
-        state_file = session_dir / "state.json"
-        if state_file.exists():
-            state = json.loads(state_file.read_text())
-            state["alive"] = _is_process_alive(state["pid"])
-            sessions.append(state)
+    for state_file in sorted(SESSIONS_DIR.glob("*/*/state.json")):
+        state = json.loads(state_file.read_text())
+        state["alive"] = _is_process_alive(state["pid"])
+        sessions.append(state)
     return sessions
 
 
@@ -1001,21 +1018,17 @@ def _is_port_available(port: int) -> bool:
             return False
 
 
-def _find_available_port(start: int = 9222) -> int:
-    """Find the first available port starting from `start`."""
+def _find_available_port(start: int = 9222, avoid: int | None = None) -> int:
+    """Find the first available port starting from `start`, other than `avoid`."""
     for port in range(start, start + 100):
-        if _is_port_available(port):
+        if port != avoid and _is_port_available(port):
             return port
     raise RuntimeError(f"No available port found in range {start}-{start + 99}")
 
 
 def _get_session_id(args) -> str:
-    """Get session ID from args or DRIVE_BROWSER_SESSION env var."""
-    session_id = getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION")
-    if not session_id:
-        print("Error: --session ID required (or set DRIVE_BROWSER_SESSION)", file=sys.stderr)
-        sys.exit(1)
-    return session_id
+    """Session name from --session, DRIVE_BROWSER_SESSION, else the worktree's name."""
+    return getattr(args, "session", None) or os.environ.get("DRIVE_BROWSER_SESSION") or _worktree().name or "default"
 
 
 def _send_command(session_id: str, command: str, **args) -> dict:
@@ -1315,9 +1328,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
         """Take a screenshot."""
-        if output is None:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output = f"capture_{timestamp}.png"
+        output = os.path.abspath(output or f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
         self.page.screenshot(path=output, full_page=full_page)
         return {
             "screenshot": output,
@@ -1489,7 +1500,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         self.base_context = self.context
 
         # Create recording context
-        video_dir = Path(output).parent if output else Path(".")
+        video_dir = Path(output).parent if output else Path.cwd()
         video_dir.mkdir(parents=True, exist_ok=True)
         self.recording_context = self.browser.new_context(
             viewport={"width": self.viewport[0], "height": self.viewport[1]},
@@ -1820,8 +1831,7 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
         self._unsupported(full_page=full_page)
-        if output is None:
-            output = f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        output = os.path.abspath(output or f"capture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
         if not self.driver.save_screenshot(output):
             raise RuntimeError(f"Could not write {output}")
         self._collect_console()
@@ -1988,7 +1998,7 @@ def _serve_browserstack(session_id: str, port: int, width: int, height: int, tar
     tunnel = None
     if not local_id:
         local_id = f"drive-browser-{session_id}-{os.getpid()}"
-        tunnel = _start_tunnel(credentials[1], local_id, SESSIONS_DIR / session_id / "tunnel.log")
+        tunnel = _start_tunnel(credentials[1], local_id, _session_dir(session_id) / "tunnel.log")
     server = None
     try:
         server = BrowserStackServer(
@@ -2140,7 +2150,7 @@ def session_start(
         python, env, startup_timeout = [sys.executable], None, STARTUP_TIMEOUT
 
     if port is None:
-        port = _find_available_port()
+        port = _find_available_port(avoid=cdp_port)
     elif not _is_port_available(port):
         print(f"Error: Port {port} is already in use", file=sys.stderr)
         sys.exit(1)
@@ -2148,8 +2158,7 @@ def session_start(
         print(f"Error: CDP port {cdp_port} is already in use", file=sys.stderr)
         sys.exit(1)
 
-    # Ensure log directory exists
-    log_dir = SESSIONS_DIR / session_id
+    log_dir = _session_dir(session_id)
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "daemon.log"
 
@@ -2330,13 +2339,21 @@ def main():
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    def _add_session_arg(p):
+        p.add_argument(
+            "--session",
+            help="Session name, scoped to this worktree (default: DRIVE_BROWSER_SESSION, else the worktree's name)",
+        )
+
     # Action recording subcommands
     record_parser = subparsers.add_parser("record", help="Start recording user actions in the session")
-    record_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
-    record_parser.add_argument("--output", "-o", help="Output JSON file path for recorded actions")
+    _add_session_arg(record_parser)
+    record_parser.add_argument(
+        "--output", "-o", type=os.path.abspath, help="Output JSON file path for recorded actions"
+    )
 
     stop_rec_actions_parser = subparsers.add_parser("stop-record", help="Stop recording user actions")
-    stop_rec_actions_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(stop_rec_actions_parser)
 
     # Detect-servers subcommand
     detect_parser = subparsers.add_parser("detect-servers", help="Check common localhost ports for active dev servers")
@@ -2346,7 +2363,7 @@ def main():
 
     # Session lifecycle subcommands
     start_parser = subparsers.add_parser("start", help="Start a persistent browser session")
-    start_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(start_parser)
     start_parser.add_argument("--port", type=int, help="Port for session daemon (auto-assigned if omitted)")
     start_parser.add_argument("--width", type=int, default=1280, help="Viewport width")
     start_parser.add_argument("--height", type=int, default=720, help="Viewport height")
@@ -2373,14 +2390,10 @@ def main():
     start_parser.add_argument("--device", help="BrowserStack real device, e.g. 'Google Pixel 7' or 'iPhone 15'")
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
-    stop_parser.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    _add_session_arg(stop_parser)
 
     status_parser = subparsers.add_parser("status", help="Show session status")
-    status_parser.add_argument("--session", help="Session ID (omit to list all)")
-
-    # Navigation & interaction subcommands
-    def _add_session_arg(p):
-        p.add_argument("--session", help="Session ID (or set DRIVE_BROWSER_SESSION)")
+    status_parser.add_argument("--session", help="Session name in this worktree (omit to list every worktree's)")
 
     def _add_frame_arg(p):
         p.add_argument("--frame", help="Act in the frame with this name or URL substring (see `frames`)")
@@ -2470,7 +2483,7 @@ def main():
     # Inspection & capture subcommands
     screenshot_parser = subparsers.add_parser("screenshot", help="Take a screenshot")
     _add_session_arg(screenshot_parser)
-    screenshot_parser.add_argument("--output", "-o", help="Output file path")
+    screenshot_parser.add_argument("--output", "-o", type=os.path.abspath, help="Output file path")
     screenshot_parser.add_argument("--full-page", action="store_true", help="Capture full page")
     _add_level_arg(screenshot_parser, "error,warning")
 
@@ -2527,7 +2540,7 @@ def main():
     # Video recording subcommands
     start_rec_parser = subparsers.add_parser("start-recording", help="Start video recording")
     _add_session_arg(start_rec_parser)
-    start_rec_parser.add_argument("--output", "-o", help="Output video path")
+    start_rec_parser.add_argument("--output", "-o", type=os.path.abspath, help="Output video path")
 
     stop_rec_parser = subparsers.add_parser("stop-recording", help="Stop video recording")
     _add_session_arg(stop_rec_parser)
@@ -2653,7 +2666,11 @@ def main():
                 },
                 "screenshot": {
                     "positional": [],
-                    "flags": {"--output": ("output", str), "--full-page": ("full_page", None), **level_flag},
+                    "flags": {
+                        "--output": ("output", os.path.abspath),
+                        "--full-page": ("full_page", None),
+                        **level_flag,
+                    },
                 },
                 "console": {"positional": [], "flags": {"--keep": ("keep", None), **level_flag}},
                 "frames": {"positional": [], "flags": {}},

@@ -287,6 +287,7 @@ class _Status:
 @pytest.fixture
 def spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(mod, "_worktree", lambda: tmp_path)
     monkeypatch.setattr(mod.platform, "system", lambda: "Linux")
     monkeypatch.setattr(mod.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uv")
