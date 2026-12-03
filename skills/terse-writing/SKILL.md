@@ -59,6 +59,8 @@ Also out:
 - **Commented-out code.** Version control holds it.
 - **Narrative that restates the signature.** Structured annotation is fine and often expected — `:param`/`Args:`/`@param`/`@returns` entries describing each parameter and the return value, in the project's convention. What's out is prose doing the same job: "This function takes a user id and a timeout and returns the parsed record." Put the constraints callers can't infer — units, ownership, what a `None` return means, which exceptions escape — in those fields.
 
+**Every claim holds against the code.** Before a comment, docstring or doc ships, check each signature against its definition, each list that reads as complete against the source, each diagram against the prose beside it. A stated consequence names the operation and what breaks: "removing a format orphans its index entries", never "any change breaks it".
+
 **Match the surrounding density.** A file with no comments is stating its convention — adding the first one needs the same justification as any other.
 
 ## Red flags — you are padding

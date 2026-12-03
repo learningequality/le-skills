@@ -137,6 +137,24 @@ transport.sync()
 assert tree(box / "my-chef") == ["chef.py", "chefdata/tree.json"]
 ```
 
+**Cause the condition; never wait for it.** A test of a disconnect, stall,
+timeout or process exit triggers that event directly: close the socket,
+make the stub hang on a signal you control, kill the process, set the
+clock. `time.sleep` until a timeout fires is a race the slow CI runner
+loses. Where you must wait on async state, poll (see systematic-debugging's
+`condition-based-waiting.md`) for the exact state the assertion reads; an
+earlier signal can flip first (tmux sets `pane_dead` before
+`pane_dead_status`). A flaky timing bound is a bug to find, not a bound to
+widen.
+
+```python
+# ❌ Waits for the server's idle timeout to happen
+time.sleep(2 * SERVER_IDLE_LIMIT)
+
+# ✅ Disconnects deterministically
+server_side_conn.close()
+```
+
 **Make doubles specific.** When arguments, call counts, or ordering are
 part of the contract, assert them — a fake that accepts anything verifies
 nothing. Give each branch (success, error, malformed) its own fixture or
@@ -216,6 +234,7 @@ the exact command catches every mutation while testing nothing.
 | Need cleanup only tests use | Put it in test utilities |
 | Watch mock setup balloon | Switch to an integration test with real components |
 | Test code that drives a tool | Run the real tool on a local stand-in |
+| Test a timeout, stall or disconnect | Trigger it directly; poll only for the final state |
 | Finish a test file | Run the mutation check, and its converse |
 
 ## Warning Signs
@@ -232,3 +251,4 @@ the exact command catches every mutation while testing nothing.
 - A method is called only from test files
 - Mock setup is more than half the test, or you can't explain why the mock is needed
 - Mocking "just to be safe"
+- `sleep` in a test, or an elapsed-time assertion widened after a flake

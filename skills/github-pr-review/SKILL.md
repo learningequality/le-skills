@@ -199,6 +199,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Does any code look buggy?
 - Does it have sufficient defensive logic against edge cases?
 - Does the code depend on undocumented behavior (implicit ordering, unspecified defaults, internal structure of third-party objects)?
+- Is HTML, XML or Markdown structure (tags, attributes, headings, links, bold paragraphs) read with a parser? Regex over markup is a **suggestion** naming an input it misreads: a quoted `>`, a lookalike attribute (`data-src`, `alt='src="x"'`), a construct it never matches (`**Manual QA.**` where it expects `## Manual QA`). The fix it asks for is a parser (`html.parser`, `DOMParser`, a CommonMark parser), never a tighter pattern.
 - Are resources (files, connections, timers, event listeners) released by the same scope that acquires them?
 - Are credentials, URLs, ports, or thresholds externalized to configuration rather than hardcoded?
 - Do try/catch blocks have specific recovery actions, or do they just log and rethrow? Errors should propagate to the layer that can handle them.
@@ -206,6 +207,13 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - **Evidence requirement:** For each potential bug, state the specific evidence from the codebase (callers, imports, related functions — not just the diff) that confirms the behavior is wrong. If you cannot point to concrete code evidence, downgrade to **suggestion** and phrase as a question: "This looks like it might [bug description] — can you confirm whether [specific assumption]?"
 - When a bug is found in changed code, check whether the same pattern exists in related files (siblings in the same directory, callers, or files sharing the same base function). If it does, raise each instance outside the diff as **pre-existing**.
 - On a bug-fix PR, does the change fix where the bad state originates, or guard where it surfaces (a null check, a catch, a retry at the crash site)? Trace the bad value back to its source. A guard at the symptom is a **suggestion** naming the source you traced; **blocking** when another caller still reaches the bad state through that source.
+
+**Scope of credentials and files** — each a **blocking** finding with a repro:
+- Do credentials configured for a host reach only that host and scheme? Follow a redirect to another host and an https→http downgrade; neither may carry them. Stripping on redirect removes only what was added for the previous host, not a session-wide header of the same name.
+- Is a per-request credential (`auth=`) used for that request's redirects, not the session's?
+- Is a caller-supplied path confined to the root the docs promise? Normalize it; reject an absolute path or a leading `..`.
+- Does a delete or reset of shared state (a cache, a lock directory) check every process using it, not only the caller's?
+- Does a CI change need a secret or deploy key? Fork PRs receive none. Fetch over HTTPS with the workflow's read-only `GITHUB_TOKEN` instead.
 
 **Design:**
 - Could the code be simplified? Every layer, class, and indirection should justify its existence — don't design for speculative future requirements.
@@ -215,6 +223,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Could it be more readable?
 - Does it have sufficient comments where needed?
 - Were existing comments preserved and updated to reflect changes, not stripped to "clean up"?
+- Does each claim in changed docs and comments hold against the code? Check every signature against its definition, every list that reads as complete against the source, every diagram against the prose beside it, and every stated consequence against the operation that causes it ("removing a format orphans its index entries", not "any change breaks it"). A false claim is **blocking**.
 - Are new fields or state derivable from existing data? Prefer computed properties over stored redundancy.
 - Does it depart from familiar structure unnecessarily?
 
@@ -229,6 +238,7 @@ Work through these criteria. If the project has a code quality guide or AGENTS.m
 - Do tests assert behavior (inputs and outputs) rather than implementation details?
 - Do tests use the doubles and helpers the repo's tests already use for a dependency (`__mocks__/` modules, mock factories, fixtures) rather than a new fake? Where the repo has none, are mocks limited to hard boundaries (network, filesystem, external services), not used to isolate internal modules?
 - Are unit tests achieving accurate coverage (not hacking to make tests pass)?
+- Does a test sleep or depend on timing? It must cause the condition it tests (disconnect, stall, process exit) directly rather than wait for a timeout to fire, and a poll must wait for the exact state it then asserts, not an earlier signal. Widening a timing bound to silence a flake is a finding: ask which run failed and why.
 - Were any existing tests modified, weakened, or deleted? If so, was the underlying behavior intentionally changed, or were tests loosened to accommodate the new code?
 - A test can pass every check above and still not be worth its cost — see [test-value.md](test-value.md).
 
