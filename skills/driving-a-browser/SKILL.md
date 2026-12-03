@@ -12,7 +12,7 @@ All commands use `drive-browser.py`, which is on the PATH and self-bootstrapping
 
 Drive a browser using Playwright via persistent sessions. A session is a long-lived background browser process that you interact with step-by-step. Each command is fast (~200ms) because the browser stays running.
 
-Every interaction command (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
+Every interaction command (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `drag`, `tap`, `resize`, `wait`, `auth`) returns a **page snapshot** — a compact text tree of all visible, on-screen elements with their roles, labels, states, and actionable selectors. This lets you navigate pages rapidly without needing a screenshot at every step.
 
 Three independent feedback channels, each with its own command — reach for the narrowest one that answers your question:
 
@@ -67,6 +67,11 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 ### Key behavioral notes
 
 - **click** dispatches synthetic events (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`) with `{bubbles: true, cancelable: true}`. Use `--native` for Playwright's native click if synthetic events don't trigger framework handlers.
+- **click** does not move focus, so a modal that restores focus on close returns it to the wrong element. Test focus with `press` or `click --native`.
+- **drag SOURCE TARGET** presses the mouse on SOURCE, moves to TARGET in steps, and releases: trusted pointer and mouse events, which SortableJS lists need.
+- **scroll --wheel DY** turns the mouse wheel over `--container`, else SELECTOR, else the viewport's centre. Other `scroll` forms fire no `wheel` event.
+- **tap SELECTOR** touches the element; it needs `start --touch`, which also makes the page report a touchscreen.
+- **start --show-scrollbars** keeps Chromium's scrollbars, which headless Chromium hides: without it they measure 0 wide and are missing from screenshots.
 - **open** to a URL that matches the current one up to its `#fragment` does not reload: DOM edits and app state survive. Use **reload**.
 - **auth** cookies persist for the session's lifetime.
 - **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
@@ -84,7 +89,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 Commands act on the main frame unless given `--frame`. Cross-origin and out-of-process iframes are reachable.
 
 - `frames` lists every frame's `index`, `name`, `url` and `parent` index.
-- `--frame F` on `click`, `fill`, `hover`, `scroll`, `wait`, `text`, `html`, `js` picks the frame whose name is `F`, else whose URL contains `F`. It errors if the URL match is ambiguous. The returned snapshot is of that frame.
+- `--frame F` on `click`, `fill`, `hover`, `scroll`, `drag`, `tap`, `wait`, `text`, `html`, `js` picks the frame whose name is `F`, else whose URL contains `F`. It errors if the URL match is ambiguous. The returned snapshot is of that frame.
 - `js --all-frames EXPR` evaluates in every frame and returns `[{name, url, value|error}]`.
 - Console messages from iframes land in the same buffer; `location.url` names the script that logged them.
 
@@ -109,7 +114,7 @@ drive-browser.py start --session old --browser firefox --version 91
 - The oldest local builds are Chromium 94, Firefox 91 and WebKit 15.0 (2021). Older versions are not available locally; `start` names the nearest ones.
 - WebKit builds need Ubuntu's system libraries. Elsewhere `start` fails with Playwright's missing-dependencies message.
 - `start` fails if the browser reports a different version than requested.
-- All commands work on Chromium 94 and Firefox 91. `--cdp-port` is Chromium-only.
+- All commands work on Chromium 94 and Firefox 91, except `scroll --wheel`, which needs Chromium 96 or Firefox 92. `--cdp-port` and `--show-scrollbars` are Chromium-only.
 - Playwright's Chromium builds lack H.264: `canPlayType('video/mp4; codecs="avc1.42E01E"')` returns `''`. An MP4 that won't play there is the build, not the app.
 - An ad-hoc Playwright script against an old build must run under that build's Playwright release. Wait with `page.wait_for_timeout`, not `time.sleep`: sleeping starves the event loop and iframes never appear in `page.frames`.
 
@@ -185,7 +190,7 @@ Reach for `console`, not `screenshot`, unless you also need to look at the page.
 
 ## Page Snapshot
 
-Interaction commands (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
+Interaction commands (`open`, `reload`, `click`, `fill`, `hover`, `press`, `scroll`, `drag`, `tap`, `resize`, `wait`, `auth`) print the focused element, then a page snapshot — a compact text tree of elements currently visible in the viewport:
 
 ```
 focus: [button] "More" expanded haspopup=menu controls=m1 focused -> #more
@@ -422,6 +427,9 @@ drive-browser.py scroll --session ID --container ".content-wrapper" --top 1600
 
 # Scroll by a relative amount
 drive-browser.py scroll --session ID --container ".content-wrapper" --by 500
+
+# Scroll as a user does, firing wheel events
+drive-browser.py scroll --session ID --container ".content-wrapper" --wheel 500
 ```
 
 To discover which element scrolls, use `js` to inspect the DOM:

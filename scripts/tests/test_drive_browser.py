@@ -24,7 +24,16 @@ _spec = importlib.util.spec_from_loader("drive_browser", _loader)
 mod = importlib.util.module_from_spec(_spec)
 _loader.exec_module(mod)
 
-NO_TARGET = {"browser": None, "version": None, "remote": None, "os_name": None, "os_version": None, "device": None}
+NO_TARGET = {
+    "browser": None,
+    "version": None,
+    "remote": None,
+    "os_name": None,
+    "os_version": None,
+    "device": None,
+    "touch": False,
+    "show_scrollbars": False,
+}
 
 execute_actions = mod.execute_actions
 main = mod.main
@@ -550,6 +559,18 @@ class TestStartBrowserSelection:
         assert cmd[cmd.index("--cdp-port") + 1] == str(cdp_port)
         assert cmd[cmd.index("--port") + 1] != str(cdp_port)
 
+    def test_touch_and_scrollbars_reach_the_daemon(self, spawn):
+        mod.session_start("s", port=19876, touch=True, show_scrollbars=True)
+        cmd = spawn.call_args.args[0]
+        assert "--touch" in cmd
+        assert "--show-scrollbars" in cmd
+
+    def test_show_scrollbars_needs_chromium(self, spawn, capsys):
+        with pytest.raises(SystemExit):
+            mod.session_start("s", port=19876, browser="firefox", show_scrollbars=True)
+        assert "--show-scrollbars needs --browser chromium" in capsys.readouterr().err
+        spawn.assert_not_called()
+
     def test_versioned_start_needs_uv(self, spawn, monkeypatch):
         monkeypatch.setattr(mod.shutil, "which", lambda name: None)
         with pytest.raises(SystemExit):
@@ -622,6 +643,19 @@ class TestServeBrowser:
         pw.chromium.launch.assert_not_called()
         assert server.call_args.kwargs["browser_info"]["engine"] == "firefox"
         assert server.call_args.kwargs["browser_info"]["version"] == "91.0"
+
+    def test_touch_and_scrollbars(self, monkeypatch):
+        pw = self._playwright()
+        server = self._serve(monkeypatch, pw, touch=True, show_scrollbars=True)
+        browser = pw.firefox.launch.return_value
+        assert pw.firefox.launch.call_args.kwargs["ignore_default_args"] == ["--hide-scrollbars"]
+        assert browser.new_context.call_args.kwargs["has_touch"] is True
+        assert server.call_args.kwargs["has_touch"] is True
+
+    def test_scrollbars_hidden_by_default(self, monkeypatch):
+        pw = self._playwright()
+        self._serve(monkeypatch, pw)
+        assert "ignore_default_args" not in pw.firefox.launch.call_args.kwargs
 
     def test_version_mismatch_exits(self, monkeypatch):
         pw = self._playwright(version="92.0")
@@ -2279,6 +2313,7 @@ class TestEnhancedScrollCLI:
             container=".wrapper",
             top=1600,
             by=None,
+            wheel=None,
             selector=None,
             frame=None,
             scope=None,
@@ -2301,6 +2336,7 @@ class TestEnhancedScrollCLI:
             container=".wrapper",
             top=None,
             by=500,
+            wheel=None,
             selector=None,
             frame=None,
             scope=None,
@@ -2319,6 +2355,7 @@ class TestEnhancedScrollCLI:
             container=None,
             top=None,
             by=None,
+            wheel=None,
             selector="#footer",
             frame=None,
             scope=None,
@@ -2417,6 +2454,103 @@ class TestReload:
             main()
         mock_send.assert_called_once_with(
             "s1", "reload", timeout=None, no_wait_for_idle=True, scope=None, snapshot="diff"
+        )
+
+
+RECORD_EVENTS_JS = """
+<script>
+window.seen = [];
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'wheel', 'focus']) {
+  document.addEventListener(type, e => seen.push([type, e.isTrusted, e.target.id || null]), true);
+}
+</script>
+"""
+
+
+class TestUserInput:
+    def _seen(self, server, *types):
+        return [e for e in server.dispatch("js", {"expression": "seen"})["result"] if e[0] in types]
+
+    def test_click_does_not_move_focus_but_native_click_does(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<button id='b'>B</button>")})
+        live.dispatch("click", {"selector": "#b"})
+        assert live.dispatch("js", {"expression": "document.activeElement.id"})["result"] == ""
+        live.dispatch("click", {"selector": "#b", "native": True})
+        assert live.dispatch("js", {"expression": "document.activeElement.id"})["result"] == "b"
+
+    def test_drag_moves_a_trusted_pointer_in_steps(self, live, site):
+        html = "<div id='a' style='height:40px'>A</div><div id='b' style='height:40px;margin-top:200px'>B</div>"
+        live.dispatch("open", {"url": _page(site, "/", html + RECORD_EVENTS_JS)})
+        result = live.dispatch("drag", {"source": "#a", "target": "#b", "snapshot": "none"})
+        assert result == {"dragged": "#a", "to": "#b"}
+        events = self._seen(live, "pointerdown", "pointermove", "pointerup")
+        down = events.index(["pointerdown", True, "a"])
+        moves = events[down + 1 : -1]
+        assert len(moves) >= mod.DRAG_STEPS
+        assert all(trusted for _, trusted, _ in moves)
+        assert events[-1] == ["pointerup", True, "b"]
+
+    def test_wheel_scrolls_the_page_with_a_trusted_wheel_event(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<div style='height:5000px'></div>" + RECORD_EVENTS_JS)})
+        result = live.dispatch("scroll", {"wheel": 400, "snapshot": "none"})
+        assert result == {"wheel": 400, "at": None}
+        assert live.dispatch("js", {"expression": "scrollY"})["result"] == 400
+        assert self._seen(live, "wheel")[0][1] is True
+
+    def test_wheel_over_a_container_scrolls_it(self, live, site):
+        html = "<div id='list' style='height:200px;overflow:auto'><div style='height:2000px'></div></div>"
+        live.dispatch("open", {"url": _page(site, "/", html + "<div style='height:5000px'></div>")})
+        live.dispatch("scroll", {"container": "#list", "wheel": 300, "snapshot": "none"})
+        assert live.dispatch("js", {"expression": "[list.scrollTop, scrollY]"})["result"] == [300, 0]
+
+    def test_tap_needs_touch(self, live):
+        assert live.dispatch("tap", {"selector": "#b"}) == {"error": "tap needs a session started with --touch"}
+
+    def test_tap_touches_in_a_touch_session(self, chromium, site):
+        pw, browser = chromium
+        context = browser.new_context(has_touch=True)
+        server = SessionServer(0, pw, browser, context, context.new_page(), (1280, 720), has_touch=True)
+        try:
+            server.dispatch("open", {"url": _page(site, "/", "<button id='b'>B</button>" + RECORD_EVENTS_JS)})
+            assert server.dispatch("tap", {"selector": "#b", "snapshot": "none"}) == {"tapped": "#b"}
+            assert self._seen(server, "touchstart") == [["touchstart", True, "b"]]
+        finally:
+            server.server_close()
+            context.close()
+
+    def test_ignoring_hide_scrollbars_shows_them(self, chromium, site):
+        url = _page(site, "/", "<div style='height:5000px'></div>")
+        widths = []
+        for options in ({}, {"ignore_default_args": ["--hide-scrollbars"]}):
+            browser = chromium[0].chromium.launch(**options)
+            page = browser.new_page()
+            page.goto(url)
+            widths.append(page.evaluate("innerWidth - document.documentElement.clientWidth"))
+            browser.close()
+        assert widths[0] == 0
+        assert widths[1] > 0
+
+    def test_input_commands_route(self):
+        lines = "drag #a #b --frame content\ntap #b --snapshot none\nscroll --container #list --wheel 300\n"
+        with (
+            patch.object(mod, "_send_command", return_value={}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "batch", "--session", "s1"]),
+            patch.object(mod.sys, "stdin", io.StringIO(lines)),
+        ):
+            main()
+        assert mock_send.call_args_list == [
+            (("s1", "drag"), {"source": "#a", "target": "#b", "frame": "content"}),
+            (("s1", "tap"), {"selector": "#b", "snapshot": "none"}),
+            (("s1", "scroll"), {"container": "#list", "wheel": 300}),
+        ]
+        argv = ["drive-browser.py", "drag", "--session", "s1", "#a", "#b"]
+        with (
+            patch.object(mod, "_send_command", return_value={"dragged": "#a", "to": "#b"}) as mock_send,
+            patch.object(mod.sys, "argv", argv),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "drag", source="#a", target="#b", frame=None, scope=None, snapshot="full"
         )
 
 

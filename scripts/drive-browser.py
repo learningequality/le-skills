@@ -7,7 +7,7 @@ DRIVE_BROWSER_SESSION, else the worktree's name. A relative --output resolves ag
 
 Session lifecycle:
     ./drive-browser.py start --session ID [--port PORT] [--width W] [--height H] [--headful] [--cdp-port N]
-        [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
+        [--touch] [--show-scrollbars] [--browser chromium|firefox|webkit|chrome|edge|safari [--version V]]
         [--remote browserstack] [--os OS] [--os-version V]
     ./drive-browser.py start --session ID --device NAME [--browser chrome|safari|samsung] [--os-version V]
     ./drive-browser.py stop --session ID
@@ -23,6 +23,9 @@ Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py press --session ID KEY [KEY ...]
     ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
+    ./drive-browser.py scroll --session ID [SELECTOR | --container SEL] --wheel DY [--frame FRAME]
+    ./drive-browser.py drag --session ID SOURCE TARGET [--frame FRAME]
+    ./drive-browser.py tap --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
     ./drive-browser.py swipe --session ID [SELECTOR] [--dx PX] [--dy PX]
     ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
@@ -603,6 +606,12 @@ FOCUS_JS = "() => {" + _SNAPSHOT_LIB_JS + "    return focusLine();\n}"
 
 VIEWPORT_JS = "() => ({width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio})"
 
+NEXT_FRAME_JS = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+
+DRAG_STEPS = 20
+# Measured on SortableJS 1.15 native lists: releasing under 30 ms after the last move drops the item one place short.
+DRAG_HOLD_MS = 100
+
 SNAPSHOT_MODES = ["full", "diff", "focus", "none"]
 
 CONSOLE_TYPES = {
@@ -1128,13 +1137,24 @@ class ConsoleBuffer:
 class SessionServer(ConsoleBuffer, http.server.HTTPServer):
     """HTTP server that owns a Playwright browser and dispatches commands."""
 
-    def __init__(self, port: int, playwright, browser, context, page, viewport: tuple, browser_info: dict = None):
+    def __init__(
+        self,
+        port: int,
+        playwright,
+        browser,
+        context,
+        page,
+        viewport: tuple,
+        browser_info: dict = None,
+        has_touch: bool = False,
+    ):
         self.pw = playwright
         self.browser = browser
         self.context = context
         self.page = page
         self.viewport = viewport
         self.browser_info = browser_info
+        self.has_touch = has_touch
         self.console_messages: list[dict] = []
         self.recording = False
         self.recording_context = None
@@ -1283,13 +1303,23 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         container: str = None,
         top: int = None,
         by: int = None,
+        wheel: int = None,
         frame: str = None,
         scope: str = None,
         snapshot: str = "full",
     ) -> dict:
-        """Scroll an element into view, or scroll within a container."""
+        """Scroll an element into view, scroll within a container, or turn the mouse wheel."""
         target = self._target(frame)
-        if container:
+        if wheel is not None:
+            if not hasattr(self.page.mouse, "wheel"):
+                raise ValueError("scroll --wheel needs Playwright 1.15 or newer: Chromium 96+, Firefox 92+")
+            pointed = container or selector
+            self.page.mouse.move(*(self._centre(target, pointed) if pointed else (v / 2 for v in self.viewport)))
+            self.page.mouse.wheel(0, wheel)
+            # Playwright's mouse.wheel returns before the scroll it causes is applied.
+            self.page.evaluate(NEXT_FRAME_JS)
+            result = {"wheel": wheel, "at": pointed}
+        elif container:
             if by is not None:
                 target.locator(container).evaluate(f"el => el.scrollTop += {by}")
                 result = {"scrolled": container, "by": by}
@@ -1307,6 +1337,33 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
 
     def cmd_swipe(self, selector: str = None, dx: int = 0, dy: int = 0) -> dict:
         raise ValueError(SWIPE_NEEDS_DEVICE)
+
+    @staticmethod
+    def _centre(target, selector: str) -> tuple[float, float]:
+        locator = target.locator(selector).first
+        locator.scroll_into_view_if_needed()
+        box = locator.bounding_box()
+        if box is None:
+            raise ValueError(f"{selector!r} is not visible")
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    def cmd_drag(self, source: str, target: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+        """Press the mouse on SOURCE, move to TARGET in steps, and release it there."""
+        where = self._target(frame)
+        self.page.mouse.move(*self._centre(where, source))
+        self.page.mouse.down()
+        self.page.mouse.move(*self._centre(where, target), steps=DRAG_STEPS)
+        self.page.wait_for_timeout(DRAG_HOLD_MS)
+        self.page.mouse.up()
+        return {"dragged": source, "to": target, **self._snapshot(where, scope, snapshot, frame)}
+
+    def cmd_tap(self, selector: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+        """Tap an element with a touch."""
+        if not self.has_touch:
+            raise ValueError("tap needs a session started with --touch")
+        where = self._target(frame)
+        where.tap(selector)
+        return {"tapped": selector, **self._snapshot(where, scope, snapshot, frame)}
 
     def cmd_resize(self, width: int, height: int, scope: str = None, snapshot: str = "full") -> dict:
         """Resize the viewport without restarting the session."""
@@ -1512,6 +1569,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         video_dir.mkdir(parents=True, exist_ok=True)
         self.recording_context = self.browser.new_context(
             viewport={"width": self.viewport[0], "height": self.viewport[1]},
+            has_touch=self.has_touch,
             record_video_dir=str(video_dir),
             record_video_size={"width": self.viewport[0], "height": self.viewport[1]},
         )
@@ -2046,22 +2104,26 @@ def _serve(
     cdp_port: int = None,
     engine: str = "chromium",
     expect_version: str = None,
+    touch: bool = False,
+    show_scrollbars: bool = False,
 ):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
-    launch_args = [f"--remote-debugging-port={cdp_port}"] if cdp_port else []
+    launch = {"headless": not headful, "args": [f"--remote-debugging-port={cdp_port}"] if cdp_port else []}
+    if show_scrollbars:
+        launch["ignore_default_args"] = ["--hide-scrollbars"]
     pw = sync_playwright().start()
     try:
-        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(**launch)
     except Exception:
         pw.stop()
         _ensure_browser(engine)
         pw = sync_playwright().start()
-        browser = getattr(pw, engine).launch(headless=not headful, args=launch_args)
+        browser = getattr(pw, engine).launch(**launch)
     if expect_version and version_key(engine, browser.version) != expect_version:
         browser.close()
         pw.stop()
         sys.exit(f"Error: requested {engine} {expect_version} but launched {browser.version}")
-    context = browser.new_context(viewport={"width": width, "height": height})
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch)
     page = context.new_page()
 
     browser_info = {
@@ -2069,7 +2131,9 @@ def _serve(
         "version": browser.version,
         "playwright": importlib.metadata.version("playwright"),
     }
-    server = SessionServer(port, pw, browser, context, page, (width, height), browser_info=browser_info)
+    server = SessionServer(
+        port, pw, browser, context, page, (width, height), browser_info=browser_info, has_touch=touch
+    )
     try:
         server.serve_forever()
     finally:
@@ -2119,6 +2183,8 @@ def session_start(
     os_name: str = None,
     os_version: str = None,
     device: str = None,
+    touch: bool = False,
+    show_scrollbars: bool = False,
 ):
     """Start a new session daemon."""
     # Check for existing session
@@ -2131,13 +2197,17 @@ def session_start(
         _remove_state(session_id)
 
     engine = browser or "chromium"
-    if cdp_port is not None and (engine != "chromium" or device):
-        print("Error: --cdp-port needs --browser chromium", file=sys.stderr)
-        sys.exit(1)
+    for flag, given in (("--cdp-port", cdp_port is not None), ("--show-scrollbars", show_scrollbars)):
+        if given and (engine != "chromium" or device):
+            print(f"Error: {flag} needs --browser chromium", file=sys.stderr)
+            sys.exit(1)
     try:
         pinned, target = plan_session(engine, version, remote, os_name, os_version, device, browser)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    if target and touch:
+        print("Error: --touch needs a local browser; a --device session is already touch", file=sys.stderr)
         sys.exit(1)
     if target:
         engine = target.browser
@@ -2197,6 +2267,10 @@ def session_start(
         cmd.append("--headful")
     if cdp_port is not None:
         cmd.extend(["--cdp-port", str(cdp_port)])
+    if touch:
+        cmd.append("--touch")
+    if show_scrollbars:
+        cmd.append("--show-scrollbars")
     if pinned:
         cmd.extend(["--expect-version", version_key(engine, version)])
     if target:
@@ -2404,6 +2478,10 @@ def main():
     start_parser.add_argument("--os", dest="os_name", help="BrowserStack OS, e.g. Windows or 'OS X'")
     start_parser.add_argument("--os-version", help="BrowserStack OS version, e.g. 10 or 'High Sierra'")
     start_parser.add_argument("--device", help="BrowserStack real device, e.g. 'Google Pixel 7' or 'iPhone 15'")
+    start_parser.add_argument("--touch", action="store_true", help="Emulate a touchscreen, for `tap`")
+    start_parser.add_argument(
+        "--show-scrollbars", action="store_true", help="Keep scrollbars, which headless Chromium hides"
+    )
 
     stop_parser = subparsers.add_parser("stop", help="Stop a persistent browser session")
     _add_session_arg(stop_parser)
@@ -2481,8 +2559,27 @@ def main():
     scroll_parser.add_argument("--container", help="CSS selector for scrollable container")
     scroll_parser.add_argument("--top", type=int, default=None, help="Scroll container to this pixel offset")
     scroll_parser.add_argument("--by", type=int, default=None, help="Scroll container by this many pixels")
+    scroll_parser.add_argument(
+        "--wheel",
+        type=int,
+        metavar="DY",
+        help="Turn the mouse wheel DY pixels over --container, else SELECTOR, else the viewport's centre",
+    )
     _add_frame_arg(scroll_parser)
     _add_snapshot_args(scroll_parser)
+
+    drag_parser = subparsers.add_parser("drag", help="Drag one element onto another with the mouse")
+    _add_session_arg(drag_parser)
+    drag_parser.add_argument("source", help="CSS/text selector to press on")
+    drag_parser.add_argument("target", help="CSS/text selector to release on")
+    _add_frame_arg(drag_parser)
+    _add_snapshot_args(drag_parser)
+
+    tap_parser = subparsers.add_parser("tap", help="Tap an element (needs start --touch)")
+    _add_session_arg(tap_parser)
+    tap_parser.add_argument("selector", help="CSS/text selector")
+    _add_frame_arg(tap_parser)
+    _add_snapshot_args(tap_parser)
 
     swipe_parser = subparsers.add_parser("swipe", help="Drag a finger on a BrowserStack device")
     _add_session_arg(swipe_parser)
@@ -2583,6 +2680,8 @@ def main():
     serve_parser.add_argument("--os", dest="os_name")
     serve_parser.add_argument("--os-version")
     serve_parser.add_argument("--device")
+    serve_parser.add_argument("--touch", action="store_true")
+    serve_parser.add_argument("--show-scrollbars", action="store_true")
 
     # Batch command
     batch_parser = subparsers.add_parser("batch", help="Execute commands from stdin sequentially")
@@ -2624,6 +2723,8 @@ def main():
                 os_name=args.os_name,
                 os_version=args.os_version,
                 device=args.device,
+                touch=args.touch,
+                show_scrollbars=args.show_scrollbars,
             )
 
         elif args.command == "stop":
@@ -2650,6 +2751,8 @@ def main():
                 cdp_port=args.cdp_port,
                 engine=args.browser,
                 expect_version=args.expect_version,
+                touch=args.touch,
+                show_scrollbars=args.show_scrollbars,
             )
 
         elif args.command == "batch":
@@ -2674,10 +2777,13 @@ def main():
                         "--container": ("container", str),
                         "--top": ("top", int),
                         "--by": ("by", int),
+                        "--wheel": ("wheel", int),
                         **frame_flag,
                         **snapshot_flags,
                     },
                 },
+                "drag": {"positional": ["source", "target"], "flags": {**frame_flag, **snapshot_flags}},
+                "tap": {"positional": ["selector"], "flags": {**frame_flag, **snapshot_flags}},
                 "swipe": {"positional": ["selector"], "flags": {"--dx": ("dx", int), "--dy": ("dy", int)}},
                 "resize": {
                     "positional": [],
@@ -2819,12 +2925,35 @@ def main():
                 container=args.container,
                 top=args.top,
                 by=args.by,
+                wheel=args.wheel,
                 selector=args.selector,
                 frame=args.frame,
                 scope=args.scope,
                 snapshot=args.snapshot,
             )
             print(json.dumps({k: v for k, v in result.items() if k not in ("snapshot", "diff", "focus")}))
+            _print_snapshot(result)
+
+        elif args.command == "drag":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid,
+                "drag",
+                source=args.source,
+                target=args.target,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
+            )
+            print(f"{result['dragged']} -> {result['to']}")
+            _print_snapshot(result)
+
+        elif args.command == "tap":
+            sid = _get_session_id(args)
+            result = _send_command(
+                sid, "tap", selector=args.selector, frame=args.frame, scope=args.scope, snapshot=args.snapshot
+            )
+            print(result["tapped"])
             _print_snapshot(result)
 
         elif args.command == "swipe":
