@@ -55,7 +55,7 @@ The description gives reviewers what they cannot get from the diff. Every fact a
 |---------|-----------|--------|
 | Summary | The failure or need in behavior terms (1-2 sentences), then what the change does in behavior terms (1-2 sentences). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 sentences |
 | References | The single home for every identifier: the issue, the observed failure (task/incident id, live PR), prior PRs, docs. Bare links or `repo#N` with a two-word tag ("First seen:") — no prose around them. | 1-3 lines |
-| Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Numbered steps are for what CI cannot run — manual QA, UI walkthroughs, data setup. Where CI already exercises the change, the whole section is one line naming the check ("JS tests pass on CI.") and steps would be padding. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet asks; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | one line, or steps + 0-3 bullets |
+| Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Numbered steps are for what CI cannot run — manual QA, UI walkthroughs, data setup. Where CI already exercises the change, the whole section is one line naming the check ("JS tests pass on CI.") and steps would be padding. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet names the risk; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | one line, or steps + 0-3 bullets |
 | AI usage | REQUIRED wherever the template has it — never drop it when tightening. Exactly this shape: "Used <tool> to <role in the change>. Verified with <method names>." Method names are things like "the full test suite", "ruff", "manual QA in a browser" — never counts, timings, or a narration of the TDD cycle. | 2 sentences |
 | Screenshots / evidence | Captured evidence in the table formats below. | tables only |
 
@@ -102,7 +102,7 @@ These shapes are load-bearing — match them exactly:
 - A check is one verifiable action.
   - ✅ "Tap download twice quickly — exactly one task is queued."
   - ❌ "Tap download twice quickly and confirm one task is queued, the ring advances, and the button re-enables on completion."
-- A step belongs if the reviewer can re-run it. A bullet belongs if the question is still open.
+- A step belongs if the reviewer can re-run it. A bullet belongs if the risk is still open.
   - ✅ "1. Device > Channels — import by token, then by a mistyped token. The second shows an inline error."
   - ❌ "Verified the mistyped-token path handles the 404." — only you can assert that; it is process narration.
   - **Running it yourself does not disqualify it.** Manual QA you performed is exactly what the steps are: the reviewer re-runs them. State the expected outcome, not that you confirmed it.
@@ -117,7 +117,7 @@ Before presenting or creating anything, run these checks on the assembled body a
 2. **Verification is method names** — look at the verification sentence. Any digit in it is a hit.
 3. **One section per fact** — take each fact and measurement in turn: a second statement of it anywhere is a hit.
 4. **Sections at budget** — count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
-5. **Flags are unclosable** — name each flag bullet's reason: a decision that isn't yours, outside the issue, or not reproducible. A bullet with none is a hit: fix it on the branch, then re-run this check.
+5. **Flags are unclosable** — name each flag bullet's reason: outside the issue, or not reproducible. A bullet with none is a hit: fix it on the branch, then re-run this check. A bullet that leaves a choice to the author is a hit, whether it asks ("Should the cache also expire on logout?") or states the choice's downside ("The cache does not expire on logout, so a shared device keeps it"): ask the author before creating the PR and build their answer; with no one to ask, make the choice and delete the bullet.
 
 Each verdict line is `pass`, or the hit and what you changed:
 
@@ -126,14 +126,14 @@ Identifiers only in References — hit: "Fixes #4102" opened the Summary; moved 
 Verification is method names — hit: "412 passed in 51s"; cut to "the full test suite"
 One section per fact — pass
 Sections at budget — pass
-Flags are unclosable — hit: token-prompt hang reproduced; fixed on the branch, now step 2
+Flags are unclosable — hit: "Should retries be capped?" left a choice to the author; asked before creating the PR
 ```
 
 Write the verdicts by running the checks, not from memory of having drafted to the contract. Announcing that you will run them is not running them.
 
 **The membership test for every line:** the reviewer acts on it, or it is not in the body. Your process — hypotheses ruled out, approaches considered, TDD order, tool runs — is session history, not body content; it appears only as the method names in AI usage's second sentence.
 
-The membership test governs the flag bullets, not just the steps. A flag is a risk you cannot close in this PR: what could go wrong, under what conditions, and which reason stops you — it needs a decision that isn't yours, it is outside the issue, or you could not reproduce it. A failure you have observed, or whose fix you can name, has none of these reasons; a bug in code this branch adds is never outside the issue. Fix it on the branch with a test before creating the PR; its check becomes a verification step. An author-facing to-do ("someone must register X before merge") is not a flag either, however important it is, and least of all when you have already said it in chat.
+The membership test governs the flag bullets, not just the steps. A flag is a risk you cannot close in this PR: what could go wrong, under what conditions, and which reason stops you — it is outside the issue, or you could not reproduce it. A choice the author has not made is never a flag: it is a question for the author before `gh pr create`. A failure you have observed, or whose fix you can name, has none of these reasons; a bug in code this branch adds is never outside the issue. Fix it on the branch with a test before creating the PR; its check becomes a verification step. An author-facing to-do ("someone must register X before merge") is not a flag either, however important it is, and least of all when you have already said it in chat.
 
 ## Authoring the body
 
@@ -158,7 +158,7 @@ The membership test governs the flag bullets, not just the steps. A flag is a ri
 ### Fallbacks
 
 - **Exit 2 (tab closed)** → NOT approval. Offer: retry the UI, or build the body in chat.
-- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then print the Body contract verdict lines before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. Same screenshot/a11y bar — no shortcuts because "no one is watching."
+- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then print the Body contract verdict lines before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. A choice nobody made, you make: the body states the behaviour, and no bullet asks about it or names its downside. A user who said "autonomously" is still interactive: ask them a choice they haven't made before `gh pr create`. Same screenshot/a11y bar — no shortcuts because "no one is watching."
 - **User declines the UI** → chat fallback. ELICIT the Summary ("what's the motivation — why this change, why now?"); use their words. Never originate the WHY yourself. Draft only the sections they delegate.
 
 ### Override (narrow)
