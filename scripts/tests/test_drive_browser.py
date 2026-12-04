@@ -1,3 +1,4 @@
+import base64
 import http.client
 import http.server
 import importlib.machinery
@@ -5,6 +6,9 @@ import importlib.util
 import io
 import json
 import os
+import select
+import socket
+import ssl
 import subprocess
 import threading
 import time
@@ -662,6 +666,87 @@ class TestServeBrowser:
         with pytest.raises(SystemExit) as exc:
             self._serve(monkeypatch, pw, expect_version="91")
         assert "91" in str(exc.value.code) and "92.0" in str(exc.value.code)
+
+
+_RE_SIGNED = "<title>re-signed</title>"
+
+
+@pytest.fixture(scope="module")
+def re_signed_site(tmp_path_factory):
+    tls = tmp_path_factory.mktemp("tls")
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=docs.test"]
+        + ["-keyout", str(tls / "key.pem"), "-out", str(tls / "cert.pem")],
+        check=True,
+        capture_output=True,
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+    server.pages = {"/": (_RE_SIGNED, {})}
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(tls / "cert.pem", tls / "key.pem")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+class _AuthenticatingProxy(http.server.BaseHTTPRequestHandler):
+    def do_CONNECT(self):
+        if self.headers.get("Proxy-Authorization") != self.server.expected:
+            self.send_response(407)
+            self.send_header("Proxy-Authenticate", 'Basic realm="sandbox"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        upstream = socket.create_connection(("127.0.0.1", self.server.site_port))
+        self.send_response(200)
+        self.end_headers()
+        sockets = [self.connection, upstream]
+        while True:
+            readable, _, _ = select.select(sockets, [], [], 5)
+            if not readable:
+                break
+            for source in readable:
+                data = source.recv(65536)
+                if not data:
+                    upstream.close()
+                    return
+                (upstream if source is self.connection else self.connection).sendall(data)
+        upstream.close()
+
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture
+def sandbox_proxy(re_signed_site):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _AuthenticatingProxy)
+    server.expected = "Basic " + base64.b64encode(b"nono:t@ken").decode()
+    server.site_port = re_signed_site.server_port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+class TestSandboxProxy:
+    def _env(self, proxy):
+        return {"HTTPS_PROXY": f"http://nono:t%40ken@127.0.0.1:{proxy.server_port}", "SSL_CERT_FILE": "/ca.pem"}
+
+    def test_a_page_loads_through_a_proxy_that_authenticates_and_re_signs_tls(self, chromium, sandbox_proxy):
+        pw, _ = chromium
+        launch, context = mod._proxy_options(self._env(sandbox_proxy))
+        browser = pw.chromium.launch(**launch)
+        try:
+            page = browser.new_context(**context).new_page()
+            page.goto("https://docs.test/", timeout=10000)
+            assert _RE_SIGNED in page.content()
+        finally:
+            browser.close()
+
+    def test_a_proxy_url_without_credentials_changes_nothing(self):
+        assert mod._proxy_options({"HTTPS_PROXY": "http://127.0.0.1:3128", "SSL_CERT_FILE": "/ca.pem"}) == ({}, {})
 
 
 class TestEnsureBrowser:

@@ -1554,6 +1554,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
             viewport={"width": self.viewport[0], "height": self.viewport[1]},
             has_touch=self.has_touch,
             storage_state=storage_state,
+            **_proxy_options(os.environ)[1],
             **video,
         )
         self.page = self.context.new_page()
@@ -2022,6 +2023,22 @@ def _serve_browserstack(session_id: str, port: int, width: int, height: int, tar
             tunnel.wait(timeout=10)
 
 
+def _proxy_options(env) -> tuple[dict, dict]:
+    """Chromium reads no credentials from a proxy URL, and no CA from `SSL_CERT_FILE`, where a nono sandbox
+    names the CA its proxy re-signs intercepted hosts with."""
+    proxy = urllib.parse.urlsplit(env.get("HTTPS_PROXY") or env.get("https_proxy") or "")
+    if not proxy.username:
+        return {}, {}
+    server = {
+        "server": f"{proxy.scheme}://{proxy.netloc.rpartition('@')[2]}",
+        "username": urllib.parse.unquote(proxy.username),
+        "password": urllib.parse.unquote(proxy.password or ""),
+    }
+    if bypass := env.get("NO_PROXY") or env.get("no_proxy"):
+        server["bypass"] = bypass
+    return {"proxy": server}, {"ignore_https_errors": True} if env.get("SSL_CERT_FILE") else {}
+
+
 def _ensure_browser(engine: str):
     install = subprocess.run([sys.executable, "-m", "playwright", "install", engine], capture_output=True, text=True)
     if install.returncode:
@@ -2041,7 +2058,8 @@ def _serve(
     show_scrollbars: bool = False,
 ):
     """Internal daemon entry point. Starts Playwright + HTTP server."""
-    launch = {"headless": not headful, "args": [f"--remote-debugging-port={cdp_port}"] if cdp_port else []}
+    proxied, context_options = _proxy_options(os.environ)
+    launch = {"headless": not headful, "args": [f"--remote-debugging-port={cdp_port}"] if cdp_port else [], **proxied}
     if show_scrollbars:
         launch["ignore_default_args"] = ["--hide-scrollbars"]
     pw = sync_playwright().start()
@@ -2056,7 +2074,7 @@ def _serve(
         browser.close()
         pw.stop()
         sys.exit(f"Error: requested {engine} {expect_version} but launched {browser.version}")
-    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch)
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch, **context_options)
     page = context.new_page()
 
     browser_info = {
