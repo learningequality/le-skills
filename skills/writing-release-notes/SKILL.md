@@ -308,7 +308,7 @@ If the user explicitly says "just draft the whole thing", they can override — 
 After the user confirms the full body, ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options) with three options, then wait (same pattern as `github-pull-requests`):
 
 - **Confirm and apply** — write the body to a temp file and run `gh release edit <draft-tag-or-name> --notes-file <file> --repo <owner>/<repo> --draft`. The draft stays a draft; the UI URL hash rotates whenever a draft is edited, so report the new URL from the command output.
-- **Edit body in browser** — invoke `local-edit.py` from this repo's `scripts/` directory (see the `requesting-markdown-edit` skill). On exit 0, use returned stdout as the new body and address any sidecar comments before re-presenting. On exit 2, the edit was cancelled — re-present the multiple-choice prompt with the original body.
+- **Edit body in browser** — pipe the body to `local-edit.py`. On exit 0, use returned stdout as the new body, then read the `.edits/` sidecar named on stderr and address every `**L<n>:**` comment before re-presenting. On exit 2, the edit was cancelled — re-present the multiple-choice prompt with the original body.
 - **Describe changes** — user describes what to change in prose; revise and re-present.
 
 Do not edit the release until the user picks "Confirm and apply".

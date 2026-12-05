@@ -21,7 +21,7 @@ Build the plan yourself, task by task, in this session. The plan made the decisi
 1. Read the task in full, even one you remember from setup.
 2. Read the file named in `Follows:` before writing anything; it settles the idiom.
 3. Write the test for the behavior the `Test:` line names, watch it fail on its assertion, then implement. `Test: none` means run the existing suite instead. Where the task names a slow check (live run, screenshot, manual QA), capture its baseline before implementing.
-4. Run the task's tests and read the output. A failure is a cause to find (systematic-debugging), never a symptom to patch.
+4. Run the task's tests and read the output. A failure is a cause to find, never a symptom to patch.
 5. Tick the task's checkbox (`- [x]`) in the plan.
 
 **Checkpoints raise, they do not pause.** At each one, raise anything unexpected — an unrelated test gone red, a deviation from the plan — and otherwise continue straight into the next task. Do not ask "should I continue?".
@@ -46,7 +46,7 @@ Re-grade each finding by its effect on a person using the software, not by wheth
 
 ## Finish
 
-Your final message lists the deferred minors and the reviewer's Declined to Judge items, one per line. Then hand off in order: composing-commit-history, requesting-human-review (interactive), github-pull-requests.
+Your final message lists the deferred minors and the reviewer's Declined to Judge items, one per line. Then hand off in order: composing-commit-history, then github-pull-requests (interactive: its compose UI is the human review).
 
 ## Red Flags — STOP
 

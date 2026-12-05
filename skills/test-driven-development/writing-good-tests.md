@@ -141,8 +141,7 @@ assert tree(box / "my-chef") == ["chef.py", "chefdata/tree.json"]
 timeout or process exit triggers that event directly: close the socket,
 make the stub hang on a signal you control, kill the process, set the
 clock. `time.sleep` until a timeout fires is a race the slow CI runner
-loses. Where you must wait on async state, poll (see systematic-debugging's
-`condition-based-waiting.md`) for the exact state the assertion reads; an
+loses. Where you must wait on async state, poll for the exact state the assertion reads; an
 earlier signal can flip first (tmux sets `pane_dead` before
 `pane_dead_status`). A flaky timing bound is a bug to find, not a bound to
 widen.

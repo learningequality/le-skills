@@ -75,6 +75,6 @@ Also out:
 
 ## Scope
 
-Every skill-produced artifact. The skill for each artifact (github-pull-requests, writing-github-issues, composing-commit-history, writing-release-notes, github-pr-review, responding-to-pr-reviews, writing-plans) adds artifact-specific limits — length tables, section rules — ON TOP of these. These are the floor.
+Every skill-produced artifact. The skill for each artifact (github-pull-requests, writing-github-issues, composing-commit-history, writing-release-notes, github-pr-review, writing-plans) adds artifact-specific limits — length tables, section rules — ON TOP of these. These are the floor.
 </content>
 </invoke>

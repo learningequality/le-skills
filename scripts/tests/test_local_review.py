@@ -187,6 +187,35 @@ class TestComposeEndpoints:
         assert "## Section: Summary" in content
         assert "hello" in content
 
+    def test_submit_without_sections_in_compose_mode_writes_a_review(self, tmp_path):
+        import asyncio
+
+        from starlette.testclient import TestClient
+
+        mod._mode = "compose"
+        mod._target = "main"
+        mod._sections = [{"id": "summary-0", "heading": "Summary", "guidance": "", "body": "", "humanLocked": True}]
+        mod._output_path = str(tmp_path / "out.md")
+        mod._shutdown_event = asyncio.Event()
+
+        with TestClient(mod.create_app()) as client:
+            client.post(
+                "/api/submit",
+                json={
+                    "summary": "not ready",
+                    "comments": [{"file": "f.py", "line": 3, "body": "nope", "severity": "blocking"}],
+                },
+            )
+        content = (tmp_path / "out.md").read_text()
+        assert content.startswith("# Code Review: main...HEAD\n")
+        assert "not ready" in content
+        assert "### f.py:3\n**[blocking]** nope" in content
+        assert "## Section:" not in content
+
+    def test_compose_review_without_comments_is_not_an_approval(self):
+        assert "LGTM" in mod.format_review_markdown([], "", "main")
+        assert "LGTM" not in mod.format_review_markdown([], "not ready", "main", compose=True)
+
 
 class TestCancelEndpoint:
     """POST /api/cancel sets cancelled flag and shutdown event."""
