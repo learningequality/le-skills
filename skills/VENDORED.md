@@ -15,6 +15,8 @@ verbosity adjusted).
 - **`subagent-driven-development` is dropped**, with its workspace, ledger and
   per-task patch scripts. Do not restore it on the next vendor sync:
   `executing-plans` is the only executor, and it runs inline.
+- **`systematic-debugging` is dropped** (3 invocations in five weeks across
+  two machines, 2026-12). Do not restore it on the next vendor sync.
 - **The vendored list below is exhaustive.** Upstream skills not on it were
   dropped deliberately; do not add them on the next vendor sync, and strip
   references to them from vendored files.
@@ -39,7 +41,7 @@ verbosity adjusted).
   minor ones go to the human after the major ones, each with a proposed
   answer.
 - **`brainstorming` hands the written design over through
-  `requesting-markdown-edit`**, after the builder check round.
+  `local-edit.py`**, after the builder check round.
 - **`brainstorming`'s quick, clear task goes "through the normal workflow
   (test-driven-development applies)"**; upstream's bare "Do it" skipped the
   test in scenario B.
@@ -56,9 +58,12 @@ verbosity adjusted).
 - **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
   `test-driven-development/SKILL.md`'s "fail for a reason worth knowing" and
   "no behavior, no test" sections, rather than restating them.
-- **`writing-skills` runs pressure scenarios without a subagent tool.**
-  RED and GREEN run in-session, in order; the checklist names a todo tool
-  per harness.
+- **`writing-skills/SKILL.md` is original le-skills work, not upstream's.**
+  It defers to Anthropic's `skill-creator` for mechanics and keeps only the
+  le-skills rules. Do not restore upstream's `SKILL.md`,
+  `testing-skills-with-subagents.md`, `persuasion-principles.md`,
+  `anthropic-best-practices.md` or `examples/` on the next sync. Only
+  `render-graphs.js` and `graphviz-conventions.dot` remain vendored.
 - **`render-graphs.js` stays CommonJS** (`require`, not `import`) —
   intentional, not a missed migration.
 
@@ -70,8 +75,7 @@ verbosity adjusted).
 - License: MIT
 
 Vendored skills:
-`brainstorming`, `writing-plans`, `executing-plans`, `test-driven-development`, `systematic-debugging`,
-`writing-skills`.
+`brainstorming`, `writing-plans`, `executing-plans`, `test-driven-development`, `writing-skills`.
 
 `SPDX-License-Identifier: MIT` — Copyright (c) 2025 Jesse Vincent.
 Full text: <https://github.com/obra/superpowers/blob/main/LICENSE>

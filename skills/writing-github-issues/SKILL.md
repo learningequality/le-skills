@@ -93,7 +93,7 @@ Do NOT run any of these, except: one re-run after a failed call, the empty-list 
         Write the verdicts by running the checks, not from memory of having built the sections well. This step is the one that gets dropped, because unlike every other step in this workflow it produces nothing anyone can see — the verdict lines are what make it visible. Announcing that you will run them is not running them.
     3. Ask the user how to proceed (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options), then wait:
         - **Confirm and create issue** — proceed to step 6.
-        - **Edit body in browser** — invoke `requesting-markdown-edit` (pipes the composed body to `local-edit.py`). On exit 0, use the returned content as the new body and address any sidecar comments before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
+        - **Edit body in browser** — pipe the composed body to `local-edit.py`. On exit 0, use the returned stdout as the new body, then read the `.edits/` sidecar named on stderr and address every `**L<n>:**` comment before re-presenting. On exit 2, tell the user the edit was cancelled and re-present this prompt with the original body.
         - **Describe changes** — user describes what to change; revise and re-present.
 
    Do not create the issue until the user picks "Confirm and create issue".

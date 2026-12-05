@@ -183,8 +183,7 @@ questions the check produces. Without a subagent tool, read the document
 as that builder yourself.
 
 **Hand it over through the editor:** run `local-edit.py < .specs/<filename>.md`
-(the `requesting-markdown-edit` skill) so they edit the document itself,
-not your summary of it.
+so they edit the document itself, not your summary of it.
 
 - **Exit 0:** write the edited stdout back to the file; read the `.edits/`
   sidecar and address every `**L<n>:**` comment (make the change or ask);

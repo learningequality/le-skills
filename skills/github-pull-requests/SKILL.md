@@ -21,9 +21,9 @@ Create PRs using repository templates and monitor CI to completion.
 3. **Up to date with base** - `git fetch <remote> <base> && git log HEAD..<remote>/<base> --oneline`. Behind → `git rebase <remote>/<base>`. Up to date → skip.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
 5. **Clean commit history** - `git log --oneline <remote>/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
-6. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
-7. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <remote>/<base>` so the author reviews the committed `<remote>/<base>...HEAD` diff and writes the sections
-8. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
+6. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <remote>/<base>` so the author reviews the committed `<remote>/<base>...HEAD` diff and writes the sections. This is the human review of the change: nothing is pushed before it. Output that opens `# Code Review:` means the author submitted comments only — stop here, no push, no PR (see "Authoring the body")
+7. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
+8. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
 9. **Create PR** - final gate: assembled body, then the Body contract verdict lines, then the ask (`AskUserQuestion` / `request_user_input` / `ask_user_question` / `ask_question`, else numbered options) → `gh pr create --draft --base <branch> --body "$(cat <<'EOF' ... EOF)"`
 10. **Monitor CI** - `gh-ci wait`
 11. **Fix failures** - `gh-ci failures`, `gh-ci logs`, fix, push, re-monitor
@@ -144,14 +144,15 @@ The membership test governs the flag bullets, not just the steps. A flag is a ri
 ### Interactive default (a human is present)
 
 1. **Launch the UI.** `gh-get-pr-template` → temp file. `local-review.py --template <tmp> --target <base>`. Wait. Check the exit code.
-2. **Parse the output** (`## Section:` blocks + `## Inline comments`):
+2. **Comments only?** Output opening `# Code Review:` instead of `# PR Compose:` means the author pressed "Submit comments only": the change is not ready. Do not push or create the PR. Address each comment in the saved `.reviews/` file (`### file:line` then `**[severity]** body`), `blocking` first, asking about any you would not make as written. Commit as the author directs, then relaunch the UI from step 1.
+3. **Parse the output** (`## Section:` blocks + `## Inline comments`):
    - **Filled section** → use the author's text as-is. Tighten lightly (cut diff-restating sentences) but NEVER re-originate substance — least of all the first/Summary section.
    - **Empty section** (`_(empty — Claude drafts this section)_`) → draft it from that section's inline comments + the diff, to the Body contract.
    - **Append evidence** (screenshots / a11y / risky-area scan) into the relevant sections per "Reviewer-Aware Content".
-3. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
-4. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; the ask, via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user_question` in Vibe, `ask_question` in agy); without one, numbered options in a message, then wait:
+4. **Surface blocking comments.** If any inline comment is `blocking` severity: "you flagged these during self-review — fix before PR, or note as open questions?"
+5. **Final gate.** The message has three parts, in this order, and is not ready to send without all three: the assembled body; a verdict line per Body contract check; the ask, via the harness's multiple-choice tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user_question` in Vibe, `ask_question` in agy); without one, numbered options in a message, then wait:
    - **Confirm and create PR** → `gh pr create --draft`.
-   - **Edit body in browser** → `requesting-markdown-edit`. Exit 0 → use returned content, address sidecar comments, re-present. Exit 2 → say cancelled, re-present with original body.
+   - **Edit body in browser** → pipe the body to `local-edit.py`. Exit 0 → use stdout as the body, read the `.edits/` sidecar named on stderr and address every `**L<n>:**` comment, re-present. Exit 2 → say cancelled, re-present with original body.
    - **Describe changes** → revise the relevant sections, re-present.
    - Do not create the PR until the author picks "Confirm and create PR".
 

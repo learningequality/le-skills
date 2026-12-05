@@ -12,10 +12,6 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
 - **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`, Vibe and agy `/reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`, or given as a document in the Claude app
-- **requesting-human-review** - Gate pushes and PRs on human review through a local web UI with inline comments
-- **requesting-markdown-edit** - Open a markdown draft in a browser for the user to edit directly
-- **responding-to-pr-reviews** - Evaluate and address review feedback, then reply and re-push
-- **systematic-debugging** - Find the root cause of a bug or test failure before proposing a fix
 - **terse-writing** - Cut padding, hedging and restated context from PRs, issues, commits and comments
 - **test-driven-development** - Write the failing test first, then the code that passes it
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
@@ -23,7 +19,7 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **writing-github-issues** - Write issues iteratively with template and label discovery
 - **writing-plans** - Turn a spec into a multi-step implementation plan
 - **writing-release-notes** - Edit a draft GitHub release's generated notes into feature or patch release notes
-- **writing-skills** - Create, edit and test skills
+- **writing-skills** - le-skills rules for creating, trimming and testing skills, on top of Anthropic's `skill-creator`
 
 ## Installation
 

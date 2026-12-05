@@ -157,7 +157,7 @@ One pass: do not re-dispatch after fixing.
 
 After the plan is verified, hand it to the user for direct editing rather than a prose review loop.
 
-- In an interactive environment, run `local-edit.py < .plans/<filename>.md` (the `requesting-markdown-edit` skill). The plan is a complete, dialogue-built draft at this point, so this is the intended use of that skill.
+- In an interactive environment, run `local-edit.py < .plans/<filename>.md`.
   - **Exit 0:** write the edited stdout back to the plan file; read the `.edits/` sidecar and address every `**L<n>:**` comment (make the change or ask); re-present for final confirmation.
   - **Exit 2 (cancelled):** ask keep-original / retry / describe-changes.
 - **Autonomous/headless execution** (instructed to run without a user, no interactive user, or `--print` mode): skip the editor gate — do not block waiting for input. The self-review above stands in for it; the plan file remains in `.plans/` for later human review (e.g. on the resulting PR).
