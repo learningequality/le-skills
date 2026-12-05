@@ -173,16 +173,16 @@ def format_compose_markdown(sections: list[dict], comments: list[dict], target: 
     return "\n".join(lines)
 
 
-def format_review_markdown(comments: list[dict], summary: str, target: str) -> str:
+def format_review_markdown(comments: list[dict], summary: str, target: str, compose: bool = False) -> str:
     """Format review comments as a Markdown document."""
-    lines = [f"# Code Review: {target}... + staged", ""]
+    lines = [f"# Code Review: {target}{'...HEAD' if compose else '... + staged'}", ""]
     if summary:
         lines += ["## Summary", "", summary, ""]
     if comments:
         lines += ["## Comments", ""]
         for c in comments:
             lines += format_comment(c)
-    else:
+    elif not compose:
         lines += ["No comments — LGTM!", ""]
     return "\n".join(lines)
 
@@ -196,17 +196,16 @@ async def submit_endpoint(request):
     data = await request.json()
     comments = data.get("comments", [])
 
-    if _mode == "compose":
+    if _mode == "compose" and "sections" in data:
         section_map = {s["id"]: s for s in _sections}
         resolved = [
             {"heading": section_map[s["id"]]["heading"], "text": s.get("text", "")}
-            for s in data.get("sections", [])
+            for s in data["sections"]
             if s["id"] in section_map
         ]
         out_md = format_compose_markdown(resolved, comments, _target)
     else:
-        summary = data.get("summary", "")
-        out_md = format_review_markdown(comments, summary, _target)
+        out_md = format_review_markdown(comments, data.get("summary", ""), _target, compose=_mode == "compose")
 
     # Write to stdout
     print(out_md, flush=True)

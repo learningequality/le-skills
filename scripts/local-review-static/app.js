@@ -290,7 +290,19 @@ function escapeHtml(str) {
 function renderComposePanel() {
     const panel = document.getElementById("compose-panel");
     panel.hidden = false;
-    document.getElementById("submit-btn").hidden = true;
+
+    const submitBtn = document.getElementById("submit-btn");
+    submitBtn.textContent = "Submit comments only";
+    submitBtn.classList.remove("btn-primary");
+    document.querySelector("#submit-modal h2").textContent = "Submit comments only — no PR";
+
+    const toggle = document.getElementById("compose-toggle");
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute("aria-expanded", String(!panel.hidden));
+        toggle.textContent = panel.hidden ? "Show PR description" : "Hide PR description";
+    });
 
     const container = document.getElementById("section-fields");
     container.innerHTML = "";
@@ -362,7 +374,7 @@ function openSubmitModal() {
     const countEl = document.getElementById("modal-comment-count");
     const n = state.comments.length;
     countEl.textContent = n === 0
-        ? "No comments — will submit as LGTM"
+        ? (state.mode === "compose" ? "No comments" : "No comments — will submit as LGTM")
         : `${n} comment${n !== 1 ? "s" : ""}`;
     modal.showModal();
 }
