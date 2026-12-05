@@ -34,25 +34,12 @@ verbosity adjusted).
 - **`executing-plans/final-reviewer-prompt.md` replaces upstream's
   `requesting-code-review/code-reviewer.md`** as the whole-branch review
   template.
-- **`brainstorming` loads `building-accessible-ui`** before the first
-  question whenever the work touches anything a user sees.
-- **`brainstorming`'s builder check raises every question.** Upstream's
-  agent settles "minor" questions itself and marks them as its calls; here
-  minor ones go to the human after the major ones, each with a proposed
-  answer.
-- **`brainstorming` hands the written design over through
-  `local-edit.py`**, after the builder check round.
-- **`brainstorming`'s quick, clear task goes "through the normal workflow
-  (test-driven-development applies)"**; upstream's bare "Do it" skipped the
-  test in scenario B.
-- **`brainstorming` keeps an Autonomous Execution section**; upstream 7.0.0
-  has none.
-- **`brainstorming`'s visual companion is `driving-a-browser`** on a real
-  in-repo surface (`visual-companion.md`), not upstream's `scripts/server.cjs`.
-  Upstream's just-in-time offer is kept.
-- **Brainstorming's pressure-scenario transcripts live in
-  `tests/brainstorming/`.** Scenario B ran against this repo's
-  `scripts/gh-label-list`; the others used empty scratch directories.
+- **`brainstorming/SKILL.md` and `visual-companion.md` are original
+  le-skills work, not upstream's** (rewritten 2026-12; runs in
+  `tests/brainstorming/`). Do not restore upstream's `SKILL.md`, size table,
+  hard gate or `scripts/server.cjs` on the next sync. Only
+  `builder-check-prompt.md` remains vendored; here its questions all go to
+  the human, each with a proposed answer.
 - **`testing-anti-patterns.md` deleted, replaced by `writing-good-tests.md`.**
   Do not restore the old file on the next sync.
 - **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
@@ -75,7 +62,11 @@ verbosity adjusted).
 - License: MIT
 
 Vendored skills:
-`brainstorming`, `writing-plans`, `executing-plans`, `test-driven-development`, `writing-skills`.
+`writing-plans`, `executing-plans`, `test-driven-development`.
+
+Vendored files in otherwise original skills:
+`brainstorming/builder-check-prompt.md`, `writing-skills/render-graphs.js`,
+`writing-skills/graphviz-conventions.dot`.
 
 `SPDX-License-Identifier: MIT` — Copyright (c) 2025 Jesse Vincent.
 Full text: <https://github.com/obra/superpowers/blob/main/LICENSE>

@@ -4,7 +4,7 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 
 ## Skills Included
 
-- **brainstorming** - Explore intent, requirements and design before building anything
+- **brainstorming** - Read the code, then ask every open decision in one message before building
 - **building-accessible-ui** - Build and review UI to WCAG 2.2 AA: names and roles, keyboard and focus, contrast, live regions
 - **composing-commit-history** - Turn uncommitted work or messy history into logical review-sized commits
 - **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
