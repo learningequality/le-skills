@@ -1,65 +1,20 @@
 # Vendored skills
 
-Two upstreams: **superpowers** (planning/quality skills) and **a11y-llm-eval**
-(`building-accessible-ui`). Each has its own section below with its provenance,
-licence, and divergences. The notes immediately following describe superpowers
-only.
+One upstream: **a11y-llm-eval** (`building-accessible-ui`), with its provenance,
+licence and divergences below.
 
-Several planning/quality skills here are vendored from the **superpowers** plugin
-and adapted for le-skills (cross-references repointed to le-skills equivalents by bare name,
-save paths changed to `.specs/` / `.plans/`).
+## Formerly: superpowers
 
-### Divergences from upstream
+Nothing is vendored from the superpowers plugin (Jesse Vincent, MIT) any more;
+the last sync was 7.0.0. Do not sync from it again.
 
-- **`subagent-driven-development` is dropped**, with its workspace, ledger and
-  per-task patch scripts. Do not restore it on the next vendor sync.
-- **`executing-plans` is dropped**, with `final-reviewer-prompt.md`
-  (2026-12; runs in `tests/executing-plans/`). Do not restore it on the next
-  vendor sync: a plan is built without an executor skill.
-- **`systematic-debugging` is dropped** (3 invocations in five weeks across
-  two machines, 2026-12). Do not restore it on the next vendor sync.
-- **The vendored list below is exhaustive.** Upstream skills not on it were
-  dropped deliberately; do not add them on the next vendor sync, and strip
-  references to them from vendored files.
-- **`writing-plans/SKILL.md` is original le-skills work, not upstream's**
-  (rewritten 2026-12; runs in `tests/writing-plans/`). It records decisions,
-  not steps, and presents one task per message. Do not restore
-  upstream's `SKILL.md` on the next sync.
-- **`writing-plans` dispatches `plan-verifier-prompt.md`** once the plan is written:
-  a fresh reviewer checks the plan's claims, reach and tests against the code.
-  Upstream has no plan reviewer.
-- **`brainstorming/SKILL.md` and `visual-companion.md` are original
-  le-skills work, not upstream's** (rewritten 2026-12; runs in
-  `tests/brainstorming/`). Do not restore upstream's `SKILL.md`, size table,
-  hard gate or `scripts/server.cjs` on the next sync. Only
-  `builder-check-prompt.md` remains vendored; here its questions all go to
-  the human, each with a proposed answer.
-- **`test-driven-development/SKILL.md` is original le-skills work, not
-  upstream's** (rewritten 2026-12; runs in `tests/test-driven-development/`).
-  Do not restore upstream's `SKILL.md` or `testing-anti-patterns.md` on the
-  next sync.
-- **`writing-skills/SKILL.md` is original le-skills work, not upstream's.**
-  It defers to Anthropic's `skill-creator` for mechanics and keeps only the
-  le-skills rules. Do not restore upstream's `SKILL.md`,
-  `testing-skills-with-subagents.md`, `persuasion-principles.md`,
-  `anthropic-best-practices.md` or `examples/` on the next sync. Only
-  `render-graphs.js` and `graphviz-conventions.dot` remain vendored.
-- **`render-graphs.js` stays CommonJS** (`require`, not `import`) —
-  intentional, not a missed migration.
-
-## Upstream: superpowers
-
-- Project: superpowers
-- Version vendored from: 7.0.0 (planning skills originally vendored at 5.1.0; 6.4.1 before this sync)
-- Author: Jesse Vincent
-- License: MIT
-
-No whole skill remains vendored. Vendored files in otherwise original skills:
-`brainstorming/builder-check-prompt.md`, `writing-skills/render-graphs.js`,
-`writing-skills/graphviz-conventions.dot`.
-
-`SPDX-License-Identifier: MIT` — Copyright (c) 2025 Jesse Vincent.
-Full text: <https://github.com/obra/superpowers/blob/main/LICENSE>
+- `brainstorming`, `writing-plans`, `test-driven-development` and
+  `writing-skills` began as ports and were rewritten as original le-skills work
+  in 2026-12. Their replays are under `tests/<skill>/`.
+- `executing-plans`, `systematic-debugging` and `subagent-driven-development`
+  were ported and then dropped. `tests/executing-plans/` has the replays behind
+  the first; the second had 3 invocations in five weeks across two machines.
+- `writing-plans/plan-verifier-prompt.md` was never upstream's.
 
 ## Upstream: a11y-llm-eval
 
