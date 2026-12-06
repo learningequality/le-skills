@@ -11,7 +11,7 @@ description: Use after creating multiple related sub-issues to audit for gaps, m
 
 ## When to Use
 
-Triggered by SKILL.md Core Workflow step 10 after all sub-issues in a batch have been created.
+Triggered by SKILL.md Workflow step 9 after all sub-issues in a batch have been created.
 
 ## Phase 1: Gather and Analyze
 

@@ -30,4 +30,6 @@ Judge staleness by the last comment, not `updatedAt`: setting a field or label u
 
 ## When creating an issue
 
-Ask the user for Importance, offering the level the table suggests. Derive Urgency from the rules above once the issue's parent is set.
+Ask the user for Importance, offering the level the table suggests; between two levels, offer the higher. Derive Urgency from the rules above once the issue's parent is set.
+
+What the user says overrides both tables. A level they state at any point, including in their approval ("P0", "urgent and critical"), is set as given, without asking again.

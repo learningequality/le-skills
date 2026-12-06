@@ -11,7 +11,7 @@ description: Use when creating multiple related issues (sub-issues or a sequence
 
 ## When to Use
 
-Activated by SKILL.md Core Workflow step 0 when creating multiple related issues. Stays active throughout all issue creation in the session.
+Activated by SKILL.md Workflow step 0 when creating multiple related issues. Stays active throughout all issue creation in the session.
 
 ## The Contract Model
 
