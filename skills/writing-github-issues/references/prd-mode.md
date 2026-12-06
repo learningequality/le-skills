@@ -10,7 +10,7 @@ digraph prd_mode {
     "Flag contradictions and gaps" [shape=box];
     "Interview: one question at a time" [shape=box];
     "All gaps resolved?" [shape=diamond];
-    "Transition to section building (step 5)" [shape=box];
+    "Transition to section building (step 3)" [shape=box];
 
     "Raw materials provided?" -> "Normal workflow" [label="no"];
     "Raw materials provided?" -> "Extract into PRD sections" [label="yes"];
@@ -18,7 +18,7 @@ digraph prd_mode {
     "Flag contradictions and gaps" -> "Interview: one question at a time";
     "Interview: one question at a time" -> "All gaps resolved?" ;
     "All gaps resolved?" -> "Interview: one question at a time" [label="no"];
-    "All gaps resolved?" -> "Transition to section building (step 5)" [label="yes"];
+    "All gaps resolved?" -> "Transition to section building (step 3)" [label="yes"];
 }
 ```
 
@@ -50,7 +50,7 @@ Clarify everything flagged in extraction, one question at a time:
 
 ## Phase 3: Transition
 
-Once extraction and interview are complete, enter the normal workflow at **step 5 (Build iteratively)**, pre-seeded with extracted content. The interrogative approach still applies — confirm each section with the user even though you have draft content from extraction.
+Once extraction and interview are complete, enter the normal workflow at **step 3 (one section per message)**, pre-seeded with extracted content. Asking before drafting still applies — confirm each section with the user even though you have draft content from extraction.
 
 ## Writing Style for Feature Issues
 
