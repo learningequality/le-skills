@@ -40,11 +40,10 @@ verbosity adjusted).
   hard gate or `scripts/server.cjs` on the next sync. Only
   `builder-check-prompt.md` remains vendored; here its questions all go to
   the human, each with a proposed answer.
-- **`testing-anti-patterns.md` deleted, replaced by `writing-good-tests.md`.**
-  Do not restore the old file on the next sync.
-- **`writing-good-tests.md` Principle 1 is trimmed to a pointer** at
-  `test-driven-development/SKILL.md`'s "fail for a reason worth knowing" and
-  "no behavior, no test" sections, rather than restating them.
+- **`test-driven-development/SKILL.md` is original le-skills work, not
+  upstream's** (rewritten 2026-12; runs in `tests/test-driven-development/`).
+  Do not restore upstream's `SKILL.md` or `testing-anti-patterns.md` on the
+  next sync.
 - **`writing-skills/SKILL.md` is original le-skills work, not upstream's.**
   It defers to Anthropic's `skill-creator` for mechanics and keeps only the
   le-skills rules. Do not restore upstream's `SKILL.md`,
@@ -62,7 +61,7 @@ verbosity adjusted).
 - License: MIT
 
 Vendored skills:
-`writing-plans`, `executing-plans`, `test-driven-development`.
+`writing-plans`, `executing-plans`.
 
 Vendored files in otherwise original skills:
 `brainstorming/builder-check-prompt.md`, `writing-skills/render-graphs.js`,
