@@ -7,8 +7,7 @@ only.
 
 Several planning/quality skills here are vendored from the **superpowers** plugin
 and adapted for le-skills (cross-references repointed to le-skills equivalents by bare name,
-save paths changed to `.specs/` / `.plans/`, `writing-plans` commit behavior and
-verbosity adjusted).
+save paths changed to `.specs/` / `.plans/`).
 
 ### Divergences from upstream
 
@@ -20,15 +19,17 @@ verbosity adjusted).
 - **The vendored list below is exhaustive.** Upstream skills not on it were
   dropped deliberately; do not add them on the next vendor sync, and strip
   references to them from vendored files.
-- **`writing-plans` records decisions, not steps.** One checkbox per task;
-  no 2–5 minute steps, `Run`/`Expected` lines or mandatory `file:line`.
+- **`writing-plans/SKILL.md` is original le-skills work, not upstream's**
+  (rewritten 2026-12; runs in `tests/writing-plans/`). It records decisions,
+  not steps, and has no one-task-at-a-time presentation. Do not restore
+  upstream's `SKILL.md` on the next sync.
 - **`executing-plans` never commits or stages.** Progress is the plan's
   checkboxes; the work stays in the working tree for
   `composing-commit-history`.
 - **Raises end in a question, not a verdict.** Upstream's "Rulings, not
   stalls" and `Ruling:` lines are dropped; a plan/spec conflict and the final
   reviewer's Declined-to-Judge list go to the human.
-- **`writing-plans` dispatches `plan-verifier-prompt.md`** after self-review:
+- **`writing-plans` dispatches `plan-verifier-prompt.md`** once the plan is written:
   a fresh reviewer checks the plan's claims, reach and tests against the code.
   Upstream has no plan reviewer.
 - **`executing-plans/final-reviewer-prompt.md` replaces upstream's
@@ -61,7 +62,7 @@ verbosity adjusted).
 - License: MIT
 
 Vendored skills:
-`writing-plans`, `executing-plans`.
+`executing-plans`.
 
 Vendored files in otherwise original skills:
 `brainstorming/builder-check-prompt.md`, `writing-skills/render-graphs.js`,
