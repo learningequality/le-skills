@@ -9,6 +9,20 @@ A plan records the decisions an implementer would otherwise make blind, and noth
 
 Save to `.plans/YYYY-MM-DD-<feature-name>.md` unless told where.
 
+## One task per message
+
+With a person present, build the plan in the chat one task at a time. Never compose the whole plan and present the file.
+
+The person reads a small amount each time, so nothing is skimmed, and each decision (the split, an approach, a file boundary) is still cheap to redirect when they see it. A finished plan file anchors them to your framing and turns shaping the work into reviewing an artifact.
+
+1. Show the decomposition first: the ordered task titles with one line of purpose each. Wait for it to be confirmed.
+2. For each task: draft it, show only that task, wait for their answer, revise if they ask, then the next.
+3. Write the file only after every task is confirmed.
+
+"Just write it" or a run of approvals does not change this. Only an explicit instruction to write the whole plan in one pass does, and so does running headless: then draft the decomposition, check it, and write the plan.
+
+## What goes in a plan
+
 - **Decisions.** The approach chosen where there was a real alternative, and why in one clause.
 - **Precedents.** The existing file each change follows, and what it settles: the helper it reuses, the test idiom, the pattern.
 - **Boundaries.** Which files each task owns, so tasks do not collide.
@@ -49,6 +63,6 @@ One pass: do not re-dispatch after fixing.
 
 ## Review
 
-With a person present, open the verified plan for them to edit: `local-edit.py < .plans/<filename>.md`. Exit 0: write the returned text back to the file and address every `**L<n>:**` comment in the `.edits/` sidecar. Exit 2: they cancelled; ask whether to keep it, retry or describe changes. Headless, skip this.
+With a person present, offer to open the verified plan for them to edit: `local-edit.py < .plans/<filename>.md`. Exit 0: write the returned text back to the file and address every `**L<n>:**` comment in the `.edits/` sidecar. Exit 2: they cancelled; ask whether to keep it, retry or describe changes. Headless, skip this.
 
 Once they approve, execute it with executing-plans.

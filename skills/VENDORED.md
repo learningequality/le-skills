@@ -21,7 +21,7 @@ save paths changed to `.specs/` / `.plans/`).
   references to them from vendored files.
 - **`writing-plans/SKILL.md` is original le-skills work, not upstream's**
   (rewritten 2026-12; runs in `tests/writing-plans/`). It records decisions,
-  not steps, and has no one-task-at-a-time presentation. Do not restore
+  not steps, and presents one task per message. Do not restore
   upstream's `SKILL.md` on the next sync.
 - **`executing-plans` never commits or stages.** Progress is the plan's
   checkboxes; the work stays in the working tree for
