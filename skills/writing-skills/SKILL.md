@@ -67,4 +67,3 @@ A probe that hands a subagent real work (review this PR, commit this pile) needs
 - **Record runs** under `tests/<skill>/`: scenarios, the control result, the with-skill result.
 - **Vendored skills:** record every divergence from upstream in `skills/VENDORED.md`.
 - **Never commit or push the skill yourself.** Stage it and ask.
-- `node render-graphs.js <skill-dir>` in this directory renders a skill's `dot` flowcharts to SVG; `graphviz-conventions.dot` has the style rules.

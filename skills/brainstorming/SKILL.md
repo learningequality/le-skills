@@ -49,7 +49,7 @@ Write one only when they ask for it. Otherwise the description lives in chat.
 
 - **Where:** `.specs/YYYY-MM-DD-<topic>-design.md`, untracked; do not commit it.
 - **Covers:** intent and why; goals, non-goals, anti-goals; constraints; the parts of the how they decided; what is left to the builder. Your own calls are marked as yours.
-- **Builder check:** dispatch a fresh subagent with `builder-check-prompt.md` in this directory. Put answers the conversation already gave into the document; send the rest to your human partner in one message, each with a proposed answer.
+- **Builder check:** dispatch a fresh subagent that has only the document. Tell it that it is the person who must plan the build from this document and cannot reach its author, and to list, most important first, each thing it would have to guess where a wrong guess changes the plan, saying why. It leaves out what the document hands to the builder, what it could decide itself, and wording. Put answers the conversation already gave into the document; send the rest to your human partner in one message, each with a proposed answer.
 - **Hand-over:** `local-edit.py < .specs/<filename>.md`. Exit 0: write stdout back to the file and address every `**L<n>:**` comment in the `.edits/` sidecar. Exit 2: cancelled; ask keep, retry or describe changes.
 - **Next:** once they approve the document, `writing-plans`.
 
