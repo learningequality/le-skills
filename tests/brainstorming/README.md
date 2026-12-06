@@ -25,6 +25,17 @@ The first draft wrote a design "when the work will land as several PRs" and said
 
 No run of either skill wrote a `.specs/` file. A blanket "go with your recommendations" trips the previous skill's skip-the-questions exit, so this is easier on it than replies that answer its question.
 
+### Confirming larger work (follow-up)
+
+The shipped text above started editing on the turn after the answers whatever the size of the work. A follow-up makes anything larger than a one-PR change say what it will build and wait for a yes. Same replay, 1 rep each:
+
+| Opening | Turn 1 | Turn 2 | Turn 3 |
+|---|---|---|---|
+| Slack notify command (one PR) | numbered decisions | edited code | |
+| Subscription management (three PRs) | numbered decisions, and the PR order | the first PR's scope and what it leaves out, "Reply yes" | edited code |
+
+The turn-2 description ran to three headed sections, longer than the "few lines" the skill asks for.
+
 ### Headless: coding-agent's brainstorm phase
 
 coding-agent's `BrainstormPhase` prompt on three issues it had been run on (coding-agent#1397, kolibri#15474, kolibri#14979), `claude -p --model opus`, the repo at the commit before each issue was opened, and a stand-in `gh` that records calls. 2 reps per issue. The phase posts only the reply's final paragraph as its question.

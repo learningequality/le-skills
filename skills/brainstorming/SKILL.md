@@ -27,7 +27,12 @@ Then one message:
 
 A decision that does not change what gets built is yours: make it, and say it in the same message as your call.
 
-Ask again only when an answer opens a new decision. Otherwise start building. Their answers are the plan: no written design, no `writing-plans` and no task breakdown to confirm, unless they ask for one. Work that splits into several PRs starts with the first.
+Ask again only when an answer opens a new decision. Otherwise:
+
+- **A small change** (one PR, and nothing left to decide after their answers): start building. Their answers are the approval.
+- **Anything larger:** say what you will build in a few lines (what changes, where, and what you are leaving out) and wait for a yes before editing anything. Work that splits into several PRs names the first and describes only that.
+
+Either way their answers are the plan: no written design, no `writing-plans` and no task breakdown to confirm, unless they ask for one.
 
 Don't build past an unanswered question that changes what gets built. If they say to skip the questions, state your calls in one line and start.
 
