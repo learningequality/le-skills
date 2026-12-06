@@ -6,10 +6,6 @@ allowed-tools: Bash(gh-get-pr-template)
 
 # Creating Pull Requests
 
-## Overview
-
-Create PRs using repository templates and monitor CI to completion.
-
 ## Core Workflow
 
 **Steps 1-5 prepare the branch. Skip any step whose condition is already met — just move on silently.**
@@ -21,6 +17,7 @@ Create PRs using repository templates and monitor CI to completion.
 3. **Up to date with base** - `git fetch <remote> <base> && git log HEAD..<remote>/<base> --oneline`. Behind → `git rebase <remote>/<base>`. Up to date → skip.
 4. **Changes committed** - `git status`. Uncommitted changes → stage and commit (follow conventions from `git log --oneline -5`). Clean → skip.
 5. **Clean commit history** - `git log --oneline <remote>/<base>..HEAD`. If history contains TDD workflow artifacts, fixup/lint commits, or commits that aren't logical review units → use `composing-commit-history` skill. Already clean → skip.
+   - **One PR or a stack** - if the commits split into changes a reviewer could review and merge on their own, ask the author whether to open one PR or a stack, even when running autonomously; with no one to ask, open one PR. A stack is one branch per PR, each based on the branch below it, created bottom-up with `--base` set to that branch; steps 6-11 run once per PR.
 6. **Compose template** - `gh-get-pr-template` → temp file; launch `local-review.py --template <tmp> --target <remote>/<base>` so the author reviews the committed `<remote>/<base>...HEAD` diff and writes the sections. This is the human review of the change: nothing is pushed before it. Output that opens `# Code Review:` means the author submitted comments only — stop here, no push, no PR (see "Authoring the body")
 7. **Author the body** - parse compose output: use filled sections as-is, draft empty ones from inline comments + diff, append evidence (see "Authoring the body")
 8. **Pushed to remote** - `git status -sb`. Unpushed commits or no upstream → `git push -u origin HEAD`. Up to date → skip.
@@ -164,26 +161,9 @@ The membership test governs the flag bullets, not just the steps. A flag is a ri
 
 ### Override (narrow)
 
-The author may insist you draft the Summary. Honor it only when they EXPLICITLY say so — never assume it from "handle it" or session momentum. Offer to defer the PR instead.
-
-#### PR Authoring Rationalization Red Flags
-
-If you catch yourself thinking any of these, STOP — you are about to originate the author's content:
-
-| Thought | Reality |
-|---------|---------|
-| "I wrote the code so I know the motivation" | You know what changed. The author owns why it matters and how to frame it. Have them write it. |
-| "I'll draft the Summary and they can tweak it" | A drafted Summary anchors them to your framing — the cognitive-debt failure this exists to prevent. They write it; you don't pre-fill it. |
-| "The user said 'just write it up' / 'just open the PR'" | That means run the flow, not author the WHY. Launch the compose UI; the author writes the Summary there. |
-| "I have all the context, the UI is friction" | Technical context ≠ authorship. Skipping the UI for a present human is the exact gap this fixes. Launch it. |
-| "The motivation is obvious from the diff" | Then it costs the author nothing to type it. Inferring the WHY from the diff and presenting it for approval IS the failure. |
-| "I'll infer the why and let them approve it" | Approval is not authorship. Re-deriving the motivation is the author's job; do not hand them a conclusion to rubber-stamp. |
-| "This is a straightforward PR, I'll just fill it in" | Simple PRs still need the author's voice on the WHY. The flow is fast when there's little to say. |
-| "The user has been saying yes all session" | Implementation momentum does not transfer to authorship. Launch the UI. |
+The author may insist you draft the Summary. Honor it only when they EXPLICITLY say so — never assume it from "handle it", "just open the PR" or session momentum. Offer to defer the PR instead.
 
 ## Reviewer-Aware Content
-
-**Help reviewers by anticipating what they check for.**
 
 ### UI Changes → Screenshots AND Accessibility Audit Required
 
@@ -192,13 +172,9 @@ Detect UI changes by scanning diff for:
 - CSS/styling changes
 - Frontend component modifications
 
-**If UI changes detected, you MUST attempt screenshots and a11y audit. Both are mandatory.**
+**If UI changes detected, you MUST attempt screenshots and a11y audit, autonomous or not.** `driving-a-browser` runs a headless browser in CLI sessions.
 
-**Why this matters:** Screenshots and screen recordings are not just evidence for reviewers — they are a **mandatory QA step**. Walking through the UI you implemented forces you to exercise the actual workflows end-to-end. This almost always surfaces bugs, broken states, and incomplete implementations that you would otherwise miss. Skipping this step doesn't just deprive reviewers of visual evidence — it means submitting work you haven't actually verified, wasting reviewer time on incomplete implementations, and creating embarrassing "it doesn't actually work" review cycles.
-
-**"Headless" ≠ "no browser."** Playwright runs headless browsers. `driving-a-browser` works in CLI sessions. You have the tools. Use them.
-
-**Required steps — execute all of them, do not skip:**
+**Required steps:**
 1. Run `drive-browser.py detect-servers` to find running dev servers
 2. If no server detected, inspect `package.json`, `Makefile`, `manage.py`, `docker-compose.yml` for a dev server command and start it
 3. If server needs data, search for seed/fixture commands before giving up: management commands (e.g., `manage.py generateuserdata`, `manage.py loaddata`), `fixtures/` directories, test factories, README/docs dev setup instructions, Makefile targets
@@ -216,26 +192,7 @@ Detect UI changes by scanning diff for:
 - Images from any source other than your own browser capture of the running app
 - Prose describing what the UI looks like
 
-If you cannot capture actual screenshots, say so plainly with the blocker details. Do not substitute other images — not even "as reference" or "for context." Link to the issue for design context instead; do not embed non-captured images in the Screenshots section.
-
-#### Screenshot Rationalization Red Flags
-
-If you catch yourself thinking any of these, STOP — you are rationalizing:
-
-| Thought | Reality |
-|---------|---------|
-| "I'm in a headless session, so I can't render a browser" | Playwright runs headless browsers. That's what headless means. |
-| "Capturing screenshots requires a running instance with seeded data" | Try `detect-servers`. Try starting the server. State the specific blocker if it fails. |
-| "Manual visual verification is recommended during review" | This is the rationalization. You have the tools. Attempt the capture. |
-| "I'll describe what the UI looks like instead" | Text is not a screenshot. Attempt the capture. |
-| "The user isn't available to start the dev server" | You can start it yourself. Check package.json/Makefile for the command. |
-| "The page is empty because there's no seed data" | Capture the empty state anyway — it proves the page loads without errors. Then search for seed/fixture commands. |
-| "The component conditionally renders so there's nothing to capture" | The page still renders. Capture it. An empty state screenshot is better than no screenshot. |
-| "I'll include the design specs from the issue as reference" | Design specs are not screenshots. They show intended design, not what you built. Don't embed them in the Screenshots section. |
-| "The Python/Node version is incompatible, so the server can't start" | Did you try other versions? `python3.12`? `pyenv`? Docker? Document what you tried. |
-| "I'll label them clearly as design references, not screenshots" | Labeling doesn't help — they still look like screenshots to a reviewer scanning the PR. Link to the issue instead. |
-| "The dev server served stale assets" | Stale screenshots are worse than no screenshots — they actively mislead reviewers. Hard-refresh, clear caches, restart the server, rebuild. If assets are still stale, that's a bug to report, not a screenshot to upload. |
-| "I'm running autonomously so I'll skip screenshots to save time" | Autonomous execution does not exempt you from screenshots. The screenshot requirement is about reviewer experience, not user confirmation. Reviewers still need visual evidence regardless of who created the PR. |
+If you cannot capture actual screenshots, say so plainly with the blocker details. Do not substitute other images — not even "as reference" or "for context." Link to the issue for design context instead. A capture of stale assets is not a screenshot: rebuild until the page shows the change, or report the blocker.
 
 ### Attaching Screenshots and Recordings
 
@@ -316,32 +273,6 @@ gh pr create --title "..." --body-file /tmp/pr-body.md \
 
 Videos take no alt text, so `--attach` for a recording carries no `#` suffix.
 
-#### Screen Recording Rationalization Red Flags
-
-| Thought | Reality |
-|---------|---------|
-| "A screenshot is sufficient for this interaction" | If it involves animation, transitions, or drag-and-drop, a screenshot literally cannot show it. Record video. |
-| "I don't know how to record video" | Use the `driving-a-browser` skill's `video` command. The tool exists. Use it. |
-| "Video recording is too complex / takes too long" | It's one command. It takes seconds. The reviewer experience is worth it. |
-| "I'll describe the interaction in text instead" | Text is not video. Record the interaction. |
-| "The screenshot shows the before and after states" | It doesn't show the transition between them. That's what the video is for. |
-
-### Identifying Risky Areas
-
-Scan the diff and flag areas needing extra review attention:
-
-| Change Type | Why Risky | Flag As |
-|-------------|-----------|---------|
-| Error handling added/changed | Edge cases, user-facing messages | "Error handling changes in X" |
-| Auth/permissions logic | Security implications | "Auth logic modified in X" |
-| Database migrations | Data integrity, rollback | "Migration adds/modifies X" |
-| API changes | Breaking changes, versioning | "API signature changed in X" |
-| External service calls | Failure modes, timeouts | "New external dependency on X" |
-| Concurrency/async code | Race conditions | "Async handling in X" |
-| Input validation | Security, edge cases | "Validation logic in X" |
-
-**In "Reviewer guidance" section:** after the verification steps, flag any of the above you cannot close in this PR, by the flag test under Body contract. Anchor with `file:line` only where the reviewer would not otherwise find it. A change you tested and are confident in is a step, not a flag; nothing to flag means no bullets.
-
 ## Creating the PR
 
 **Always create PRs as drafts.** The author marks it ready-for-review when they're satisfied, not the tool.
@@ -391,47 +322,3 @@ GIT_SEQUENCE_EDITOR=: git rebase --autosquash {base}
 git push --force-with-lease
 gh-ci wait
 ```
-
-## Common Failures
-
-| Failure | Fix |
-|---------|-----|
-| Lint/format | Run formatters locally, commit |
-| Test failure | Read logs, fix code/test |
-| Wrong URL/path | Check actual vs expected in logs |
-
-## Red Flags
-
-- Skipping straight to PR composition without running the pre-readiness steps (feature branch, rebase, commit, push)
-- Creating a PR from the base branch (e.g. `main`) instead of a feature branch
-- Leaving uncommitted changes when creating the PR
-- Drafting the first/Summary section yourself instead of having the author write it in the compose UI
-- Inferring the WHY from the diff and presenting it for the author to approve
-- Skipping the compose UI for an interactive human because you "have all the context"
-- Skipping the compose UI and hand-authoring the whole body when a human is present
-- Running `gh pr create` before the author has explicitly approved the complete body
-- Presenting the assembled body with no verdict lines — a line per check, or the checks did not happen
-- Saying you will run the checks instead of running them
-- Treating "handle it" or "just open the PR" as permission to originate the Summary
-- Writing PR body without using the `gh-get-pr-template` output
-- Using `gh pr checks` (broken with fine-grained PATs)
-- Not linking to related issue
-- Not checking issue for target branch before creating PR
-- Force pushing without `--force-with-lease`
-- Creating PR with UI changes but no screenshots or a11y audit
-- Describing what the UI looks like in prose instead of capturing actual screenshots
-- Skipping screenshot capture because "headless session can't render a browser" (Playwright runs headless)
-- Not flagging risky areas (auth, migrations, API changes)
-- Describing what's obvious from the diff instead of why
-- Reviewer guidance that gives no way to run the change — `file:line` bullets where steps belong
-- Numbered steps for a change CI already exercises, where one line naming the check is the whole section
-- Flag bullets that point at code instead of naming what could go wrong
-- Author to-dos ("register X before merge") in Reviewer guidance, especially ones already said in chat
-- Sections that assert a fact and then justify it, guard it, and draw its consequence
-- Dropping manual QA you performed because you already ran it
-- Creating PR without `--draft` flag
-- Summary that explains implementation details (algorithms, data structures, code flow)
-- Verification details in the Summary instead of Reviewer guidance
-- Padding sections with filler to appear thorough
-- Embedding design specs, mockups, or issue images in the Screenshots section (even labeled "as reference")
-- Claiming an environment blocker without documenting resolution attempts and their output
