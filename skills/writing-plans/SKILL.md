@@ -29,7 +29,7 @@ The person reads a small amount each time, so nothing is skimmed, and each decis
 - **Behaviour to prove.** What each task's test asserts, naming the wrong implementation it would catch, or `none — <reason>` for a change with no behaviour. A slow or manual check says its baseline is captured before the implementation.
 - **Constraints.** Exact values from the spec (versions, names, copy) that must not drift.
 
-The plan opens with its goal, the approach and the alternative not taken, a `**Spec:**` path when a design doc exists, and a `## Review Focus` list of up to five inputs or failure modes no task's test exercises. Each task is one checkbox:
+The plan opens with its goal, the approach and the alternative not taken and a `**Spec:**` path when a design doc exists. Each task is one checkbox:
 
 ```markdown
 ### Task 1: [Deliverable]
@@ -65,4 +65,4 @@ One pass: do not re-dispatch after fixing.
 
 With a person present, offer to open the verified plan for them to edit: `local-edit.py < .plans/<filename>.md`. Exit 0: write the returned text back to the file and address every `**L<n>:**` comment in the `.edits/` sidecar. Exit 2: they cancelled; ask whether to keep it, retry or describe changes. Headless, skip this.
 
-Once they approve, execute it with executing-plans.
+Once they approve, build it task by task. Tick each task's checkbox (`- [x]`) as it is done; after a context compaction, re-read the plan and trust its checkboxes and the working tree over memory.

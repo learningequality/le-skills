@@ -12,8 +12,10 @@ save paths changed to `.specs/` / `.plans/`).
 ### Divergences from upstream
 
 - **`subagent-driven-development` is dropped**, with its workspace, ledger and
-  per-task patch scripts. Do not restore it on the next vendor sync:
-  `executing-plans` is the only executor, and it runs inline.
+  per-task patch scripts. Do not restore it on the next vendor sync.
+- **`executing-plans` is dropped**, with `final-reviewer-prompt.md`
+  (2026-12; runs in `tests/executing-plans/`). Do not restore it on the next
+  vendor sync: a plan is built without an executor skill.
 - **`systematic-debugging` is dropped** (3 invocations in five weeks across
   two machines, 2026-12). Do not restore it on the next vendor sync.
 - **The vendored list below is exhaustive.** Upstream skills not on it were
@@ -23,18 +25,9 @@ save paths changed to `.specs/` / `.plans/`).
   (rewritten 2026-12; runs in `tests/writing-plans/`). It records decisions,
   not steps, and presents one task per message. Do not restore
   upstream's `SKILL.md` on the next sync.
-- **`executing-plans` never commits or stages.** Progress is the plan's
-  checkboxes; the work stays in the working tree for
-  `composing-commit-history`.
-- **Raises end in a question, not a verdict.** Upstream's "Rulings, not
-  stalls" and `Ruling:` lines are dropped; a plan/spec conflict and the final
-  reviewer's Declined-to-Judge list go to the human.
 - **`writing-plans` dispatches `plan-verifier-prompt.md`** once the plan is written:
   a fresh reviewer checks the plan's claims, reach and tests against the code.
   Upstream has no plan reviewer.
-- **`executing-plans/final-reviewer-prompt.md` replaces upstream's
-  `requesting-code-review/code-reviewer.md`** as the whole-branch review
-  template.
 - **`brainstorming/SKILL.md` and `visual-companion.md` are original
   le-skills work, not upstream's** (rewritten 2026-12; runs in
   `tests/brainstorming/`). Do not restore upstream's `SKILL.md`, size table,
@@ -61,10 +54,7 @@ save paths changed to `.specs/` / `.plans/`).
 - Author: Jesse Vincent
 - License: MIT
 
-Vendored skills:
-`executing-plans`.
-
-Vendored files in otherwise original skills:
+No whole skill remains vendored. Vendored files in otherwise original skills:
 `brainstorming/builder-check-prompt.md`, `writing-skills/render-graphs.js`,
 `writing-skills/graphviz-conventions.dot`.
 
