@@ -23,4 +23,4 @@ Means per plan, 9 plans per arm:
 
 The shipped skill is the short + verifier arm plus two things no arm ran: the `Follows:`/`Test:`/`Review Focus` names `executing-plans` reads, and the `local-edit.py` review step.
 
-Not tested: the skill in interactive use; whether a better-graded plan yields a better implementation; the previous skill's one-task-at-a-time presentation, dropped here.
+Not tested: the skill in interactive use; whether a better-graded plan yields a better implementation; the one-task-per-message presentation, which the first shipped rewrite dropped and a follow-up restored.
