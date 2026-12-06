@@ -1,5 +1,21 @@
 # Writing-github-issues replays
 
+## 2026-12 scope guard
+
+A survey of Kolibri's contribution pool found about half of 56 recent issues scoped to one site of a wider flaw. Replayed four of the findings headless as `claude -p --model opus` in Kolibri at the commit each was found on, with issues filed after it hidden. Each drafted one issue to `ISSUE.md`. 5 reps per cell; a blind opus reader judged whether each draft reached the scope the issue should have had.
+
+| Finding (what the right scope was) | No skill | Previous skill | Shipped |
+|---|---|---|---|
+| kolibri#16039 popover outside-click (other components share the listener) | 0 | 0 | 5 |
+| kolibri#16050 side-panel focus wrap (bug is in the design system's `KFocusTrap`) | 0 | 0 | 5 |
+| kolibri#16094 Learn loaders (same flaw as kolibri#15987) | 0 | 1 | 2 |
+| kolibri#16100 duplicate group assignment (kolibri#15870 covers the code) | 0 | 0 | 0 |
+
+- kolibri#16094: shipped drafts call kolibri#15987 the same flaw but keep their own scope.
+- kolibri#16100: every shipped run searched open issues by the error's words; kolibri#15870's title shares none, so none found it.
+- A variant that told the drafter to search issues by the code involved and to treat an open issue for the same flaw as covering scored 9 of 20 against the shipped wording's 12, and found kolibri#15870 in none.
+- Shipped drafts cost $0.50 against $0.38, and the design-system drafts ran about 20% longer.
+
 ## 2026-12 rewrite: 729 lines to 250
 
 The shipped skill keeps `What Ships In The Body` verbatim and rewrites everything around it. `tests/issue-language-density/` holds the earlier evals of that section.

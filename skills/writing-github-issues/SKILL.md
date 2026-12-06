@@ -26,6 +26,14 @@ Raw material (a pasted thread, meeting notes, a spec, findings from earlier in t
 
 "Just write it" or a run of approvals does not change this. Only an explicit instruction to write the whole issue in one pass does, and so does running headless: then draft every section from the material given, invent nothing, and state each assumption.
 
+## Scope a flaw before drafting
+
+When the issue reports a flaw in code, name the flaw behind the symptom before anything else. Then search the code for other sites of it, and the open issues for one that covers it:
+
+- Other sites → one issue for the flaw, naming every site.
+- A covering issue → add this to it, or file this as its sub-issue.
+- The flaw lives in a shared library or another repository (the design system, Perseus) → file it there.
+
 ## Workflow
 
 0. **Several related issues?** Follow `prerequisite-tracking.md` while writing them.
