@@ -26,20 +26,16 @@ Raw material (a pasted thread, meeting notes, a spec, findings from earlier in t
 
 "Just write it" or a run of approvals does not change this. Only an explicit instruction to write the whole issue in one pass does, and so does running headless: then draft every section from the material given, invent nothing, and state each assumption.
 
-## Scope a flaw before drafting
+## Validate a flaw before drafting
 
-When the issue reports a flaw in code, name the flaw behind the symptom before anything else. Then search the code for other sites of it, and the open issues for one that covers it:
-
-- Other sites → one issue for the flaw, naming every site.
-- A covering issue → add this to it, or file this as its sub-issue.
-- The flaw lives in a shared library or another repository (the design system, Perseus) → file it there.
+When the issue reports a flaw in code, run `validating-an-issue.md` before anything else. What it finds sets the scope, the approach, and whether the issue is filed at all.
 
 ## Workflow
 
 0. **Several related issues?** Follow `prerequisite-tracking.md` while writing them.
 1. **Template.** The repo's templates are the output below, fetched from GitHub, org-inherited ones included. It is the whole list: do not look for templates in the file tree. If the next line shows a command in backticks instead of its output, run that command and use its output.
 !`gh-list-issue-templates`
-   With a person present, show every template plus "None (custom headers)" and wait for them to choose: never pick for them. Work whose fix is known is usually a technical task, not a bug report; say so when you ask. Headless, pick the best match. Filing on another repo: `gh-list-issue-templates owner/repo` and `gh-label-list owner/repo`.
+   With a person present, show every template plus "None (custom headers)" and wait for them to choose: never pick for them. Work whose fix is known is usually a technical task, not a bug report; say so when you ask. Headless, a known fix takes the technical task template when the repo has one; otherwise pick the best match. Filing on another repo: `gh-list-issue-templates owner/repo` and `gh-label-list owner/repo`.
 2. **Fetch it.** `gh-get-issue-template "Name"` returns frontmatter (`type`, `labels`, `title`) and the body. Its `## ` headings are the sections; each heading's comment sets that section's form and length.
 3. **Build it one section per message**, as above. Raw notes, a spec or meeting minutes for a feature: `references/prd-mode.md` first. Design mockups: add a Design Checklist per `references/design-checklist.md`.
 4. **Acceptance criteria, always**, as `- [ ]` checkboxes, even when the template has none.
