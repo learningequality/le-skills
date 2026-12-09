@@ -1,5 +1,22 @@
 # Writing-github-issues replays
 
+## 2026-12 validating-an-issue.md
+
+coding-agent's draft triage prompt, without (control) and with `validating-an-issue.md`, on 10 kolibri bot drafts (#15708, #15938, #15954, #15995, #16039, #16059, #16065, #16100, #16141, #16158). Each run started from a detached checkout at the filing commit, with a `gh` wrapper hiding later issues and PRs. Reps 2–4 per arm were graded blind against a per-case key of what the filed issue lacked.
+
+| | MEETS | PARTIAL | MISSES |
+|---|---|---|---|
+| Control | 0/30 | 0 | 30 |
+| With checks | 22/30 | 1 | 7 |
+
+- 3/3 with the checks, 0/3 without: #15708, #15938, #15995, #16100, #16141, #16158.
+- #16059: two meet; one is partial on a release-branch claim.
+- #16039: two meet; one deleted the draft because the fixture lacked `release-v0.20.x`, where the stopping controls live.
+- Both arms miss #16065 (no QTI spec digest: the Context check never fires on it) and #15954 (an unworked issue changing the same field goes unnamed).
+- Cost per run: control 65–80k tokens, about 1 minute; with checks 105–160k tokens, 4–14 minutes.
+- #15938: the triage prompt's "block only on worked issues" overrode the Context check in 6 of 6 runs. With a hard-dependency rule added, 3 of 3 runs set `blocked_by: learningequality/kolibri-library#33`.
+- Leaks: three runs saw later state (a title search, a `--jq` PR listing, a fresh clone of a live branch); each says it ignored it.
+
 ## 2026-12 scope guard
 
 A survey of Kolibri's contribution pool found about half of 56 recent issues scoped to one site of a wider flaw. Replayed four of the findings headless as `claude -p --model opus` in Kolibri at the commit each was found on, with issues filed after it hidden. Each drafted one issue to `ISSUE.md`. 5 reps per cell; a blind opus reader judged whether each draft reached the scope the issue should have had.
