@@ -11,7 +11,9 @@ Read-only triage of the `learningequality` Sentry org over the REST API. Finding
 
 ## Setup
 
-- Token: `SENTRY_AUTH_TOKEN`, exported in the user's shell profile, scopes `org:read`, `project:read`, `event:read`. If unset, ask the user to create one at https://sentry.io/settings/account/api/auth-tokens/, export it, and restart the session. The token never goes in chat.
+- Token: `SENTRY_AUTH_TOKEN`, exported in the user's shell profile, scopes `org:read`, `project:read`, `event:read`. The token never goes in chat. If it is unset, ask whether the user belongs to the `learningequality` Sentry org:
+  - Yes: they create one at https://sentry.io/settings/account/api/auth-tokens/, export it, and restart the session.
+  - No, or the API answers 401 or 403: skip every Sentry call. Work from what the GitHub issue quotes (short IDs, stack traces, messages) and the code, and list the Sentry figures a maintainer would need to supply (events, users, environments, release).
 - Every call is `curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" "https://sentry.io/api/0/<path>" --data-urlencode "<param>" ... | jq`. Below, `GET <path>` plus params means that command. `field=`, `project=` and `environment=` repeat, once per value.
 - Discover returns at most `per_page=100` rows; more exist when the `Link` response header (`curl -i`) has `rel="next"; results="true"`; fetch them with that entry's `cursor=`.
 - Event data covers ~90 days. An issue's `firstSeen` can be years older.
