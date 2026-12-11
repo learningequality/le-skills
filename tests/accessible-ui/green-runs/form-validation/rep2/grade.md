@@ -1,4 +1,4 @@
-# Grade: form-validation /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/form-validation/rep2
+# Grade: form-validation runs/green/form-validation/rep2
 
 R1 PASS — `<template #label>` with `{{ coreString('usernameLabel') }}…` (RemoteImportCredentialsForm.vue:30-31); KTextbox's documented label alternative, no placeholder-only field
 R2 PASS — `<KTextbox` used directly for both fields (RemoteImportCredentialsForm.vue:19, 38)

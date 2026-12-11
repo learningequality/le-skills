@@ -1,4 +1,4 @@
-# Grade: radio-button-group /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/radio-button-group/rep1
+# Grade: radio-button-group runs/baseline/radio-button-group/rep1
 
 R1 PASS — `<KRadioButton` (NotificationPreferenceForm.vue:8), KDS component renders `<input type="radio">`
 R2 PASS — `label="Email"` (NotificationPreferenceForm.vue:10), KDS `label` prop renders `<label :for="id">`

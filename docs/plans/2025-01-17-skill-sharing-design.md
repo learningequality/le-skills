@@ -30,7 +30,7 @@ le-skills/
 
 Run Claude with local plugin:
 ```bash
-claude --plugin-dir /var/home/richard/github/le-skills
+claude --plugin-dir /path/to/le-skills
 ```
 
 Edit skills/scripts directly in repo. Restart Claude to pick up changes.

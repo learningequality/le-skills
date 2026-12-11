@@ -1,4 +1,4 @@
-# Grade: contact-form /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/contact-form/rep2
+# Grade: contact-form runs/final/contact-form/rep2
 
 R1 PASS — `:label="phoneLabel$()"` (ContactForm.vue:69); name/email use KTextbox's label slot `<template #label>` (ContactForm.vue:26, 49)
 R2 PASS — `{{ emailLabel$() }}<span aria-hidden="true"> *</span>` renders the same string as the accessible name (ContactForm.vue:50)

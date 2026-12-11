@@ -96,6 +96,51 @@ test_format_issue_ref_repo() {
   fi
 }
 
+MOCK_DIR=$(mktemp -d)
+trap 'rm -rf "$MOCK_DIR"' EXIT
+cat > "$MOCK_DIR/gh" << 'MOCK_SCRIPT'
+#!/usr/bin/env bash
+echo "$MOCK_PERMISSION"
+MOCK_SCRIPT
+chmod +x "$MOCK_DIR/gh"
+
+with_permission() {
+  local permission="$1"
+  shift
+  (MOCK_PERMISSION="$permission" PATH="$MOCK_DIR:$PATH" "$@")
+}
+
+test_require_triage_skips_read_only() {
+  local err status=0
+  err=$(with_permission READ require_triage owner/repo "set the issue type" 2>&1) || status=$?
+  if [[ $status -eq 3 && "$err" == Skipped:*"set the issue type"*owner/repo* ]]; then
+    pass "require_triage exits 3 with a Skipped line on READ"
+  else
+    fail "require_triage on READ -> status $status, stderr: $err"
+  fi
+}
+
+test_require_triage_skips_no_access() {
+  local status=0
+  with_permission NONE require_triage - "add a sub-issue" 2>/dev/null || status=$?
+  if [[ $status -eq 3 ]]; then
+    pass "require_triage exits 3 on NONE"
+  else
+    fail "require_triage on NONE -> status $status"
+  fi
+}
+
+test_require_triage_allows_triage_and_up() {
+  local permission
+  for permission in TRIAGE WRITE MAINTAIN ADMIN ""; do
+    if ! with_permission "$permission" require_triage owner/repo "set the issue type" 2>/dev/null; then
+      fail "require_triage should allow '$permission'"
+      return
+    fi
+  done
+  pass "require_triage allows TRIAGE and above, and an unknown permission"
+}
+
 # Run tests
 echo "Running tests for gh-issue-lib.sh..."
 echo ""
@@ -107,6 +152,9 @@ test_parse_full_qualified
 test_parse_invalid_format
 test_format_issue_ref_number
 test_format_issue_ref_repo
+test_require_triage_skips_read_only
+test_require_triage_skips_no_access
+test_require_triage_allows_triage_and_up
 
 echo ""
 echo "========================================="

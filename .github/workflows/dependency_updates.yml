@@ -1,0 +1,59 @@
+name: Update dependencies
+
+on:
+  schedule:
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-precommit-hooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Update pre-commit hook versions
+        run: uvx prek autoupdate
+
+      - name: Commit pre-commit config update
+        run: |
+          git add .pre-commit-config.yaml
+          git diff --cached --quiet || git commit -m "chore: update pre-commit hook versions"
+
+      - name: Apply formatting from updated hooks
+        run: uvx prek run --all-files || true
+
+      - name: Commit formatting changes
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "chore: apply formatting from updated pre-commit hooks"
+
+      - name: Generate App Token
+        id: generate-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.LE_BOT_APP_ID }}
+          private-key: ${{ secrets.LE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          branch: bot/precommit-hooks-update
+          delete-branch: true
+          title: Update pre-commit hook versions
+          body: Updates hook versions with `prek autoupdate` and applies any resulting formatting changes.

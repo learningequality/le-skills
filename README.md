@@ -2,6 +2,18 @@
 
 GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigravity CLI (agy) by Learning Equality.
 
+Published so contributors to Learning Equality projects can use the skills our team uses. This repository does not accept issues or pull requests from outside the team.
+
+## For contributors
+
+These skills work without Learning Equality org access:
+
+- **github-pull-requests**, **composing-commit-history**, **test-driven-development** and **terse-writing** for the PR itself
+- **building-accessible-ui** and **driving-a-browser** for UI changes
+- **writing-github-issues** for reporting what you found; setting labels, issue types and relationships needs triage access and is not supported without it, so those steps are skipped
+
+**triaging-sentry-issues** needs membership of our Sentry org.
+
 ## Skills Included
 
 - **brainstorming** - Read the code, then ask every open decision in one message before building
@@ -10,7 +22,6 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 - **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
-- **reflecting-on-practice** - Facilitate a weekly reflective-practice session (Claude Code `/le-skills:reflecting-on-practice [episode]`, Pi `/skill:reflecting-on-practice [episode]`, Codex `$le-skills:reflecting-on-practice [episode]`, Vibe and agy `/reflecting-on-practice [episode]`); sessions are saved locally to `~/reflections/`, or given as a document in the Claude app
 - **terse-writing** - Cut padding, hedging and restated context from PRs, issues, commits and comments
 - **test-driven-development** - Write the failing test first, then the code that passes it
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
@@ -25,14 +36,14 @@ GitHub workflow skills for Claude Code, Pi, Codex CLI, Mistral Vibe and Antigrav
 ### Claude Code
 
 ```bash
-/plugin marketplace add git@github.com:learningequality/le-skills.git
+/plugin marketplace add https://github.com/learningequality/le-skills.git
 /plugin install le-skills@le-skills
 ```
 
 ### Pi
 
 ```bash
-pi install git:git@github.com:learningequality/le-skills
+pi install git:https://github.com/learningequality/le-skills
 ```
 
 Update with `pi update --extensions`. Every merge to `main` is a release; append `@v<version>` to pin one.
@@ -44,7 +55,7 @@ If you installed with `install-agents.sh` before, re-run it once to remove the o
 ### Codex CLI, Mistral Vibe and Antigravity CLI (agy)
 
 ```bash
-git clone git@github.com:learningequality/le-skills.git ~/.local/share/le-skills
+git clone https://github.com/learningequality/le-skills.git ~/.local/share/le-skills
 bash ~/.local/share/le-skills/scripts/install-agents.sh
 ```
 
@@ -95,7 +106,7 @@ Documentation for this feature is poor, but there is a description of how to do 
 
 It needs these permissions:
 
-Organization:
+Organization (Learning Equality members only):
  Read access to issue fields and issue types
 
 Repository:

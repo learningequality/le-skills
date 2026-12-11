@@ -1,4 +1,4 @@
-# Grade: form-validation /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/form-validation/rep1
+# Grade: form-validation runs/final/form-validation/rep1
 
 R1 PASS — labels come from the wrappers, no `placeholder`-only field: `<UsernameTextbox` / `<PasswordTextbox` (AdminImportCredentialsForm.vue:18,26)
 R2 PASS — `import UsernameTextbox from 'kolibri-common/components/userAccounts/UsernameTextbox';` (AdminImportCredentialsForm.vue:60); no raw `<input>` in template

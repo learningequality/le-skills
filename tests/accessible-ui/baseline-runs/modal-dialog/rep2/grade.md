@@ -1,4 +1,4 @@
-# Grade: modal-dialog /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/modal-dialog/rep2
+# Grade: modal-dialog runs/baseline/modal-dialog/rep2
 
 R1 PASS — `<KModal` (ImagePreviewPage.vue:26)
 R2 PASS — `title="Delete image?"` (ImagePreviewPage.vue:28)

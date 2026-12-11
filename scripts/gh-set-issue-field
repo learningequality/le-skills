@@ -40,6 +40,8 @@ else
   DISPLAY_REF="#${NUMBER}"
 fi
 
+require_triage "${PARSED%% *}" "setting $FIELD_NAME on $DISPLAY_REF"
+
 FIELDS=$(gh api "orgs/$OWNER/issue-fields") || {
   echo "Error: Could not fetch issue fields for organization '$OWNER'" >&2
   echo "A fine-grained token needs the organization 'Issue fields' read permission" >&2

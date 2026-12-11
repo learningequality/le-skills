@@ -1,4 +1,4 @@
-# Grade: data-table /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/data-table/rep2
+# Grade: data-table runs/green/data-table/rep2
 
 R1 PASS — `<KTable` (FacilityUserSelectionTable.vue:11)
 R2 PASS — every header has a label; selection column's header text is the checkbox label rendered `visuallyhidden`: `:label="selectAllLabel$()"` `:showLabel="false"` (FacilityUserSelectionTable.vue:20-21)

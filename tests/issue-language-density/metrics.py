@@ -19,6 +19,7 @@ paragraph line) is terminated with a period when it lacks terminal
 punctuation. Without that an unpunctuated bullet list parses as one enormous
 sentence, and words-per-sentence becomes an artefact of list formatting.
 """
+
 import pathlib
 import re
 import statistics
@@ -122,10 +123,21 @@ def score(md, nlp):
     }
 
 
-COLS = ["prose_words", "headings", "words_per_heading", "bullets",
-        "words_per_sent", "p90_sent", "over20_pct", "over25_pct",
-        "clauses_per_sent", "preps_per_sent", "passive_pct",
-        "mean_chunk_len", "long_chunk_per_100w"]
+COLS = [
+    "prose_words",
+    "headings",
+    "words_per_heading",
+    "bullets",
+    "words_per_sent",
+    "p90_sent",
+    "over20_pct",
+    "over25_pct",
+    "clauses_per_sent",
+    "preps_per_sent",
+    "passive_pct",
+    "mean_chunk_len",
+    "long_chunk_per_100w",
+]
 
 
 def score_dir(path, nlp):
@@ -168,11 +180,12 @@ def gate(red, green):
         else:
             ok = delta <= TOL
         verdicts.append(ok)
-        print(f"| {metric} | {direction} | {r:.1f} | {g:.1f} | {delta:+.0%} | "
-              f"{'PASS' if ok else 'FAIL'} |")
-    print(f"\n**Deterministic gates: {'PASS' if all(verdicts) else 'FAIL'}** "
-          f"({sum(verdicts)}/{len(verdicts)}). The blind grader is a separate, "
-          f"independent gate — all four must pass to ship.")
+        print(f"| {metric} | {direction} | {r:.1f} | {g:.1f} | {delta:+.0%} | {'PASS' if ok else 'FAIL'} |")
+    print(
+        f"\n**Deterministic gates: {'PASS' if all(verdicts) else 'FAIL'}** "
+        f"({sum(verdicts)}/{len(verdicts)}). The blind grader is a separate, "
+        f"independent gate — all four must pass to ship."
+    )
     return all(verdicts)
 
 

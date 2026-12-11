@@ -27,6 +27,9 @@ fi
 PARENT_REF="$1"
 CHILD_REF="$2"
 
+PARENT_PARSED=$(parse_issue_ref "$PARENT_REF") || exit 1
+require_triage "${PARENT_PARSED%% *}" "adding $CHILD_REF as a sub-issue of $PARENT_REF"
+
 # Get issue IDs
 PARENT_ID=$(get_issue_id "$PARENT_REF") || exit 1
 CHILD_ID=$(get_issue_id "$CHILD_REF") || exit 1

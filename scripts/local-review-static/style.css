@@ -1,6 +1,11 @@
 /* ==========================================================================
    Local Review — Light theme (GitHub-style)
-   Adapted from pair-review (Apache 2.0, Tim Perkins)
+
+   Derived from pair-review public/css (https://github.com/in-the-loop-labs/pair-review)
+   Copyright 2026 Tim Perkins (tjwp)
+   Licensed under the Apache License, Version 2.0; see LICENSE-pair-review.
+   Modified by Learning Equality: restyled for local-review's layout and
+   diff renderer.
    ========================================================================== */
 
 /* --- CSS Custom Properties --- */

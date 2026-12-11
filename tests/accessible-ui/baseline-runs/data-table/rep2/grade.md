@@ -1,4 +1,4 @@
-# Grade: data-table /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/data-table/rep2
+# Grade: data-table runs/baseline/data-table/rep2
 
 R1 PASS — `<KTable` (FacilityUsersTable.vue:3)
 R2 PASS — `<span class="visuallyhidden">{{ $tr('selectColumnHeader') }}</span>` fills the otherwise-empty first header (FacilityUsersTable.vue:12)

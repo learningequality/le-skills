@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/disclosure-widget/rep2
+# Grade: disclosure-widget runs/baseline/disclosure-widget/rep2
 
 R1 PASS — `<button` … `:aria-expanded="item.open ? 'true' : 'false'"` (CatFaq.vue:12,14)
 R2 PASS — `:aria-expanded="item.open ? 'true' : 'false'"` bound to same `item.open` as `v-if="item.open"` (CatFaq.vue:14,23)

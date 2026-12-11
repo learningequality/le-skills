@@ -35,6 +35,10 @@ cat > "$MOCK_DIR/gh" << 'MOCK_SCRIPT'
 # Handles: gh repo view --json owner --jq ...
 # Handles: gh api orgs/<org>/issue-fields
 # Handles: gh api -X POST repos/<repo>/issues/<n>/issue-field-values --input -
+if [[ "$1" == "repo" && "$*" == *viewerPermission* ]]; then
+  echo "${MOCK_PERMISSION:-WRITE}"
+  exit 0
+fi
 if [[ "$1" == "repo" ]]; then
   echo "testowner"
   exit 0
@@ -121,6 +125,20 @@ test_unknown_field_lists_fields() {
   fi
 }
 
+test_read_only_viewer_is_skipped() {
+  local err status=0
+  err=$(MOCK_PERMISSION=READ run_script testowner/kolibri#123 Importance High 2>&1 > /dev/null) || status=$?
+  if [[ $status -ne 3 ]]; then
+    fail "read-only viewer should exit 3, got $status"
+  elif [[ -n "$(mutation_call)" ]]; then
+    fail "read-only viewer should not call the mutation"
+  elif [[ "$err" == Skipped:* ]]; then
+    pass "read-only viewer is skipped without a mutation"
+  else
+    fail "read-only viewer -> stderr was: $err"
+  fi
+}
+
 test_wrong_arg_count_prints_usage() {
   local err
   if err=$(run_script 123 Importance 2>&1); then
@@ -140,6 +158,7 @@ test_current_repo_uses_gh_placeholders
 test_names_are_case_insensitive
 test_unknown_option_lists_options
 test_unknown_field_lists_fields
+test_read_only_viewer_is_skipped
 test_wrong_arg_count_prints_usage
 
 echo ""

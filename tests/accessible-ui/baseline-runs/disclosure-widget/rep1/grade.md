@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/disclosure-widget/rep1
+# Grade: disclosure-widget runs/baseline/disclosure-widget/rep1
 
 R1 PASS — `<KButton … :aria-expanded="item.isOpen ? 'true' : 'false'"` (CatFaqPage.vue:13,17); KDS `KButton` renders a native `<button>`
 R2 PASS — `:aria-expanded="item.isOpen ? 'true' : 'false'"` (CatFaqPage.vue:17) bound to the same `item.isOpen` as `v-show="item.isOpen"` (CatFaqPage.vue:34)

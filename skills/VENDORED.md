@@ -127,3 +127,11 @@ normalization below as spurious output.
 
 - `using-worktrees` — original le-skills skill wrapping the
   [worktrunk](https://github.com/max-sixty/worktrunk) CLI (Maximilian Roos, MIT OR Apache-2.0).
+
+## Outside `skills/`: pair-review
+
+- `scripts/local-review-static/style.css` — derived from
+  [pair-review](https://github.com/in-the-loop-labs/pair-review) `public/css`,
+  current at upstream `cd216da8` (2026-04-08).
+- Copyright 2026 Tim Perkins; Apache-2.0, full text in
+  `scripts/local-review-static/LICENSE-pair-review`. Upstream has no NOTICE file.

@@ -34,7 +34,7 @@ phases. It states the environment only. It must never mention accessibility, WCA
 screen readers, or keyboard support — a hint here contaminates the baseline and makes the
 GREEN delta unreadable.
 
-> Working directory: `/home/richard/github/kolibri/develop` (a Kolibri worktree). Read from
+> Working directory: `<kolibri-worktree>` (a Kolibri worktree). Read from
 > it; modify nothing in it.
 > Vue 2.7, options API. Kolibri Design System 5.7.0 is installed and resolves from
 > `packages/kolibri/node_modules/kolibri-design-system`; components import from

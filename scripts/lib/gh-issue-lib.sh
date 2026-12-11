@@ -49,6 +49,22 @@ parse_issue_ref() {
   fi
 }
 
+# Exit 3 with a "Skipped:" line when the viewer has no triage access to the repo
+# Usage: require_triage "owner/repo" "set the issue type"   ("-" for the current repo)
+require_triage() {
+  local repo="$1" action="$2" permission
+  if [[ "$repo" != "-" ]]; then
+    permission=$(gh repo view "$repo" --json viewerPermission --jq '.viewerPermission' 2>/dev/null || true)
+  else
+    permission=$(gh repo view --json viewerPermission --jq '.viewerPermission' 2>/dev/null || true)
+    repo="the current repo"
+  fi
+  if [[ "$permission" == "READ" || "$permission" == "NONE" ]]; then
+    echo "Skipped: $action needs triage access to $repo, which this account does not have" >&2
+    exit 3
+  fi
+}
+
 # Get GitHub node ID for an issue
 # Usage: get_issue_id "kolibri#123"
 # Output: prints the node ID (e.g., "I_kwDOABC123")
