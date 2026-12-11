@@ -6,6 +6,7 @@ Usage: ./anchors.py [--check]
   (no args)  fetch and write anchors/<scenario-id>.md
   --check    verify every anchor exists and report its scored length
 """
+
 import json
 import pathlib
 import re
@@ -29,9 +30,7 @@ ANCHORS = {
 
 # The org's contribution banner is boilerplate injected by the template, not
 # authored prose, and it would otherwise be scored as the author's writing.
-BANNER = re.compile(
-    r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n",
-    re.S)
+BANNER = re.compile(r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n", re.S)
 STRIP = [
     (re.compile(r"<!--.*?-->", re.S), ""),
     (re.compile(r"<img[^>]*>"), ""),
@@ -42,8 +41,8 @@ STRIP = [
 
 def fetch(num):
     res = subprocess.run(
-        ["gh", "issue", "view", str(num), "--repo", REPO, "--json", "number,title,body"],
-        capture_output=True, text=True)
+        ["gh", "issue", "view", str(num), "--repo", REPO, "--json", "number,title,body"], capture_output=True, text=True
+    )
     if res.returncode != 0:
         sys.exit(f"gh failed on #{num}\n{res.stderr}")
     r = json.loads(res.stdout)

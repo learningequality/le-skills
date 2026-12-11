@@ -16,6 +16,7 @@ Bodies are copied verbatim except for the org contribution banner, which the
 issue template injects into human issues and no author wrote. Leaving it in
 would label the human body for the grader.
 """
+
 import json
 import pathlib
 import re
@@ -25,9 +26,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ANCHORS = HERE / "anchors"
 
-BANNER = re.compile(
-    r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n",
-    re.S)
+BANNER = re.compile(r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n", re.S)
 IMG = re.compile(r"<img[^>]*>")
 
 

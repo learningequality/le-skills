@@ -10,6 +10,7 @@ Each body is copied to <out-dir>/bodies/<8-hex>.md and the mapping is written to
 Ids are a hash of arm+scenario, so a re-run produces the same ids and the same
 grade files line up.
 """
+
 import hashlib
 import json
 import pathlib
@@ -18,9 +19,7 @@ import shutil
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-BANNER = re.compile(
-    r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n",
-    re.S)
+BANNER = re.compile(r"❌\s*\*\*This issue is not open for contribution.*?guidelines</a>\*\*[^\n]*\n", re.S)
 IMG = re.compile(r"<img[^>]*>")
 
 
@@ -42,8 +41,7 @@ def main():
         src = HERE / "anchors" if path == "anchors" else pathlib.Path(path)
         for f in sorted(src.glob("*.md")):
             bid = hashlib.sha256(f"{arm}/{f.stem}".encode()).hexdigest()[:8]
-            (out / "bodies" / f"{bid}.md").write_text(
-                clean(f.read_text(encoding="utf-8")), encoding="utf-8")
+            (out / "bodies" / f"{bid}.md").write_text(clean(f.read_text(encoding="utf-8")), encoding="utf-8")
             key[bid] = {"arm": arm, "scenario": f.stem}
     (out / "KEY.json").write_text(json.dumps(key, indent=1), encoding="utf-8")
 
