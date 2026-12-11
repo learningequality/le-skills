@@ -24,6 +24,9 @@ fi
 BLOCKED_REF="$1"
 BLOCKER_REF="$2"
 
+BLOCKED_PARSED=$(parse_issue_ref "$BLOCKED_REF") || exit 1
+require_triage "${BLOCKED_PARSED%% *}" "marking $BLOCKED_REF as blocked by $BLOCKER_REF"
+
 # Get issue IDs
 BLOCKED_ID=$(get_issue_id "$BLOCKED_REF") || exit 1
 BLOCKER_ID=$(get_issue_id "$BLOCKER_REF") || exit 1

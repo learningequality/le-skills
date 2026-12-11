@@ -38,6 +38,8 @@ else
   DISPLAY_REF="#${NUMBER}"
 fi
 
+require_triage "$REPO" "setting the issue type on $DISPLAY_REF"
+
 # Get issue ID
 ISSUE_ID=$(get_issue_id "$ISSUE_REF") || exit 1
 

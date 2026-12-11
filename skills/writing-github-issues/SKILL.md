@@ -1,7 +1,7 @@
 ---
 name: writing-github-issues
 description: Use when creating a GitHub issue, filing a bug, opening a feature request, making a tracking issue, creating sub-issues, writing a PRD, turning meeting notes into a feature issue, or creating requirements from raw materials. Discovers repo issue templates, fetches labels, builds the issue section by section with acceptance criteria, and sets up parent/child and blocking relationships.
-allowed-tools: Bash(gh-list-issue-templates:*), Bash(gh-get-issue-template:*), Bash(gh-label-list:*), Bash(gh-set-issue-type:*), Bash(gh-set-issue-field:*), Bash(gh-add-sub-issue:*), Bash(gh-add-blocked-by:*)
+allowed-tools: Bash(gh repo view:*), Bash(gh-list-issue-templates:*), Bash(gh-get-issue-template:*), Bash(gh-label-list:*), Bash(gh-set-issue-type:*), Bash(gh-set-issue-field:*), Bash(gh-add-sub-issue:*), Bash(gh-add-blocked-by:*)
 ---
 
 # Writing GitHub issues
@@ -51,10 +51,12 @@ When the issue reports a flaw in code, run `validating-an-issue.md` before anyth
     Provenance without doubt — pass
     ```
 
-6. **Create.** `gh issue create --body`, never `--template`.
+6. **Create.** `gh issue create --body`, never `--template`. If `gh repo view <repo> --json viewerPermission --jq .viewerPermission` prints `READ` or `NONE`, leave out `--label`: only triagers can set labels.
 7. **Type.** `gh-set-issue-type <issue> <type>` when the frontmatter has a `type:`.
 8. **Relationships.** `gh-add-sub-issue <parent> <child>` and `gh-add-blocked-by <blocked> <blocker>`. On Learning Equality repos, then set Importance and Urgency per `references/importance-and-urgency.md`.
 9. **Several related issues?** Run `sub-issue-audit.md` over the batch.
+
+Once an issue exists, a helper that prints `Skipped:` or fails does not stop the run: finish the remaining steps and name the skipped ones in your final message. What was skipped never goes into the issue body or a comment.
 
 ## Section contract
 
