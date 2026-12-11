@@ -988,6 +988,81 @@ def _is_process_alive(pid: int) -> bool:
         return False
 
 
+MAX_STILL_SECONDS = 5
+
+
+def _ffmpeg() -> str | None:
+    """System ffmpeg, else imageio-ffmpeg's static build: Playwright's own ffmpeg can't decode VP9 or run mpdecimate."""
+    if system := shutil.which("ffmpeg"):
+        return system
+    if not (uv := shutil.which("uv")):
+        return None
+    find = "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+    found = subprocess.run(
+        [uv, "run", "--quiet", "--no-project", "--with", "imageio-ffmpeg", "python", "-c", find],
+        capture_output=True,
+        text=True,
+    )
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
+def _video_seconds(ffmpeg: str, video: Path) -> float:
+    probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(video)], capture_output=True, text=True)
+    hours, minutes, seconds = re.search(r"Duration: (\d+):(\d+):([\d.]+)", probe.stderr).groups()
+    return round(int(hours) * 3600 + int(minutes) * 60 + float(seconds), 2)
+
+
+def cap_stills(video: Path) -> dict:
+    ffmpeg = _ffmpeg()
+    if not ffmpeg:
+        return {"warning": "no ffmpeg on PATH and no uv to fetch one: still stretches kept"}
+    recorded = _video_seconds(ffmpeg, video)
+    capped = video.with_name(f"{video.stem}.capped{video.suffix}")
+    gap = f"if(eq(N,0),PTS,PREV_OUTPTS+min(PTS-PREV_INPTS,{MAX_STILL_SECONDS}/TB))"
+    hold = "tpad=stop_mode=clone:stop=1"
+    encode = subprocess.run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(video),
+            "-vf",
+            f"mpdecimate,setpts='{gap}',{hold}",
+            "-fps_mode",
+            "vfr",
+            "-map_metadata",
+            "-1",
+            "-c:v",
+            "libvpx-vp9",
+            "-crf",
+            "8",
+            "-qmin",
+            "0",
+            "-qmax",
+            "50",
+            "-b:v",
+            "0",
+            "-deadline",
+            "realtime",
+            "-cpu-used",
+            "8",
+            "-row-mt",
+            "1",
+            str(capped),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if encode.returncode:
+        capped.unlink(missing_ok=True)
+        return {"warning": f"still stretches kept; ffmpeg failed: {encode.stderr.strip()}"}
+    os.replace(capped, video)
+    return {"seconds": _video_seconds(ffmpeg, video), "recorded_seconds": recorded}
+
+
 def _is_port_available(port: int) -> bool:
     """Check if a TCP port is available for binding."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -2994,6 +3069,8 @@ def main():
         elif args.command == "stop-recording":
             sid = _get_session_id(args)
             result = _send_command(sid, "stop_recording")
+            if "video" in result:
+                result.update(cap_stills(Path(result["video"])))
             print(json.dumps(result))
 
     except PlaywrightTimeout as e:
