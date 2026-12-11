@@ -107,7 +107,7 @@ if [ -L "$PI_EXT" ]; then
   for root in "${roots[@]}"; do
     if [[ "$target" == "$root/pi/"* ]]; then
       rm "$PI_EXT"
-      echo "le-skills: removed $PI_EXT; for Pi, run: pi install git:git@github.com:learningequality/le-skills" >&2
+      echo "le-skills: removed $PI_EXT; for Pi, run: pi install git:https://github.com/learningequality/le-skills" >&2
       break
     fi
   done
