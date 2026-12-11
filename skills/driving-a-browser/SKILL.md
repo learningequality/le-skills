@@ -81,6 +81,7 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
 - **start-recording** and **stop-recording** re-open the page: cookies, `localStorage` and `sessionStorage` carry over; DOM state, form input, open popovers and focus do not. Start recording before building the state to show.
+- **stop-recording** cuts every stretch without visual change to 5 s and prints `seconds` and `recorded_seconds`. A focused text field's blinking caret counts as change. It uses `ffmpeg` on PATH, else fetches `imageio-ffmpeg` (65 MB, once); without either it keeps the raw video and prints a `warning`.
 - **record/stop-record** captures human actions in headful sessions as replayable JSON (click, fill, goto, scroll, press, hover). No drag-and-drop, file uploads, or iframe support.
 - **press** takes a key sequence (`press Tab Tab Enter`) and prints one `KEY -> <focused element>` line per key — the main signal for keyboard a11y QA. Add `--snapshot none` to get only those lines.
 - **start** and **resize** print the measured viewport and DPR, with the requested size when they differ.

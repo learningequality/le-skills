@@ -1976,13 +1976,16 @@ class TestSessionCommandsCLI:
             main()
         mock_send.assert_called_once_with("s1", "start_recording", output=os.path.abspath("vid.webm"))
 
-    def test_stop_recording_routes_to_send_command(self):
+    def test_stop_recording_routes_to_send_command(self, capsys):
         with (
             patch.object(mod, "_send_command", return_value={"video": "vid.webm"}) as mock_send,
+            patch.object(mod, "cap_stills", return_value={"seconds": 3.0}) as mock_cap,
             patch.object(mod.sys, "argv", ["drive-browser.py", "stop-recording", "--session", "s1"]),
         ):
             main()
         mock_send.assert_called_once_with("s1", "stop_recording")
+        mock_cap.assert_called_once_with(Path("vid.webm"))
+        assert json.loads(capsys.readouterr().out) == {"video": "vid.webm", "seconds": 3.0}
 
 
 class TestA11yCLI:
@@ -2069,6 +2072,30 @@ class TestVideoRecording:
         assert f"tick {new_tag}" in ticks
         assert f"tick {old_tag}" not in ticks
         live.dispatch("stop_recording", {})
+
+    def test_stop_recording_caps_still_stretches(self, live, site, tmp_path):
+        url = _page(site, "/", '<p id=p>0</p><button onclick="p.textContent++">+</button>')
+        live.dispatch("open", {"url": url})
+        live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")})
+        live.dispatch("click", {"selector": "button"})
+        time.sleep(4)
+        live.dispatch("click", {"selector": "button"})
+        video = Path(live.dispatch("stop_recording", {})["video"])
+        with patch.object(mod, "MAX_STILL_SECONDS", 1):
+            result = mod.cap_stills(video)
+        assert result["recorded_seconds"] - result["seconds"] > 2.5
+        assert result["seconds"] > 1
+        assert [p.name for p in tmp_path.iterdir()] == ["clip.webm"]
+        assert mod._video_seconds(mod._ffmpeg(), video) == result["seconds"]
+
+    def test_ffmpeg_falls_back_to_imageio_ffmpeg(self):
+        which = mod.shutil.which
+        with patch.object(mod.shutil, "which", lambda name: None if name == "ffmpeg" else which(name)):
+            ffmpeg = mod._ffmpeg()
+        assert "imageio_ffmpeg" in ffmpeg
+        assert subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True).stdout.count(
+            "mpdecimate"
+        )
 
     def test_start_recording_while_already_recording(self):
         server = SessionServer(0, MagicMock(), MagicMock(), MagicMock(), MagicMock(), (1280, 720))
