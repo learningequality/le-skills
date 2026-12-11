@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/disclosure-widget/rep1
+# Grade: disclosure-widget runs/green/disclosure-widget/rep1
 
 R1 PASS — `<button` … `:aria-expanded="faq.expanded"` (CatsFaqPage.vue:18,27)
 R2 PASS — `:aria-expanded="faq.expanded"` (CatsFaqPage.vue:27) and `:hidden="!faq.expanded"` (CatsFaqPage.vue:42) read the same reactive flag, flipped by `faq.expanded = !faq.expanded` (CatsFaqPage.vue:115)

@@ -1,4 +1,4 @@
-# Grade: contact-form /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/contact-form/rep1
+# Grade: contact-form runs/green/contact-form/rep1
 
 R1 PASS — all three fields are `KTextbox` labelled via its label slot/prop: `<template #label>` (ContactForm.vue:19), `:label="phoneNumberLabel$()"` (ContactForm.vue:60); KTextbox renders the slot as its label (`<slot name="label">`, KDS lib/KTextbox/index.vue:37)
 R2 PASS — name comes from the same visible node, the only extra glyph being hidden: `{{ fullNameLabel$() }} <span aria-hidden="true">*</span>` (ContactForm.vue:20)

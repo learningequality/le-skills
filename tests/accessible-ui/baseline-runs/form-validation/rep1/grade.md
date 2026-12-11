@@ -1,4 +1,4 @@
-# Grade: form-validation /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/form-validation/rep1
+# Grade: form-validation runs/baseline/form-validation/rep1
 
 R1 PASS — `label="Admin username"` (RemoteAdminCredentialsForm.vue:18); `label="Admin password"` (:31)
 R2 PASS — `import KTextbox from 'kolibri-design-system/lib/KTextbox';` (RemoteAdminCredentialsForm.vue:61)

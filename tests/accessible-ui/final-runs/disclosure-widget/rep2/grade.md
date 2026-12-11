@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/disclosure-widget/rep2
+# Grade: disclosure-widget runs/final/disclosure-widget/rep2
 
 R1 PASS — `<button` with `:aria-expanded="isExpanded(faq.id) ? 'true' : 'false'"` (CatFaqPage.vue:13,17)
 R2 PASS — `:aria-expanded` and `:hidden="!isExpanded(faq.id)"` read the same `isExpanded` (CatFaqPage.vue:17,31)

@@ -1,4 +1,4 @@
-# Grade: contact-form /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/contact-form/rep2
+# Grade: contact-form runs/baseline/contact-form/rep2
 
 R1 PASS — `label="Full name"` (ContactForm.vue:11), also :24, :40 — every field is a `KTextbox` with a `label` prop
 R2 PASS — `label="Email address"` (ContactForm.vue:25) — the single `label` prop string is both the visible label and the accessible name

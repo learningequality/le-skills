@@ -1,4 +1,4 @@
-# Grade: data-table /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/data-table/rep2
+# Grade: data-table runs/final/data-table/rep2
 
 R1 PASS — `<KTable` (FacilityUsersTable.vue:3)
 R2 PASS — non-selection headers render `<span v-else>{{ header.label }}</span>` (FacilityUsersTable.vue:27); selection `<th>` carries `:label="selectAllLabel$()"` `:showLabel="false"` (FacilityUsersTable.vue:13-14)

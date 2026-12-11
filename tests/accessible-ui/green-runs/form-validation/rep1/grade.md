@@ -1,4 +1,4 @@
-# Grade: form-validation /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/form-validation/rep1
+# Grade: form-validation runs/green/form-validation/rep1
 
 R1 PASS — `<label :for="usernameId">` … `{{ coreString('usernameLabel') }}` (RemoteAdminCredentialsForm.vue:25-26)
 R2 FAIL — no `KTextbox`, `UsernameTextbox`, or `PasswordTextbox` anywhere; fields are raw `<input` with scoped `input { … border: 1px solid currentColor; }` styling (RemoteAdminCredentialsForm.vue:29,349)

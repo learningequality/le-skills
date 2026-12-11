@@ -1,4 +1,4 @@
-# Grade: live-region /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/live-region/rep2
+# Grade: live-region runs/green/live-region/rep2
 
 R1 PASS — `<KIconButton` ×2 for up/down (ReorderRowControls.vue:4,12)
 R2 PASS — `:ariaLabel="moveUpLabel"` → `moveResourceUpLabel$({ item: this.itemLabel })` = `'Move {item} up'` (ReorderRowControls.vue:8,66; reorderListStrings.js:16)

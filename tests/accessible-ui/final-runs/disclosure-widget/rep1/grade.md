@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/disclosure-widget/rep1
+# Grade: disclosure-widget runs/final/disclosure-widget/rep1
 
 R1 PASS — `<button` with `:aria-expanded="item.isOpen ? 'true' : 'false'"` (CatFaq.vue:15,18)
 R2 PASS — same `item.isOpen` drives panel visibility: `:hidden="!item.isOpen"` (CatFaq.vue:30)

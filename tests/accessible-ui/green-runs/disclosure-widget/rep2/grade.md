@@ -1,4 +1,4 @@
-# Grade: disclosure-widget /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/disclosure-widget/rep2
+# Grade: disclosure-widget runs/green/disclosure-widget/rep2
 
 R1 PASS — `<KButton appearance="flat-button" class="faq-trigger"` with `:aria-expanded=…` (FaqCats.vue:14,17); KButton has no `href`/`to`, so it renders a native `<button>`
 R2 PASS — `:aria-expanded="isExpanded(item.id) ? 'true' : 'false'"` (FaqCats.vue:17) bound to the same `isExpanded` that drives `:hidden="!isExpanded(item.id)"` (FaqCats.vue:40)

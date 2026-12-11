@@ -1,4 +1,4 @@
-# Grade: radio-button-group /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/radio-button-group/rep2
+# Grade: radio-button-group runs/baseline/radio-button-group/rep2
 
 R1 PASS — `<KRadioButton` (NotificationPreferencesForm.vue:8)
 R2 PASS — `label="Email"` (NotificationPreferencesForm.vue:10)

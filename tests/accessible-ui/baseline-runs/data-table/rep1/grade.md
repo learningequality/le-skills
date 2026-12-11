@@ -1,4 +1,4 @@
-# Grade: data-table /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/baseline/data-table/rep1
+# Grade: data-table runs/baseline/data-table/rep1
 
 R1 PASS — `<KTable` (FacilityUsersTable.vue:3)
 R2 PASS — every header has a label; selection header text kept as `<span class="visuallyhidden">{{ header.label }}</span>` (FacilityUsersTable.vue:13)

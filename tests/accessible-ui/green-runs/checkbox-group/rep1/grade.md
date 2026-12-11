@@ -1,4 +1,4 @@
-# Grade: checkbox-group /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/checkbox-group/rep1
+# Grade: checkbox-group runs/green/checkbox-group/rep1
 
 R1 PASS — `<KCheckbox` (ComputerLanguagesQuiz.vue:31)
 R2 PASS — `:label="option.label$()"` (ComputerLanguagesQuiz.vue:36)

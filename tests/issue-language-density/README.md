@@ -29,9 +29,9 @@ with spaCy `en_core_web_sm`, same scorer as `metrics.py`; populations in the app
 | long noun chunks /100w | 1.4 | 2.2 | **3.7** |
 
 The middle column is the failure. The right column is eleven production issues written with
-a third-party Simplified Technical English skill: it halved long sentences against its own
-author's unassisted baseline, and paid for it with 5.5× the corpus median length, the most
-sections in the corpus, and an 86% rise in long noun chunks against the same baseline.
+a third-party Simplified Technical English skill. Against the same author's issues without it,
+long sentences halved, while length rose to 5.5× the corpus median, sections to the most in
+the corpus, and long noun chunks by 86%.
 
 So density and volume are independent axes, and a rule that buys one with the other is not
 worth shipping. Both are gated here, and the noun-chunk regression is gated too.

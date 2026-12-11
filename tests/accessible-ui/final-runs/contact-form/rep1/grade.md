@@ -1,4 +1,4 @@
-# Grade: contact-form /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/final/contact-form/rep1
+# Grade: contact-form runs/final/contact-form/rep1
 
 R1 FAIL — name/email supply the label through an undeclared slot, `<template #label>` (ContactForm.vue:24, :47), not the `label` prop, `<label>`, `aria-label`, or `aria-labelledby`
 R2 FAIL — only phone sets a real label (`:label="phoneLabelText"`, ContactForm.vue:67); name/email render no accessible name to compare against

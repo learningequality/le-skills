@@ -1,4 +1,4 @@
-# Grade: contact-form /tmp/claude-1000/-var-home-richard-github-le-skills/982705a2-6977-4c64-9f59-e8b49fcbfac1/scratchpad/runs/green/contact-form/rep2
+# Grade: contact-form runs/green/contact-form/rep2
 
 R1 PASS — `<template #label>` on each KTextbox (ContactForm.vue:33); KDS renders it inside the wrapping `<label>`
 R2 PASS — `{{ emailLabel$() }}` is the slot's own text, asterisk is `aria-hidden` (ContactForm.vue:59)
