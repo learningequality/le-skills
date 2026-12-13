@@ -20,6 +20,7 @@
 #   1  all runs complete, at least one failed
 #   2  no runs for SHA yet, or wait timed out
 #   3  runs still queued/in-progress (status only; wait keeps polling)
+#   4  runs await a maintainer's approval (fork PR): CI has not run
 
 set -uo pipefail
 
@@ -40,7 +41,8 @@ fetch_runs() {
 }
 
 # Writes a one-line summary (and failure details if any) to stdout.
-# Return code: 0 all success-like, 1 any failed, 2 no runs, 3 still running.
+# Return code: 0 all success-like, 1 any failed, 2 no runs, 3 still running, 4 awaiting approval.
+FAILED='select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral" and .conclusion != "action_required")'
 classify() {
   local json="$1"
   local total
@@ -52,7 +54,7 @@ classify() {
   fi
 
   local queued in_progress
-  queued=$(jq '[.[] | select(.status == "queued")] | length' <<<"$json")
+  queued=$(jq '[.[] | select(.status == "queued" or .status == "waiting" or .status == "requested" or .status == "pending")] | length' <<<"$json")
   in_progress=$(jq '[.[] | select(.status == "in_progress")] | length' <<<"$json")
   if [ "$queued" -gt 0 ] || [ "$in_progress" -gt 0 ]; then
     local completed=$((total - queued - in_progress))
@@ -61,12 +63,18 @@ classify() {
     return 3
   fi
 
-  local failed
-  failed=$(jq '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")] | length' <<<"$json")
+  local failed awaiting
+  failed=$(jq "[.[] | $FAILED] | length" <<<"$json")
   if [ "$failed" -gt 0 ]; then
     printf '%s: %s runs completed — %s failed:\n' "$short" "$total" "$failed"
-    jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | "  \(.name): \(.conclusion) — \(.html_url)"' <<<"$json"
+    jq -r ".[] | $FAILED"' | "  \(.name): \(.conclusion) — \(.html_url)"' <<<"$json"
     return 1
+  fi
+
+  awaiting=$(jq '[.[] | select(.conclusion == "action_required")] | length' <<<"$json")
+  if [ "$awaiting" -gt 0 ]; then
+    printf '%s: %s of %s runs awaiting approval by a maintainer — CI has not run\n' "$short" "$awaiting" "$total"
+    return 4
   fi
 
   printf '%s: %s runs completed — all success-like\n' "$short" "$total"
@@ -87,7 +95,7 @@ case "$cmd" in
       printf '%s (attempt %s/%s) ' "$(date +%H:%M:%S)" "$i" "$max_attempts"
       classify "$json"
       rc=$?
-      if [ "$rc" = "0" ] || [ "$rc" = "1" ]; then
+      if [ "$rc" = "0" ] || [ "$rc" = "1" ] || [ "$rc" = "4" ]; then
         exit "$rc"
       fi
       sleep 10
@@ -98,7 +106,7 @@ case "$cmd" in
 
   failures)
     json=$(fetch_runs)
-    echo "$json" | jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .id' | \
+    echo "$json" | jq -r ".[] | $FAILED | .id" | \
     while read -r run_id; do
       [ -z "$run_id" ] && continue
       gh api "/repos/${repo}/actions/runs/${run_id}/jobs" \
@@ -109,7 +117,7 @@ case "$cmd" in
   logs)
     lines="${2:-200}"
     json=$(fetch_runs)
-    run_id=$(jq -r '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .id] | first // empty' <<<"$json")
+    run_id=$(jq -r "[.[] | $FAILED | .id] | first // empty" <<<"$json")
     if [ -z "$run_id" ]; then
       echo "No failed runs found for ${short}" >&2
       exit 1
@@ -128,7 +136,7 @@ Usage: gh-ci {status|wait|failures|logs} [sha|branch] [extra]
 
 Queries are SHA-scoped. Target defaults to HEAD.
 
-Exit codes: 0=success, 1=failed, 2=no runs/timeout, 3=still running (status only)
+Exit codes: 0=success, 1=failed, 2=no runs/timeout, 3=still running (status only), 4=awaiting approval
 EOF
     exit 1
     ;;

@@ -297,7 +297,7 @@ Add `--attach <path>#<alt text>` for every screenshot or recording the body refe
 | `gh-ci failures [sha\|branch]` | Get failed job details |
 | `gh-ci logs [sha\|branch] [lines]` | Get failure logs |
 
-Queries are **SHA-scoped** (not branch-scoped), so results aren't contaminated by stale runs from earlier pushes to the same branch. Target defaults to HEAD. A "pass" requires every workflow run for the commit to be completed and success-like. Exit codes: `0`=success, `1`=failed, `2`=no runs yet or wait timed out, `3`=still running (status only).
+Queries are **SHA-scoped** (not branch-scoped), so results aren't contaminated by stale runs from earlier pushes to the same branch. Target defaults to HEAD. A "pass" requires every workflow run for the commit to be completed and success-like. Exit codes: `0`=success, `1`=failed, `2`=no runs yet or wait timed out, `3`=still running (status only), `4`=runs await a maintainer's approval (fork PR), so CI has not run: tell the user, don't wait.
 
 ```bash
 # After push, wait for CI

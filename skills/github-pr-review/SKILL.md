@@ -98,6 +98,8 @@ gh-ci failures <head-sha>
 
 Check CI early so failures inform your code review. Failing tests point to specific code paths worth scrutinizing in Phase 2. Note the CI status in your summary.
 
+Exit code 4 means the runs await a maintainer's approval (a fork PR): CI has not run. Say so in the summary; it is not a finding, and not a pass.
+
 ### Acceptance Criteria Checklist
 
 After gathering context, list each acceptance criterion from linked issues as a checklist:
@@ -109,6 +111,8 @@ After gathering context, list each acceptance criterion from linked issues as a 
 Check off each criterion during Phase 2. Any unchecked criterion at Phase 4 becomes a **blocking** finding (failure to meet stated acceptance criteria).
 
 **Approach, not just presence:** When a criterion specifies *how* something should work (an algorithm, a data source, a code path to reuse), verifying it means reading the referenced code and confirming the PR's implementation is consistent with it. "Does this feature exist?" is not sufficient — "Does it work the way the spec says it should?" is the bar.
+
+The same holds for a criterion that asks for a test: quote its wording and check the test's assertions against each part of it. A test that exercises the right code but asserts less than the wording asks for leaves the criterion unmet. When the wording says one output matches another ("the same fields and values as X returns"), the test must compare the two outputs whole, so it fails when X gains a field the other drops; checking a list of fields the test names does not meet it.
 
 If no issues are linked or no acceptance criteria are stated, note this and proceed.
 
@@ -254,6 +258,7 @@ Every finding gets a severity:
 - **blocking** - Must fix before merge:
   - Bugs, security issues, missing error handling
   - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality). A criterion the base commit already meets is met by that observation: a missing test of it is not a finding, whatever the issue says about tests
+  - A test assertion that cannot fail: it passes with the code under test deleted. Holds on re-reviews too, whatever severity an earlier round gave it
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
 - **pre-existing** - A bug in code this PR neither changed nor introduced: a sibling file with the same pattern, a latent bug on the path the change runs. Never blocks and never withholds `APPROVE`; the author may fix it here or leave it
@@ -270,6 +275,8 @@ Every **blocking** finding MUST include actionable guidance that helps the autho
 - Trivial formatting that the project's pre-commit hooks or CI linting would catch
 
 If the project has pre-commit hooks or CI linting, trust those tools for formatting enforcement. Reserve **nitpick** severity for style choices that require human judgment (naming, code organization, comment clarity).
+
+Formatting no hook checks is yours. In changed prose (`.rst`, `.md`), compare line wrapping, heading markup and list style with the rest of the file; a mismatch is a **suggestion** quoting a line from each.
 
 #### Blocking Verification
 
