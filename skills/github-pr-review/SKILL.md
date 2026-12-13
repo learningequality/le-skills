@@ -256,6 +256,7 @@ Every finding gets a severity:
 - **blocking** - Must fix before merge:
   - Bugs, security issues, missing error handling
   - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality). A criterion the base commit already meets is met by that observation: a missing test of it is not a finding, whatever the issue says about tests
+  - A test assertion that cannot fail: it passes with the code under test deleted. Holds on re-reviews too, whatever severity an earlier round gave it
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
 - **pre-existing** - A bug in code this PR neither changed nor introduced: a sibling file with the same pattern, a latent bug on the path the change runs. Never blocks and never withholds `APPROVE`; the author may fix it here or leave it

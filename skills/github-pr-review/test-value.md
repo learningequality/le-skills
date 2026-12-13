@@ -54,6 +54,9 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
   that change, or don't flag. Ask for the most specific check that pins the
   behavior ("a bare `toBeInDocument` assertion is incredibly weak",
   kolibri#15466).
+  - **Cannot fail** — the assertion passes even with the code under test
+    deleted, e.g. absence checked before the element could render. Name the
+    deletion it survives.
   - **Presence found by text alone is always a finding** — `getByText`,
     `findByText`, or `getAllByText` with `toBeInTheDocument()`,
     `toBeVisible()`, or `.length > 0` / `toBeGreaterThan(0)`. The wrong change
@@ -93,6 +96,7 @@ it shapes suggestions once a rule below fires, never the sole basis for one.
 
 ## Severity
 
-- `suggestion`, never `blocking` — this argues about value, and value is the
-  author's to defend.
+- `suggestion` — this argues about value, and value is the author's to defend.
+- An assertion that **cannot fail** is `blocking`: the test claims coverage it
+  does not give.
 - Pinned internals is the one to press: every refactor becomes a test rewrite.
