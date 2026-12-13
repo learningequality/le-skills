@@ -74,3 +74,17 @@ kolibri#16221 @9037f2d0, a re-review. A tooltip-absence assertion ran before the
 - Controls kolibri#16216 @5b636efb, #16260 @6cab163f: no blocking finding; 6 of 6 approve in each arm.
 - The tested arms also said a same-form test above does not lower a finding to `nitpick`; cut before shipping.
 - studio#6426 @0ff30b8d: no run of either arm raised the indirect `any(...)` assertion the maintainer asked to change.
+
+## 2026-12 prose formatting no hook checks
+
+kolibri#15975 @4ce95e09, the first review. The new `api_patterns.rst` text had hard line breaks the rest of the file doesn't.
+
+| Arm | Flags the line breaks |
+|---|---|
+| Shipped | 0 of 3 |
+| `SKILL.md` rule, plus a backend-lens rule on test files organised by concern | 2 of 3 |
+| Shipped: `SKILL.md` rule only | 3 of 3, as a suggestion |
+
+- The maintainer also asked to remove `test_request_user_defaults.py`. Every run of every arm flagged one of its tests as misplaced or testing DRF, and none asked to remove the file; the lens rule changed nothing, so it was cut.
+- The re-review @b5eb2d86 found neither in any arm: its scope rule drops lines that round left unchanged.
+- Control kolibri#15828 @57f472a0: no blocking finding; 2 of 3 approve in each arm.

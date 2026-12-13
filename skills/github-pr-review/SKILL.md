@@ -274,6 +274,8 @@ Every **blocking** finding MUST include actionable guidance that helps the autho
 
 If the project has pre-commit hooks or CI linting, trust those tools for formatting enforcement. Reserve **nitpick** severity for style choices that require human judgment (naming, code organization, comment clarity).
 
+Formatting no hook checks is yours. In changed prose (`.rst`, `.md`), compare line wrapping, heading markup and list style with the rest of the file; a mismatch is a **suggestion** quoting a line from each.
+
 #### Blocking Verification
 
 Before classifying any finding as **blocking**, confirm all four:
