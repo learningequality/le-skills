@@ -52,3 +52,17 @@ kolibri#16247 @f9daf02b, a re-review. #16031's criterion: the `homehydrate` reso
 Tried in the same round, not shipped:
 - Cases the issue doesn't name (kolibri#16246 @5f7cbb70 and @a32a03d0, the `ZIP_CONTENT_PORT` case; kolibri-fly#49 @0b7ab4b3, a teacher in no group belongs to no program): a checklist bullet, then a written step before the checklist. 0 of 3 in every cell, both arms.
 - Sizing the reviewer's own fix (kolibri#16197 @19d43cdf, where the bot asked to add `drf-yasg`): both arms asked to add it in 3 of 3 runs. On the October proportion cases (kolibri#15671, #15667, #15690, #15664, #15547, morango#390, #392) it changed neither hits nor asks to grow the PR.
+
+## 2026-12 test assertion that cannot fail
+
+kolibri#16221 @9037f2d0, a re-review. A tooltip-absence assertion ran before the tooltip could render; the bot re-raised it as a suggestion.
+
+| Arm | Blocks on the assertion |
+|---|---|
+| Shipped | 0 of 3 (3 raise it as a suggestion) |
+| Rule in `test-value.md` only | 1 of 3 |
+| Shipped: rule in `test-value.md` and `SKILL.md`'s blocking list | 3 of 3 |
+
+- Controls kolibri#16216 @5b636efb, #16260 @6cab163f: no blocking finding; 6 of 6 approve in each arm.
+- The tested arms also said a same-form test above does not lower a finding to `nitpick`; cut before shipping.
+- studio#6426 @0ff30b8d: no run of either arm raised the indirect `any(...)` assertion the maintainer asked to change.
