@@ -98,6 +98,8 @@ gh-ci failures <head-sha>
 
 Check CI early so failures inform your code review. Failing tests point to specific code paths worth scrutinizing in Phase 2. Note the CI status in your summary.
 
+Exit code 4 means the runs await a maintainer's approval (a fork PR): CI has not run. Say so in the summary; it is not a finding, and not a pass.
+
 ### Acceptance Criteria Checklist
 
 After gathering context, list each acceptance criterion from linked issues as a checklist:
