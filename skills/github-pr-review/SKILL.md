@@ -110,6 +110,8 @@ Check off each criterion during Phase 2. Any unchecked criterion at Phase 4 beco
 
 **Approach, not just presence:** When a criterion specifies *how* something should work (an algorithm, a data source, a code path to reuse), verifying it means reading the referenced code and confirming the PR's implementation is consistent with it. "Does this feature exist?" is not sufficient — "Does it work the way the spec says it should?" is the bar.
 
+The same holds for a criterion that asks for a test: quote its wording and check the test's assertions against each part of it. A test that exercises the right code but asserts less than the wording asks for leaves the criterion unmet. When the wording says one output matches another ("the same fields and values as X returns"), the test must compare the two outputs whole, so it fails when X gains a field the other drops; checking a list of fields the test names does not meet it.
+
 If no issues are linked or no acceptance criteria are stated, note this and proceed.
 
 **Re-reviews (delta reviews):** When re-reviewing a PR after the author has pushed new commits in response to a prior review, you MUST read and follow [delta-review.md](delta-review.md) between Phase 1 and Phase 2. It provides finding-resolution classification (RESOLVED, CONTESTED, ACKNOWLEDGED, UNADDRESSED), severity-based persistence policy, and the required preamble format (grouped bullet lists by status — not tables). Skip for first-time reviews.

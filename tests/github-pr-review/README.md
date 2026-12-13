@@ -24,3 +24,39 @@ Replayed coding-agent's self-review prompt on five branches it had reviewed, eac
 - Removing the test-value lens did not reduce test suggestions, and stripping `SKILL.md` did not improve recall.
 
 Not tested: the skill in interactive use, and coding-agent's own test-discipline block in the same prompt.
+
+## 2026-12 missed findings: method
+
+Cases are PRs where the bot passed something a maintainer then asked to change (Dec 6–13), plus PRs it rightly approved as controls.
+
+- Each run replays the review-pass prompts coding-agent recorded on its host for that round (core pass, and the backend pass where one ran), at the head the bot reviewed, with the `SKILL.md`, test-value and lens blocks rebuilt from the arm's files.
+- Rounds whose transcripts were pruned (the October cases) use prompts rebuilt with coding-agent's `build_review_prompt` as first reviews.
+- `claude -p --model opus` at the CLI's default effort, as the bot runs; `gh` stubbed unreachable, so no later comment leaks. The compose pass is not run: the verdict follows from the severities.
+- A blind opus grader, given the review under a random id and the maintainer's comment, scores each finding hit, partial or miss, and judges every blocking finding.
+- Shipped arm: 26.12.11.1. 3 runs per cell.
+- Scripts, cases and rubrics are in `replay/`. Cases on private repos are left out of `cases.json` and `rubrics.json`.
+
+To rerun, with `REPLAY_WORK` defaulting to `~/.cache/pr-review-replay`:
+
+1. `AGENT_HOST=<host> python3 replay/pull_prompts.py`, then `python3 replay/fetch_git.py`. For `synth` cases, run `replay/synth.py` with coding-agent's venv python.
+2. `replay/snap.sh <le-skills worktree> <arm>` for each arm.
+3. `replay/run.sh <case> <arm> <rep>` for each cell.
+4. `python3 replay/grade.py <batch> <case>-<arm>-<rep>...`, then `python3 replay/tally.py <batch>`.
+
+## 2026-12 test criterion checked against its wording
+
+kolibri#16247 @f9daf02b, a re-review. #16031's criterion: the `homehydrate` resource "has the same progress fields and values as `/api/content/contentnodeprogress/` returns". The test compared four fields it named; the bot marked the criterion met.
+
+| Arm | Blocks on the criterion |
+|---|---|
+| Shipped | 0 of 3 |
+| "Assert against the source's real output" | 0 of 3 |
+| Shipped: "compare the two outputs whole" | 3 of 3 |
+| Same, plus a `delta-review.md` line re-checking a criterion's wording before RESOLVED | 3 of 3 |
+
+- Controls kolibri#16260 @6cab163f, #16262 @c217e440, #15828 @57f472a0: no blocking finding in any run of either arm; 8 of 9 approve in each.
+- The `delta-review.md` line changed nothing, so it was cut.
+
+Tried in the same round, not shipped:
+- Cases the issue doesn't name (kolibri#16246 @5f7cbb70 and @a32a03d0, the `ZIP_CONTENT_PORT` case, and one private-repo case): a checklist bullet, then a written step before the checklist. 0 of 3 in every cell, both arms.
+- Sizing the reviewer's own fix (kolibri#16197 @19d43cdf, where the bot asked to add `drf-yasg`): both arms asked to add it in 3 of 3 runs. On the October proportion cases (kolibri#15671, #15667, #15690, #15664, #15547, morango#390, #392) it changed neither hits nor asks to grow the PR.
