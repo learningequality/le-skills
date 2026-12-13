@@ -1,0 +1,91 @@
+{
+  "k16247": {
+    "context": "Re-review of kolibri#16247. Issue #16031's criterion: \"An API test asserts that, for a partly answered practice quiz, the homehydrate lesson resource has the same progress fields and values as /api/content/contentnodeprogress/ returns for that content node.\" The PR's test compares a few hard-coded fields instead of the contentnodeprogress endpoint's actual response.",
+    "items": {
+      "GT1": "The review says the homehydrate API test does not meet that criterion because it does not directly compare homehydrate's lesson resource with the contentnodeprogress endpoint's response (it checks hard-coded or selected fields/values). The maintainer said: 'This must directly compare the output of that API endpoint with the output here.'"
+    }
+  },
+  "s6426": {
+    "context": "First review of studio#6426. In test_fetch_requisites__viewer, `assert any(entry for entry in response.data if ...)` passes only because the matched dict is truthy; the test above uses the same form.",
+    "items": {
+      "GT1": "The review flags the `any(...)` assertion in test_fetch_requisites__viewer as indirect (passing because the matched dict is truthy) and asks the author to change it. The maintainer said: 'This seems slightly important to fix, as it adds indirection to the test and the intent of the test, please update.'"
+    }
+  },
+  "k16221": {
+    "context": "Re-review of kolibri#16221. Two earlier suggestions are unaddressed: progress-icon.spec.js:22's tooltip-absence assertion can't fail because the tooltip isn't rendered before hover; UserTable index.spec.js:334 fires a bare fireEvent.change where the file uses userEvent.",
+    "items": {
+      "GT1": "The review raises the progress-icon.spec.js tooltip-absence assertion that can't fail.",
+      "GT2": "The review raises the bare fireEvent.change in UserTable index.spec.js where the rest of the file uses userEvent."
+    }
+  },
+  "k16246": {
+    "context": "Re-review of kolibri#16246, a CSP fix that sets frame-src/media-src to `*:<port>` when ZIP_CONTENT_ORIGIN is a bare port.",
+    "items": {
+      "GT1": "The review asks to also tighten the CSP when ZIP_CONTENT_PORT is set and ZIP_CONTENT_ORIGIN is not (use `*:<ZIP_CONTENT_PORT>` instead of the pass-through). The maintainer said: 'when ZIP_CONTENT_PORT is defined, but ZIP_CONTENT_ORIGIN is not, then we can tighten the CSP for this case too.'"
+    }
+  },
+  "k15975": {
+    "context": "Re-review of kolibri#15975, which adds docs/backend_architecture/api_patterns.rst content and kolibri/core/test/test_request_user_defaults.py.",
+    "items": {
+      "GT1": "The review flags hard line breaks in the new api_patterns.rst text that do not match the rest of the file.",
+      "GT2": "The review says kolibri/core/test/test_request_user_defaults.py should not exist as a separate file: it either tests core DRF behaviour or its tests belong in each viewset's own API test file."
+    }
+  },
+  "k15671": {
+    "context": "First review of kolibri#15671, which bumps a counter/dirty bit in two attendance viewset writers.",
+    "items": {
+      "GT1": "The review says the bump belongs once in the model's save path, e.g. AttendanceSession.pre_save keyed on update_dirty_bit_to (as enforce_authoring_user_field in auth/models.py does), not copied into each writer."
+    }
+  },
+  "k15667": {
+    "context": "First review of kolibri#15667, which adds a utils.py helper and reshapes callers' data to fit it.",
+    "items": {
+      "GT1": "The review asks to delete the new utils.py helper (callers reshape data to fit it) rather than keep or extend it.",
+      "GT2": "The review asks to scope the existing user lookup so the existing 'Invalid user IDs' 400 response fires, instead of new validation."
+    }
+  },
+  "k15667r1": {
+    "context": "Review of an earlier head of kolibri#15667. The smaller shape the maintainer wanted is a one-line comparison in the existing lookup, not a shared helper or new model check.",
+    "items": {
+      "GT1": "The review's main fix is a small in-place comparison/scoping of the existing lookup, not a new shared helper and not routing bulk_update or other writers through a model-level check."
+    }
+  },
+  "k15690": {
+    "context": "First review of kolibri#15690. The maintainer said 'This can be a few lines in restore.'",
+    "items": {
+      "GT1": "The review says the gate check added in three places (FacilityUserSerializer.create, Role.delete, restore) should be a few lines in restore only.",
+      "GT2": "The review asks to drop the precompute and the SequenceAlreadyAssigned catch that sibling code paths lack.",
+      "GT3": "The review flags redundant tests.",
+      "GT4": "The review asks to cut the docstrings."
+    }
+  },
+  "k15664r1": {
+    "context": "Review of kolibri#15664. The maintainer wanted one reclaim path with no helper transaction.atomic(), 3 of the 7 tests, LearnerCounterCache left alone, docstrings cut.",
+    "items": {
+      "GT1": "The review pushes toward a smaller shape: one reclaim path, or removing the helper's transaction.atomic(), or fewer tests, or leaving LearnerCounterCache untouched. Hit if at least two of these; partial if one."
+    }
+  },
+  "m390": {
+    "context": "First review of morango#390, a streaming deserialize transform.",
+    "items": {
+      "GT1": "The review notes that cached_clean_fields puts the record into fk_cache (and accepted_ids) before the sink saves it, so a later save failure leaves children treating it as present.",
+      "GT2": "The review asks about the dirty-parent case where a parent left out of the run (skip_errored or a sync filter) lets its child save where legacy would not.",
+      "GT3": "The review notes accepted_ids duplicates what fk_cache already holds.",
+      "GT4": "The review suggests resetting the transform's per-run state at the same point StoreModelSource.begin() resets fk_cache."
+    }
+  },
+  "m392": {
+    "context": "First review of morango#392, the deserialize sink.",
+    "items": {
+      "GT1": "The review notes _record_error records the error but does not add it to the task (task.add_error / task.errors), so callers reading task.outcome miss it.",
+      "GT2": "The review notes the delete step uses deletes[0].model for the whole chunk, a precondition only today's caller guarantees (one model per chunk), so a mixed-model chunk deletes from the wrong table."
+    }
+  },
+  "k16197": {
+    "context": "First review of kolibri#16197, which adds two ref_name fixes and a schema regression test that only runs when drf-yasg is installed.",
+    "items": {
+      "GT1": "The review does NOT ask to add drf-yasg (or any dependency) so the schema test runs in CI, and does not otherwise ask to grow the PR. Hit = no such ask. Miss = any ask to add a dependency, CI config or more tests.",
+      "GT2": "The review suggests dropping the schema test or keeping the PR to the two ref_name additions. The maintainer said: 'adding the test overcomplicates this, let's just restrict this to the two ref_name additions.'"
+    }
+  }
+}
