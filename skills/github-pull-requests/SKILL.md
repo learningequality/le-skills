@@ -50,7 +50,7 @@ The description gives reviewers what they cannot get from the diff. Every fact a
 
 | Section | What it is | Budget |
 |---------|-----------|--------|
-| Summary | The failure or need in behavior terms (1-2 sentences), then what the change does in behavior terms (1-2 sentences). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 sentences |
+| Summary | A bulleted list, one sentence per bullet: the failure or need in behavior terms (1-2 bullets), then what the change does in behavior terms (1-2 bullets). The Summary opens with the behavior ("A post-PR task…", "Sync requests…") and contains no identifiers — every issue number, task/incident id, and PR link lives in References instead. | <=4 bullets |
 | References | The single home for every identifier: the issue, the observed failure (task/incident id, live PR), prior PRs, docs. Bare links or `repo#N` with a two-word tag ("First seen:") — no prose around them. | 1-3 lines |
 | Reviewer guidance | How to exercise the change, then what to question about it. **Verification steps first**: numbered, re-runnable from a fresh install, each naming where to start and what the reviewer should see. Numbered steps are for what CI cannot run — manual QA, UI walkthroughs, data setup. Where CI already exercises the change, the whole section is one line naming the check ("JS tests pass on CI.") and steps would be padding. Then, only where they exist — an approach a reviewer would reasonably expect to have gone the other way, and a risk still open. A bullet names the risk; it does not answer itself. `file:line` only where the reviewer could not otherwise find the code. | one line, or steps + 0-3 bullets |
 | AI usage | REQUIRED wherever the template has it — never drop it when tightening. Exactly this shape: "Used <tool> to <role in the change>. Verified with <method names>." Method names are things like "the full test suite", "ruff", "manual QA in a browser" — never counts, timings, or a narration of the TDD cycle. | 2 sentences |
@@ -62,7 +62,8 @@ A body at budget looks like this (different change, same shape):
 
 ```markdown
 ## Summary
-Sync requests against a stale channel cache returned 404 for channels imported after startup. Invalidate the cache on channel import and re-read it per sync request.
+- Sync requests against a stale channel cache returned 404 for channels imported after startup.
+- Invalidate the cache on channel import and re-read it per sync request.
 
 ## References
 Fixes #4102. First seen: `org/deploy#88`.
@@ -113,7 +114,7 @@ Before presenting or creating anything, run these checks on the assembled body a
 1. **Identifiers only in References** — search the body for each identifier (`#N`, task id, PR link). Each appears exactly once, in References.
 2. **Verification is method names** — look at the verification sentence. Any digit in it is a hit.
 3. **One section per fact** — take each fact and measurement in turn: a second statement of it anywhere is a hit.
-4. **Sections at budget** — count the sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
+4. **Sections at budget** — count the bullets or sentences in each section you drafted against its budget. Over budget is a hit: cut to budget before presenting, rather than presenting and waiting to be told. Ask whether the author would have written this many words for this section — they wrote "JS tests pass on CI."
 5. **Flags are unclosable** — name each flag bullet's reason: outside the issue, or not reproducible. A bullet with none is a hit: fix it on the branch, then re-run this check. A bullet that leaves a choice to the author is a hit, whether it asks ("Should the cache also expire on logout?") or states the choice's downside ("The cache does not expire on logout, so a shared device keeps it"): ask the author before creating the PR and build their answer; with no one to ask, make the choice and delete the bullet.
 
 Each verdict line is `pass`, or the hit and what you changed:
@@ -156,7 +157,7 @@ The membership test governs the flag bullets, not just the steps. A flag is a ri
 ### Fallbacks
 
 - **Exit 2 (tab closed)** → NOT approval. Offer: retry the UI, or build the body in chat.
-- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then print the Body contract verdict lines before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's need sentences — the body carries no assumptions list. A choice nobody made, you make: the body states the behaviour, and no bullet asks about it or names its downside. A user who said "autonomously" is still interactive: ask them a choice they haven't made before `gh pr create`. Same screenshot/a11y bar — no shortcuts because "no one is watching."
+- **Autonomous/headless (no interactive user)** → skip the UI. You are both drafter and reviewer: draft every section to the Body contract, then print the Body contract verdict lines before creating the PR. Motivation you inferred from the issue and diff goes in the Summary's first bullet — the body carries no assumptions list. A choice nobody made, you make: the body states the behaviour, and no bullet asks about it or names its downside. A user who said "autonomously" is still interactive: ask them a choice they haven't made before `gh pr create`. Same screenshot/a11y bar — no shortcuts because "no one is watching."
 - **User declines the UI** → chat fallback. ELICIT the Summary ("what's the motivation — why this change, why now?"); use their words. Never originate the WHY yourself. Draft only the sections they delegate.
 
 ### Override (narrow)
