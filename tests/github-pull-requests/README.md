@@ -1,5 +1,16 @@
 # Pull request replays
 
+## 2026-12 Summary as bullets
+
+On studio#6536 the author split the drafted Summary paragraph into bullets by hand. The contract asked for "<=4 sentences" and its example was a paragraph; both are now bullets.
+
+Headless `claude -p --model opus`, the skill as system prompt, given the PR's commit messages and diff; 5 reps per cell:
+
+| Summary drafted as bullets | Previous | Shipped |
+|---|---|---|
+| studio#6536 | 0 | 5 |
+| kolibri#16302 | 0 | 5 |
+
 ## 2026-12 cut: 437 → 324 lines
 
 Cut the rationalisation tables, Red Flags, Common Failures, the risky-area table and the "why" paragraphs; added a one-PR-or-stack offer. Replayed real sessions as `claude -p --model opus` against local copies of the repos, with `gh`, CI and the compose UI stubbed and the merged PR hidden. 3 reps per cell.

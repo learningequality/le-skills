@@ -90,7 +90,8 @@ A wildcard bind host should not become the advertised host — Chrome maps `0.0.
 assert_case "at-budget exemplar" "$PR_INI" allow \
 '## Summary
 
-Sync requests against a stale channel cache returned 404 for channels imported after startup. Invalidate the cache on channel import and re-read it per sync request.
+- Sync requests against a stale channel cache returned 404 for channels imported after startup.
+- Invalidate the cache on channel import and re-read it per sync request.
 
 ## References
 
