@@ -172,7 +172,7 @@ If the PR has linked issues (from Phase 1), verify scope in two dimensions:
 | Behavior-preserving (rename, typo, dead code, unused import) in its own commit | not a finding |
 | Behavior-preserving, inside a commit that also does in-scope work | **nitpick**: split it into its own commit |
 
-**Feature scope:** Check whether the PR introduces functionality not described in any acceptance criterion or the issue body. New abstractions, optimizations, helper utilities, or behavioral additions that aren't called for add review burden and maintenance surface. Flag as **suggestion** — the author may have good reasons, but the reviewer and issue tracker should be aware of unspecified additions.
+**Feature scope:** judged once over the whole diff in Phase 4, by [proportion-review.md](proportion-review.md).
 
 If no issues are linked, skip scope verification — there is nothing to compare against.
 
@@ -259,6 +259,7 @@ Every finding gets a severity:
   - Bugs, security issues, missing error handling
   - **Failure to meet stated acceptance criteria** (e.g., missing required tests, missing required functionality). A criterion the base commit already meets is met by that observation: a missing test of it is not a finding, whatever the issue says about tests
   - A test assertion that cannot fail: it passes with the code under test deleted. Holds on re-reviews too, whatever severity an earlier round gave it
+  - A part of the diff no acceptance criterion or caller needs ([proportion-review.md](proportion-review.md))
 - **suggestion** - Should seriously consider (design improvements, potential issues)
 - **nitpick** - Take it or leave it (style preferences, minor readability)
 - **pre-existing** - A bug in code this PR neither changed nor introduced: a sibling file with the same pattern, a latent bug on the path the change runs. Never blocks and never withholds `APPROVE`; the author may fix it here or leave it
@@ -502,6 +503,10 @@ For any failing check, investigate and add a **blocking** comment with suggested
 **Breaking Changes:**
 - Is this a breaking change?
 - Does that fit within the PR's stated context?
+
+### Proportion
+
+Apply [proportion-review.md](proportion-review.md) to the whole diff and every finding.
 
 ### Pre-Submission Self-Check
 
