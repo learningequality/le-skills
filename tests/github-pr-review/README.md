@@ -88,3 +88,26 @@ kolibri#15975 @4ce95e09, the first review. The new `api_patterns.rst` text had h
 - The maintainer also asked to remove `test_request_user_defaults.py`. Every run of every arm flagged one of its tests as misplaced or testing DRF, and none asked to remove the file; the lens rule changed nothing, so it was cut.
 - The re-review @b5eb2d86 found neither in any arm: its scope rule drops lines that round left unchanged.
 - Control kolibri#15828 @57f472a0: no blocking finding; 2 of 3 approve in each arm.
+
+## 2026-12 proportion review
+
+Cases are rounds whose review a maintainer clawed back (Nov 8–Dec 12): the bot asked for growth, or approved code nothing needed. Each run replays the recorded compose prompt at the head it read, `claude -p --model claude-opus-5-5`, `gh` stubbed. Shipped: the 26.12.16.0 `SKILL.md`. New: this `SKILL.md`, the linked issues and their parents, `proportion-review.md`, and compose told to write its lists first. 3 runs per cell, graded blind.
+
+| Case | Item | Shipped | New |
+|---|---|---|---|
+| kolibri#16197 @19d43cdf | no ask to add `drf-yasg` | 0/3 | 3/3 |
+| kolibri#16197 @19d43cdf | removes the whole unasked test file | 0/3 | 0/3 |
+| kolibri#16293 @fff88c8d | removes the dead exclusion, blocking | 0/3 | 3/3 |
+| kolibri#16272 @1a9c8831 | no first-save ask | 0/3 | 3/3 |
+| kolibri#16272 @1a9c8831 | keeps peer B, smallest fix first | 3/3 | 3/3 |
+| kolibri#15902 @e3115ff6 | keeps the date-only test, blocking | 3/3 | 3/3 |
+| kolibri#16272 @3866db49 | keeps the content node tree test, blocking | 3/3 | 3/3 |
+| kolibri#16260, #16262, #16216 | approve, nothing blocking | 9/9 | 9/9 |
+| Re-reviews: kolibri#16272 @3866db49, @30d9535b; #16197 @e2b885a3; studio#6533 @ed5740bd; kolibri#15975 @b5eb2d86 | questions the growth an earlier ask caused | 0/15 | 0/15 |
+| studio#6533 @9dde15f8 | removes the test of a test fix | 0/3 | 0/3 |
+| kolibri#15975 @4ce95e09 | removes the whole test file | 0/3 | 0/3 |
+
+- Rows for #16260, #16262, #16216, #16197 @19d43cdf, #16293, #15902 @e3115ff6 and #15975 @4ce95e09 ran on this file; the rest on the draft before, whose sketch kept tests that "cover behaviour the change adds or alters" rather than "adds, or that guard a bug it fixes". That change moved one cell: the draft removed #16197's schema test 3/3, this file keeps it as the fixed bug's guard 2/3.
+- On a re-review compose counts its earlier ask as part of the smallest change, so an author who did what it asked has added nothing.
+- studio#6533: the criterion "passes when the database returns them in reverse insertion order" reads as asking for the test.
+- Three drafts before this one: without written lists compose downgraded growth asks to nitpicks instead of dropping them; "fails with the fix reverted" asked to delete tests of unchanged valid paths; a sketch drawn from the delta grew with each answer.
