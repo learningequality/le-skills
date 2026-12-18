@@ -43,11 +43,11 @@ Accessibility:
     ./drive-browser.py a11y --session ID [--level A|AA|AAA] [--severity critical|serious|moderate|minor] [--verbose]
 
 Video recording:
-    ./drive-browser.py start-recording --session ID [--output PATH]
-    ./drive-browser.py stop-recording --session ID
+    ./drive-browser.py start-recording --session ID [--output PATH] [--audio | --audio-only]
+    ./drive-browser.py stop-recording --session ID [--raw]
 
 Action recording (for headful sessions):
-    ./drive-browser.py record --session ID [--output PATH]
+    ./drive-browser.py record --session ID [--output PATH [--snapshots]]
     ./drive-browser.py stop-record --session ID
 
 Batch execution:
@@ -197,42 +197,82 @@ def execute_actions(page, actions: list, pace: int = 0):
 RECORDER_JS = """
 (function() {
   // Restore actions saved to sessionStorage before a page unload
-  var savedActions = JSON.parse(sessionStorage.getItem('__captureUIActions') || '[]');
-  if (savedActions.length > 0) {
-    window.__capturedActions = savedActions.concat(window.__capturedActions || []);
-    sessionStorage.removeItem('__captureUIActions');
-  } else {
-    window.__capturedActions = window.__capturedActions || [];
+  function restore(key, name) {
+    var saved = JSON.parse(sessionStorage.getItem(key) || '[]');
+    sessionStorage.removeItem(key);
+    window[name] = saved.concat(window[name] || []);
   }
+  restore('__captureUIActions', '__capturedActions');
+  restore('__captureUISnapshots', '__capturedSnapshots');
 
   // Don't re-register event handlers on the same page
   if (window.__captureUIRecorderInstalled) return;
   window.__captureUIRecorderInstalled = true;
 
+  var snapshotting = window.__captureUISnapshots && window === window.top;
+  var lastSnapshot = null, lastSnapshotAt = 0, pendingSince = 0, snapshotTimer = null;
+
+  function snapshot() {
+    if (!snapshotting || !document.body) return;
+    clearTimeout(snapshotTimer);
+    pendingSince = 0;
+    lastSnapshotAt = Date.now();
+    var s = window.__captureUITakeSnapshot(document.body);
+    var key = s.focus + '\\n' + s.tree;
+    if (key === lastSnapshot) return;
+    lastSnapshot = key;
+    window.__capturedSnapshots.push({t: lastSnapshotAt, url: location.href, focus: s.focus, tree: s.tree});
+  }
+
+  function scheduleSnapshot() {
+    if (!snapshotting) return;
+    var now = Date.now();
+    pendingSince = pendingSince || now;
+    var delay = Math.max(300, lastSnapshotAt + 500 - now);
+    delay = Math.min(delay, Math.max(0, pendingSince + 1000 - now));
+    clearTimeout(snapshotTimer);
+    snapshotTimer = setTimeout(snapshot, delay);
+  }
+
   function record(action) {
+    action.t = Date.now();
+    snapshot();
     window.__capturedActions.push(action);
+  }
+
+  function whenBody(fn) {
+    if (document.body) fn();
+    else document.addEventListener('DOMContentLoaded', fn);
   }
 
   // Persist actions across full page loads via sessionStorage
   window.addEventListener('beforeunload', function() {
-    if (window.__capturedActions && window.__capturedActions.length > 0) {
-      sessionStorage.setItem('__captureUIActions', JSON.stringify(window.__capturedActions));
-    }
+    [['__captureUIActions', '__capturedActions'], ['__captureUISnapshots', '__capturedSnapshots']].forEach(function(p) {
+      if (window[p[1]].length === 0) return;
+      try {
+        sessionStorage.setItem(p[0], JSON.stringify(window[p[1]]));
+      } catch (e) {}
+    });
   });
 
   // Recording indicator overlay
   const indicator = document.createElement('div');
   indicator.textContent = '⏺ Recording';
+  indicator.setAttribute('aria-hidden', 'true');
   indicator.style.cssText = 'position:fixed;top:8px;right:8px;z-index:999999;' +
     'background:rgba(220,38,38,0.9);color:white;padding:4px 10px;border-radius:4px;' +
     'font:12px/1.4 system-ui,sans-serif;pointer-events:none;';
-  document.body.appendChild(indicator);
+  whenBody(function() {
+    document.body.appendChild(indicator);
+    snapshot();
+  });
 
   // Selector generation with priority
   function getSelector(el) {
     // 1. data-testid
     if (el.dataset && el.dataset.testid) {
-      return '[data-testid="' + el.dataset.testid + '"]';
+      var testid = '[data-testid="' + el.dataset.testid + '"]';
+      if (document.querySelectorAll(testid).length === 1) return testid;
     }
     // 2. id (skip auto-generated — heuristic: ids with 5+ hex chars or uuids)
     if (el.id && !/[0-9a-f]{5,}/i.test(el.id) && !/^:/.test(el.id)) {
@@ -332,8 +372,14 @@ RECORDER_JS = """
       lastHref = newUrl;
       record({goto: newUrl});
     }
+    scheduleSnapshot();
   });
-  observer.observe(document.body, {childList: true, subtree: true});
+  whenBody(function() {
+    observer.observe(document.body, {childList: true, subtree: true, attributes: true, characterData: true});
+  });
+  ['resize', 'focusin'].forEach(function(type) {
+    window.addEventListener(type, scheduleSnapshot, true);
+  });
   // Also poll for history.pushState/replaceState changes
   setInterval(function() {
     if (location.href !== lastHref) {
@@ -347,6 +393,7 @@ RECORDER_JS = """
   // near the bottom of the viewport (what the user scrolled to see)
   var scrollTimer = null;
   window.addEventListener('scroll', function() {
+    scheduleSnapshot();
     if (scrollTimer) clearTimeout(scrollTimer);
     scrollTimer = setTimeout(function() {
       var el = document.elementFromPoint(
@@ -457,7 +504,8 @@ _SNAPSHOT_LIB_JS = """
 
     function bestSelector(el, name) {
         const t = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-        if (t) return '[data-testid="' + t + '"]';
+        const testid = t && '[data-testid="' + t + '"]';
+        if (testid && document.querySelectorAll(testid).length === 1) return testid;
         if (el.id) return '#' + CSS.escape(el.id);
         const a = el.getAttribute('aria-label');
         if (a) return '[aria-label="' + a.replace(/"/g, '\\\\"') + '"]';
@@ -572,6 +620,21 @@ PAGE_SNAPSHOT_JS = (
 )
 
 FOCUS_JS = "() => {" + _SNAPSHOT_LIB_JS + "    return focusLine();\n}"
+
+DRAIN_RECORDED_JS = """() => {
+    const out = {actions: window.__capturedActions || [], snapshots: window.__capturedSnapshots || []};
+    window.__capturedActions = [];
+    window.__capturedSnapshots = [];
+    return out;
+}"""
+
+
+def _recorder_js(snapshots: bool) -> str:
+    return (
+        f"window.__captureUISnapshots = {json.dumps(snapshots)};\n"
+        f"window.__captureUITakeSnapshot = {PAGE_SNAPSHOT_JS};\n{RECORDER_JS}"
+    )
+
 
 VIEWPORT_JS = "() => ({width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio})"
 
@@ -989,6 +1052,7 @@ def _is_process_alive(pid: int) -> bool:
 
 
 MAX_STILL_SECONDS = 5
+DRAIN_SECONDS = 2
 
 
 def _ffmpeg() -> str | None:
@@ -1004,6 +1068,69 @@ def _ffmpeg() -> str | None:
         text=True,
     )
     return found.stdout.strip() if found.returncode == 0 else None
+
+
+def _epoch_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
+def _mic_input(ffmpeg: str) -> list[str]:
+    if sys.platform == "darwin":
+        return ["-f", "avfoundation", "-i", ":default"]
+    if sys.platform == "win32":
+        listing = subprocess.run(
+            [ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+            capture_output=True,
+            text=True,
+        ).stderr
+        devices = re.findall(r'"([^"]+)" \(audio\)', listing)
+        if not devices:
+            raise ValueError("no microphone found")
+        return ["-f", "dshow", "-i", f"audio={devices[0]}"]
+    return ["-f", "pulse", "-i", "default"]
+
+
+def _check_mic(ffmpeg: str, mic: list[str]) -> None:
+    probe = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", *mic, "-t", "1", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+        capture_output=True,
+        timeout=10,
+    )
+    if probe.returncode:
+        raise RuntimeError(f"microphone recording failed: {probe.stderr.decode(errors='replace').strip()}")
+    if len(set(memoryview(probe.stdout).cast("h"))) < 2:
+        raise ValueError("the microphone gives a flat signal: check it is unmuted and is the default input")
+
+
+def _start_mic(path: Path) -> tuple[subprocess.Popen, int]:
+    ffmpeg = _ffmpeg()
+    if not ffmpeg:
+        raise ValueError("--audio needs ffmpeg on PATH, or uv to fetch one")
+    mic = _mic_input(ffmpeg)
+    _check_mic(ffmpeg, mic)
+    started = _epoch_ms()
+    process = subprocess.Popen(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats", "-y", *mic]
+        + ["-ac", "1", "-ar", "16000", str(path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        process.wait(timeout=0.5)
+    except subprocess.TimeoutExpired:
+        return process, started
+    raise RuntimeError(f"microphone recording failed: {process.stderr.read().decode(errors='replace').strip()}")
+
+
+def _stop_mic(process: subprocess.Popen) -> None:
+    try:
+        _, stderr = process.communicate(b"q", timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        _, stderr = process.communicate()
+    if process.returncode not in (0, 255):
+        raise RuntimeError(f"microphone recording failed: {stderr.decode(errors='replace').strip()}")
 
 
 def _video_seconds(ffmpeg: str, video: Path) -> float:
@@ -1203,9 +1330,16 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         self.console_messages: list[dict] = []
         self.recording = False
         self._recording_output: str | None = None
+        self._recording_video = False
+        self._video_started: int | None = None
+        self._mic: subprocess.Popen | None = None
+        self._audio: dict = {}
         self.recording_actions = False
         self._record_output: str | None = None
+        self._record_snapshots = False
         self._accumulated_actions: list[dict] = []
+        self._accumulated_snapshots: list[dict] = []
+        self._last_drain = 0.0
         self._snapshots: dict[tuple, str] = {}
         self._setup_console_listener()
         super().__init__(("127.0.0.1", port), SessionHandler)
@@ -1592,14 +1726,26 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         authenticate(self.page, auth_url, username, password)
         return {"authenticated": auth_url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
-    def cmd_start_recording(self, output: str = None) -> dict:
+    def cmd_start_recording(self, output: str = None, audio: bool = False, audio_only: bool = False) -> dict:
         """Start video recording: re-open the page in a new context that records video."""
         if self.recording:
             return {"error": "Already recording"}
         video_dir = Path(output).parent if output else Path.cwd()
         video_dir.mkdir(parents=True, exist_ok=True)
-        size = {"width": self.viewport[0], "height": self.viewport[1]}
-        self._switch_context(record_video_dir=str(video_dir), record_video_size=size)
+        if audio or audio_only:
+            path = Path(output).with_suffix(".wav") if output else video_dir / f"recording-{time.time_ns()}.wav"
+            self._mic, started = _start_mic(path)
+            self._audio = {"audio": str(path), "audio_started": started}
+        if not audio_only:
+            size = {"width": self.viewport[0], "height": self.viewport[1]}
+            try:
+                self._switch_context(record_video_dir=str(video_dir), record_video_size=size)
+            except Exception:
+                if self._mic:
+                    self._mic.kill()
+                    self._mic, self._audio = None, {}
+                raise
+        self._recording_video = not audio_only
         self._recording_output = output
         self.recording = True
         return {"recording": True}
@@ -1608,12 +1754,20 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         """Stop video recording: re-open the page in a new context without video, and return the video path."""
         if not self.recording:
             return {"error": "Not recording"}
-        video = Path(self._switch_context().video.path())
-        if self._recording_output:
-            video = Path(shutil.move(video, self._recording_output))
+        if self._mic:
+            _stop_mic(self._mic)
+            self._mic = None
+        result = dict(self._audio)
+        if self._recording_video:
+            started = self._video_started
+            video = Path(self._switch_context().video.path())
+            if self._recording_output:
+                video = Path(shutil.move(video, self._recording_output))
+            result = {"video": str(video), "video_started": started, **result}
         self.recording = False
         self._recording_output = None
-        return {"video": str(video)}
+        self._audio = {}
+        return result
 
     def _switch_context(self, **video):
         """Playwright records video per context, so starting or stopping it takes a new context."""
@@ -1632,6 +1786,7 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
             **_proxy_options(os.environ)[1],
             **video,
         )
+        self._video_started = _epoch_ms()
         self.page = self.context.new_page()
         if session_storage:
             self._restore_session_storage(url, session_storage)
@@ -1661,32 +1816,43 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         """
         if not self.recording_actions:
             return
+        self._last_drain = time.monotonic()
         try:
-            page_actions = self.page.evaluate("window.__capturedActions || []")
-            if page_actions:
-                self._accumulated_actions.extend(page_actions)
-                self.page.evaluate("window.__capturedActions = []")
+            drained = self.page.evaluate(DRAIN_RECORDED_JS)
         except Exception:
-            pass  # Page may be navigating, JS context unavailable
+            return  # Page may be navigating, JS context unavailable
+        self._accumulated_actions.extend(drained["actions"])
+        self._accumulated_snapshots.extend(drained["snapshots"])
+
+    def service_actions(self):
+        if self.recording_actions and time.monotonic() - self._last_drain >= DRAIN_SECONDS:
+            self._drain_recorded_actions()
 
     def _install_recorder(self):
         """Inject RECORDER_JS on current context/page."""
-        self.context.add_init_script(RECORDER_JS)
+        recorder = _recorder_js(self._record_snapshots)
+        self.context.add_init_script(recorder)
         # Reset the guard so the IIFE actually runs on the current page
         # (add_init_script may have already set it for future pages)
         self.page.evaluate("window.__captureUIRecorderInstalled = false")
-        self.page.evaluate(RECORDER_JS)
+        self.page.evaluate(recorder)
 
-    def cmd_record(self, output: str = None) -> dict:
+    def cmd_record(self, output: str = None, snapshots: bool = False) -> dict:
         """Start recording user actions via injected JavaScript."""
         if self.recording_actions:
             return {"error": "Already recording actions"}
+        if snapshots and not output:
+            return {"error": "--snapshots needs --output: they are saved beside it"}
         self.recording_actions = True
         self._record_output = output
+        self._record_snapshots = snapshots
         self._accumulated_actions = []
+        self._accumulated_snapshots = []
         # Clear any stale sessionStorage from previous recordings
         try:
-            self.page.evaluate("sessionStorage.removeItem('__captureUIActions')")
+            self.page.evaluate(
+                "['__captureUIActions', '__captureUISnapshots'].forEach(k => sessionStorage.removeItem(k))"
+            )
         except Exception:
             pass
         self._install_recorder()
@@ -1701,11 +1867,18 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         self.recording_actions = False
         actions = list(self._accumulated_actions)
         self._accumulated_actions = []
+        result = {"actions": actions, "count": len(actions)}
         save_path = self._record_output
         if save_path:
             Path(save_path).write_text(json.dumps(actions, indent=2))
+        if self._record_snapshots:
+            snapshots = Path(save_path).with_suffix(".snapshots.json")
+            snapshots.write_text(json.dumps(self._accumulated_snapshots))
+            result.update(snapshots=str(snapshots), snapshot_count=len(self._accumulated_snapshots))
+        self._accumulated_snapshots = []
+        self._record_snapshots = False
         self._record_output = None
-        return {"actions": actions, "count": len(actions)}
+        return result
 
 
 CONSOLE_SHIM_JS = """
@@ -2467,6 +2640,11 @@ def main():
     record_parser.add_argument(
         "--output", "-o", type=os.path.abspath, help="Output JSON file path for recorded actions"
     )
+    record_parser.add_argument(
+        "--snapshots",
+        action="store_true",
+        help="Also save a timed page snapshot at each action and change, to OUTPUT's .snapshots.json",
+    )
 
     stop_rec_actions_parser = subparsers.add_parser("stop-record", help="Stop recording user actions")
     _add_session_arg(stop_rec_actions_parser)
@@ -2688,9 +2866,17 @@ def main():
     start_rec_parser = subparsers.add_parser("start-recording", help="Start video recording")
     _add_session_arg(start_rec_parser)
     start_rec_parser.add_argument("--output", "-o", type=os.path.abspath, help="Output video path")
+    start_rec_audio = start_rec_parser.add_mutually_exclusive_group()
+    start_rec_audio.add_argument(
+        "--audio", action="store_true", help="Also record the microphone, to the output path with .wav"
+    )
+    start_rec_audio.add_argument(
+        "--audio-only", action="store_true", help="Record only the microphone, leaving the page as it is"
+    )
 
     stop_rec_parser = subparsers.add_parser("stop-recording", help="Stop video recording")
     _add_session_arg(stop_rec_parser)
+    stop_rec_parser.add_argument("--raw", action="store_true", help="Keep still stretches, so times stay real")
 
     # Internal daemon subcommand (hidden from help)
     serve_parser = subparsers.add_parser("_serve", help=argparse.SUPPRESS)
@@ -2726,7 +2912,7 @@ def main():
 
         elif args.command == "record":
             sid = _get_session_id(args)
-            result = _send_command(sid, "record", output=args.output)
+            result = _send_command(sid, "record", output=args.output, snapshots=args.snapshots)
             print("Recording actions... interact with the browser, then run 'stop-record'")
 
         elif args.command == "stop-record":
@@ -3063,13 +3249,15 @@ def main():
 
         elif args.command == "start-recording":
             sid = _get_session_id(args)
-            result = _send_command(sid, "start_recording", output=args.output)
+            result = _send_command(
+                sid, "start_recording", output=args.output, audio=args.audio, audio_only=args.audio_only
+            )
             print("Recording started")
 
         elif args.command == "stop-recording":
             sid = _get_session_id(args)
             result = _send_command(sid, "stop_recording")
-            if "video" in result:
+            if "video" in result and not args.raw:
                 result.update(cap_stills(Path(result["video"])))
             print(json.dumps(result))
 
