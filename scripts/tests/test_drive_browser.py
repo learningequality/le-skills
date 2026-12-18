@@ -256,7 +256,17 @@ class TestRecordCommand:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "record", output=os.path.abspath("actions.json"))
+        mock_send.assert_called_once_with("s1", "record", output=os.path.abspath("actions.json"), snapshots=False)
+
+    def test_record_routes_snapshots(self):
+        with (
+            patch.object(mod, "_send_command", return_value={"recording_actions": True}) as mock_send,
+            patch.object(
+                mod.sys, "argv", ["drive-browser.py", "record", "--session", "s1", "-o", "a.json", "--snapshots"]
+            ),
+        ):
+            main()
+        mock_send.assert_called_once_with("s1", "record", output=os.path.abspath("a.json"), snapshots=True)
 
     def test_stop_record_routes_to_send_command(self):
         with (
@@ -1974,7 +1984,30 @@ class TestSessionCommandsCLI:
             ),
         ):
             main()
-        mock_send.assert_called_once_with("s1", "start_recording", output=os.path.abspath("vid.webm"))
+        mock_send.assert_called_once_with(
+            "s1", "start_recording", output=os.path.abspath("vid.webm"), audio=False, audio_only=False
+        )
+
+    @pytest.mark.parametrize("flag", ["--audio", "--audio-only"])
+    def test_start_recording_routes_audio(self, flag):
+        with (
+            patch.object(mod, "_send_command", return_value={"recording": True}) as mock_send,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "start-recording", "--session", "s1", flag]),
+        ):
+            main()
+        mock_send.assert_called_once_with(
+            "s1", "start_recording", output=None, audio=flag == "--audio", audio_only=flag == "--audio-only"
+        )
+
+    def test_stop_recording_raw_keeps_still_stretches(self, capsys):
+        with (
+            patch.object(mod, "_send_command", return_value={"video": "vid.webm"}),
+            patch.object(mod, "cap_stills") as mock_cap,
+            patch.object(mod.sys, "argv", ["drive-browser.py", "stop-recording", "--session", "s1", "--raw"]),
+        ):
+            main()
+        mock_cap.assert_not_called()
+        assert json.loads(capsys.readouterr().out) == {"video": "vid.webm"}
 
     def test_stop_recording_routes_to_send_command(self, capsys):
         with (
@@ -2052,7 +2085,7 @@ class TestVideoRecording:
         assert live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm")}) == {"recording": True}
         assert live.page.video is not None
         assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
-        assert live.dispatch("stop_recording", {}) == {"video": str(tmp_path / "clip.webm")}
+        assert live.dispatch("stop_recording", {})["video"] == str(tmp_path / "clip.webm")
         assert live.page.video is None
         assert live.page.url == url
         assert live.dispatch("js", {"expression": STORAGE_JS})["result"] == expected
@@ -2087,6 +2120,68 @@ class TestVideoRecording:
         assert result["seconds"] > 1
         assert [p.name for p in tmp_path.iterdir()] == ["clip.webm"]
         assert mod._video_seconds(mod._ffmpeg(), video) == result["seconds"]
+
+    def test_audio_records_from_the_video_s_start(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+        before = time.time_ns() // 1_000_000
+        with patch.object(mod, "_mic_input", lambda ffmpeg: ["-re", "-f", "lavfi", "-i", "sine=frequency=440"]):
+            live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm"), "audio": True})
+            time.sleep(1.5)
+            result = live.dispatch("stop_recording", {})
+        stopped = time.time() * 1000
+        assert result["audio"] == str(tmp_path / "clip.wav")
+        assert before <= result["audio_started"] <= result["video_started"] <= stopped
+        assert result["video_started"] - result["audio_started"] < 1000
+        audio_ms = mod._video_seconds(mod._ffmpeg(), Path(result["audio"])) * 1000
+        assert stopped - result["audio_started"] - 1000 < audio_ms <= stopped - result["audio_started"]
+
+    def test_audio_only_keeps_the_page(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+        page = live.page
+        with patch.object(mod, "_mic_input", lambda ffmpeg: ["-re", "-f", "lavfi", "-i", "sine=frequency=440"]):
+            live.dispatch("start_recording", {"output": str(tmp_path / "mic.wav"), "audio_only": True})
+            time.sleep(0.5)
+            result = live.dispatch("stop_recording", {})
+        assert live.page is page
+        assert result.keys() == {"audio", "audio_started"}
+        assert result["audio"] == str(tmp_path / "mic.wav")
+        assert [p.name for p in tmp_path.iterdir()] == ["mic.wav"]
+
+    def test_audio_without_ffmpeg_starts_nothing(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+        with patch.object(mod, "_ffmpeg", lambda: None):
+            result = live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm"), "audio": True})
+        assert "ffmpeg" in result["error"]
+        assert not live.recording
+
+    @pytest.mark.parametrize("level", ["0", "-1"])
+    def test_audio_from_a_flat_mic_starts_nothing(self, live, site, tmp_path, level):
+        live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+        with patch.object(mod, "_mic_input", lambda ffmpeg: ["-re", "-f", "lavfi", "-i", f"aevalsrc={level}"]):
+            result = live.dispatch("start_recording", {"output": str(tmp_path / "clip.webm"), "audio": True})
+        assert "microphone" in result["error"]
+        assert not live.recording
+        assert not live._mic
+
+    @pytest.mark.parametrize(
+        ("platform", "expected"),
+        [("linux", ["-f", "pulse", "-i", "default"]), ("darwin", ["-f", "avfoundation", "-i", ":default"])],
+    )
+    def test_mic_input_per_platform(self, platform, expected):
+        with patch.object(mod.sys, "platform", platform):
+            assert mod._mic_input("ffmpeg") == expected
+
+    def test_mic_input_on_windows_takes_the_first_audio_device(self):
+        listing = (
+            '[dshow @ 0] "Integrated Camera" (video)\n'
+            '[dshow @ 0] "Microphone Array (Realtek(R) Audio)" (audio)\n'
+            '[dshow @ 0] "Stereo Mix" (audio)\n'
+        )
+        with (
+            patch.object(mod.sys, "platform", "win32"),
+            patch.object(mod.subprocess, "run", return_value=MagicMock(stderr=listing)),
+        ):
+            assert mod._mic_input("ffmpeg") == ["-f", "dshow", "-i", "audio=Microphone Array (Realtek(R) Audio)"]
 
     def test_ffmpeg_falls_back_to_imageio_ffmpeg(self):
         which = mod.shutil.which
@@ -2145,11 +2240,7 @@ class TestActionRecording:
     def test_cmd_stop_record_returns_actions(self):
         server, page, *_ = self._make_server()
         server.recording_actions = True
-        # Simulate browser-side actions array
-        page.evaluate.side_effect = [
-            [{"click": "#btn"}, {"fill": ["#input", "hello"]}],  # read
-            None,  # clear
-        ]
+        page.evaluate.return_value = {"actions": [{"click": "#btn"}, {"fill": ["#input", "hello"]}], "snapshots": []}
         result = server.dispatch("stop_record", {})
         assert result["count"] == 2
         assert result["actions"] == [{"click": "#btn"}, {"fill": ["#input", "hello"]}]
@@ -2160,11 +2251,7 @@ class TestActionRecording:
         server, page, *_ = self._make_server()
         server.recording_actions = True
         server._accumulated_actions = [{"goto": "http://localhost:8000/page2"}]
-        # Current page has additional actions
-        page.evaluate.side_effect = [
-            [{"click": "#btn"}],  # read
-            None,  # clear
-        ]
+        page.evaluate.return_value = {"actions": [{"click": "#btn"}], "snapshots": []}
         result = server.dispatch("stop_record", {})
         assert result["count"] == 2
         assert result["actions"][0] == {"goto": "http://localhost:8000/page2"}
@@ -2173,10 +2260,7 @@ class TestActionRecording:
     def test_cmd_stop_record_saves_to_file(self, tmp_path):
         server, page, *_ = self._make_server()
         server.recording_actions = True
-        page.evaluate.side_effect = [
-            [{"click": "#btn"}],  # read
-            None,  # clear
-        ]
+        page.evaluate.return_value = {"actions": [{"click": "#btn"}], "snapshots": []}
         output = str(tmp_path / "actions.json")
         server._record_output = output
         result = server.dispatch("stop_record", {})
@@ -2193,10 +2277,7 @@ class TestActionRecording:
     def test_drain_collects_from_page(self):
         server, page, *_ = self._make_server()
         server.recording_actions = True
-        page.evaluate.side_effect = [
-            [{"click": "#a"}, {"click": "#b"}],  # read
-            None,  # clear
-        ]
+        page.evaluate.return_value = {"actions": [{"click": "#a"}, {"click": "#b"}], "snapshots": []}
         server._drain_recorded_actions()
         assert len(server._accumulated_actions) == 2
         assert server._accumulated_actions[0] == {"click": "#a"}
@@ -2211,12 +2292,7 @@ class TestActionRecording:
         """cmd_open should drain recorded actions before navigating."""
         server, page, *_ = self._make_server()
         server.recording_actions = True
-        # First evaluate call is drain (returns actions), second is clear,
-        # then goto happens, then wait_for_load_state
-        page.evaluate.side_effect = [
-            [{"click": "#btn"}],  # drain read
-            None,  # drain clear
-        ]
+        page.evaluate.side_effect = [{"actions": [{"click": "#btn"}], "snapshots": []}, None]
         server.dispatch("open", {"url": "http://localhost:8000/new"})
         assert len(server._accumulated_actions) == 1
         page.goto.assert_called_once_with("http://localhost:8000/new")
@@ -2233,6 +2309,93 @@ class TestActionRecording:
         server.recording_actions = True
         result = server.dispatch("status", {})
         assert result["recording_actions"] is True
+
+
+SAVE_HTML = (
+    "<button onclick=\"setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<h2>Saved</h2>'), 50)\">"
+    "Save</button>"
+)
+
+
+def _state_at(snapshots: list, t: int) -> str:
+    return [s for s in snapshots if s["t"] <= t][-1]["tree"]
+
+
+class TestRecordedTimeline:
+    def test_actions_carry_their_time(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<button>Go</button>")})
+        live.dispatch("record", {})
+        before = time.time_ns() // 1_000_000
+        live.dispatch("click", {"selector": "button"})
+        [action] = live.dispatch("stop_record", {})["actions"]
+        assert action["click"] == 'text="Go"'
+        assert before <= action["t"] <= time.time() * 1000
+
+    def test_a_shared_testid_records_the_link_text(self, live, site):
+        links = "<a data-testid='nav' href='#a'>Maths</a><a data-testid='nav' href='#b'>Science</a>"
+        live.dispatch("open", {"url": _page(site, "/", links)})
+        live.dispatch("record", {})
+        live.page.evaluate("document.querySelectorAll('a')[1].click()")
+        assert [a["click"] for a in live.dispatch("stop_record", {})["actions"]] == ['text="Science"']
+
+    def test_snapshots_hold_the_page_at_an_action_and_after_it_settles(self, live, site, tmp_path):
+        live.dispatch("open", {"url": _page(site, "/", SAVE_HTML)})
+        live.dispatch("record", {"output": str(tmp_path / "actions.json"), "snapshots": True})
+        live.dispatch("click", {"selector": "button"})
+        time.sleep(1)
+        result = live.dispatch("stop_record", {})
+        assert result["snapshots"] == str(tmp_path / "actions.snapshots.json")
+        assert [a.keys() - {"t"} for a in json.loads((tmp_path / "actions.json").read_text())] == [{"click"}]
+        snapshots = json.loads((tmp_path / "actions.snapshots.json").read_text())
+        [click] = result["actions"]
+        assert '"Save"' in _state_at(snapshots, click["t"])
+        assert "Saved" not in _state_at(snapshots, click["t"])
+        assert "Saved" in snapshots[-1]["tree"]
+        assert not any("Recording" in s["tree"] for s in snapshots)
+
+    def test_scrolling_is_snapshotted(self, live, site, tmp_path):
+        html = "<div style='height:3000px'>Top</div><h2>End</h2>"
+        live.dispatch("open", {"url": _page(site, "/", html)})
+        live.dispatch("record", {"output": str(tmp_path / "actions.json"), "snapshots": True})
+        live.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        time.sleep(1)
+        live.dispatch("stop_record", {})
+        snapshots = json.loads((tmp_path / "actions.snapshots.json").read_text())
+        assert "End" not in snapshots[0]["tree"]
+        assert "End" in snapshots[-1]["tree"]
+
+    def test_constant_change_is_snapshotted_at_most_once_a_second(self, live, site, tmp_path):
+        html = "<h1 id=n>0</h1><script>setInterval(() => n.textContent++, 50)</script>"
+        live.dispatch("open", {"url": _page(site, "/", html)})
+        live.dispatch("record", {"output": str(tmp_path / "actions.json"), "snapshots": True})
+        time.sleep(3)
+        live.dispatch("stop_record", {})
+        snapshots = json.loads((tmp_path / "actions.snapshots.json").read_text())
+        assert 3 <= len(snapshots) <= 5
+
+    def test_snapshots_need_an_output(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<p>page</p>")})
+        assert "--output" in live.dispatch("record", {"snapshots": True})["error"]
+
+    def test_recording_survives_a_page_load_by_the_user(self, live, site, tmp_path):
+        url = _page(site, "/b", "<button>There</button>")
+        live.dispatch("open", {"url": _page(site, "/a", f"<a href='{url}'>Next</a>")})
+        live.dispatch("record", {"output": str(tmp_path / "actions.json"), "snapshots": True})
+        with live.page.expect_navigation():
+            live.page.evaluate("document.querySelector('a').click()")
+        live.page.evaluate("document.querySelector('button').click()")
+        result = live.dispatch("stop_record", {})
+        assert [a.get("click") for a in result["actions"]] == ['text="Next"', 'text="There"']
+        trees = [s["tree"] for s in json.loads((tmp_path / "actions.snapshots.json").read_text())]
+        assert any("There" in t for t in trees)
+
+    def test_idle_server_drains_the_page(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<button>Go</button>")})
+        live.dispatch("record", {})
+        live.page.evaluate("document.querySelector('button').click()")
+        with patch.object(mod, "DRAIN_SECONDS", 0):
+            live.service_actions()
+        assert [a["click"] for a in live._accumulated_actions] == ['text="Go"']
 
 
 class TestResizeCommand:
@@ -2535,6 +2698,12 @@ def test_snapshot_text_hint_matches_only_the_exact_label(live, site):
     assert hint == 'text="Generate"'
     live.dispatch("click", {"selector": hint, "native": True})
     assert live.dispatch("js", {"expression": "document.activeElement.textContent"})["result"] == "Generate"
+
+
+def test_snapshot_hint_skips_a_shared_testid(live, site):
+    links = "<a data-testid='nav' href='#a'>Maths</a><a data-testid='nav' href='#b'>Science</a>"
+    snapshot = live.dispatch("open", {"url": _page(site, "/", links)})["snapshot"]
+    assert '[link] "Science" -> text="Science"' in snapshot
 
 
 def test_snapshot_lists_a_transparent_checkbox_by_its_label(live, site):
