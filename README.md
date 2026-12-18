@@ -22,6 +22,7 @@ These skills work without Learning Equality org access:
 - **driving-a-browser** - Drive a browser for screenshots, recordings, interaction, and visual verification; enables agents to iteratively validate and debug UI
 - **github-pr-review** - Review PRs with full context from linked issues
 - **github-pull-requests** - Create PRs with template discovery and CI monitoring
+- **running-think-aloud-sessions** - Record someone using a web app while thinking aloud (browser, mic, actions, page snapshots) and find usability problems
 - **terse-writing** - Cut padding, hedging and restated context from PRs, issues, commits and comments
 - **test-driven-development** - Write the failing test first, then the code that passes it
 - **triaging-sentry-issues** - Rank production Sentry errors, pull event detail, and spot release regressions via the read-only REST API
