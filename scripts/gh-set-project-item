@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Adds an issue to a GitHub project and sets its single-select fields
+# Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [<field>=<option>...]
+#
+# Issue reference formats:
+#   123 or #123           - current repo
+#   repo#123              - same org, different repo
+#   owner/repo#123        - fully qualified
+#
+# Example: gh-set-project-item learningequality/7 kolibri#123 Status=Open "Reason=Copy a sibling"
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
+
+usage() {
+  echo "Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [<field>=<option>...]" >&2
+  echo "Example: gh-set-project-item learningequality/7 kolibri#123 Status=Open \"Reason=Copy a sibling\"" >&2
+  exit 1
+}
+
+[[ $# -ge 2 ]] || usage
+[[ "$1" =~ ^([^/]+)/([0-9]+)$ ]] || usage
+PROJECT_OWNER="${BASH_REMATCH[1]}"
+PROJECT_NUMBER="${BASH_REMATCH[2]}"
+ISSUE_REF="$2"
+shift 2
+for pair in "$@"; do
+  [[ "$pair" == *=* ]] || usage
+done
+
+PARSED=$(parse_issue_ref "$ISSUE_REF") || exit 1
+read -r REPO NUMBER <<< "$PARSED"
+if [[ "$REPO" == "-" ]]; then
+  REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+fi
+DISPLAY_REF="${REPO#*/}#${NUMBER}"
+
+require_triage "$REPO" "adding $DISPLAY_REF to project $PROJECT_NUMBER"
+
+FIELDS=$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json)
+
+EDITS=()
+for pair in "$@"; do
+  name="${pair%%=*}"
+  value="${pair#*=}"
+  field=$(echo "$FIELDS" | jq -c --arg name "$name" '
+    .fields[] | select(.options and (.name | ascii_downcase) == ($name | ascii_downcase))
+  ')
+  if [[ -z "$field" ]]; then
+    echo "Error: Single-select field '$name' not found in project $PROJECT_NUMBER" >&2
+    echo "Available fields:" >&2
+    echo "$FIELDS" | jq -r '.fields[] | select(.options) | .name' | sed 's/^/  - /' >&2
+    exit 1
+  fi
+  option=$(echo "$field" | jq -r --arg value "$value" '
+    .options[] | select((.name | ascii_downcase) == ($value | ascii_downcase)) | .id
+  ')
+  if [[ -z "$option" ]]; then
+    echo "Error: Option '$value' not found on field '$name'" >&2
+    echo "Available options:" >&2
+    echo "$field" | jq -r '.options[].name' | sed 's/^/  - /' >&2
+    exit 1
+  fi
+  EDITS+=("$(echo "$field" | jq -r '.id') $option $(echo "$field" | jq -r '.name')=$value")
+done
+
+PROJECT_ID=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq '.id')
+ITEM_ID=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" \
+  --url "https://github.com/$REPO/issues/$NUMBER" --format json --jq '.id')
+echo "Added $DISPLAY_REF to project $PROJECT_NUMBER"
+
+for edit in "${EDITS[@]}"; do
+  read -r field_id option_id label <<< "$edit"
+  gh project item-edit --id "$ITEM_ID" --project-id "$PROJECT_ID" \
+    --field-id "$field_id" --single-select-option-id "$option_id" > /dev/null
+  echo "Set $label"
+done

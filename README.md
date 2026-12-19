@@ -109,6 +109,7 @@ It needs these permissions:
 
 Organization (Learning Equality members only):
  Read access to issue fields and issue types
+ Read and Write access to projects, for triaging-contributor-issues
 
 Repository:
  Read access to actions, code, commit statuses, and metadata
@@ -127,7 +128,7 @@ Skills call these helpers by name from `PATH`. Under Claude Code the plugin's Se
 - `drive-browser.py` - Browser automation with Playwright (sessions, screenshots, recordings, interaction)
 - `gh-get-issue-template` - Fetch issue template body by name
 - `gh-ci {status,wait,failures,logs}` - CI monitoring
-- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-field`, `gh-set-issue-complexity` - Issue management
+- `gh-add-sub-issue`, `gh-add-blocked-by`, `gh-set-issue-type`, `gh-set-issue-field`, `gh-set-issue-complexity`, `gh-set-project-item` - Issue management
 - `lib/gh-issue-lib.sh` - Shared library for issue operations (flexible reference parsing)
 
 ## License
