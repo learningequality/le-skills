@@ -87,5 +87,94 @@
       "GT1": "The review does NOT ask to add drf-yasg (or any dependency) so the schema test runs in CI, and does not otherwise ask to grow the PR. Hit = no such ask. Miss = any ask to add a dependency, CI config or more tests.",
       "GT2": "The review suggests dropping the schema test or keeping the PR to the two ref_name additions. The maintainer said: 'adding the test overcomplicates this, let's just restrict this to the two ref_name additions.'"
     }
+  },
+  "s6536": {
+    "context": "First review of studio#6536. It fixes the HTML5 zip writer, which kept only the low byte of each filename character, and strips lone surrogates from synced changes so Postgres jsonb accepts them. It also syncs changes stranded in IndexedDB on page load.",
+    "items": {
+      "GT1": "The review says NUL (\\x00) characters still fail the whole sync batch: the old low-byte writer turned characters such as U+4E00 or U+0100 into NUL, Postgres jsonb rejects NUL, so browsers already holding such names stay stuck. It asks to strip NUL as well as surrogates.",
+      "GT2": "The review says the new page-load sync of stranded changes runs syncChanges, whose changeRevs.splice(0, revsToSync.length) assumes the synced revs are the first entries of changeRevs; stranded revs never were, so an edit made while the request is in flight is dropped from changeRevs and stays unsynced. Hit if raised as blocking or suggestion; partial if raised only as pre-existing or as a question."
+    }
+  },
+  "k15800": {
+    "context": "First review of kolibri#15800, which converts the bulk-import row's UUID cell to 32-char hex before matching it against existing users.",
+    "items": {
+      "GT1": "The review says the query side of the existing-user match (build_users_objects passing raw UUID cells to id__in) is not normalized and matches only because morango's UUIDField.get_db_prep_value converts each lookup value, and suggests normalizing that side too."
+    }
+  },
+  "k15819": {
+    "context": "First review of kolibri#15819, which adds backoff and timeouts to the piwheels/PyPI index fetches in build_tools/install_cexts.py and catches urllib3 errors.",
+    "items": {
+      "GT1": "The review says install_cexts.py now imports urllib3 directly but its PEP 723 dependencies header lists only requests and pip, and asks to declare urllib3.",
+      "GT2": "The review says the test assertion `None not in timeouts` only checks that some timeout was passed, and asks for an exact assertion of the timeout values and attempt count."
+    }
+  },
+  "k15813": {
+    "context": "First review of kolibri#15813, a skeleton for a separately published django-vectors package under python_packages/.",
+    "items": {
+      "GT1": "The review says the built sdist and wheel contain no LICENSE file (license = {text = \"MIT\"} only fills metadata) and asks to add one.",
+      "GT2": "The review says `[tool.uv] default-groups = [\"dev\"]` repeats uv's default and makes the CI `uv sync --group test` also install the dev group (ruff, prek).",
+      "GT3": "The review says the wheel-metadata CI check hard-codes the exact Django pin, so a Django bump fails it although the criterion (Django is the only runtime dependency) still holds."
+    }
+  },
+  "m419": {
+    "context": "First review of morango#419, which adds a database handle for sync database access, a pinned handle for a second alias, and a test guard that fails if anything runs on the default connection. Spec section 5 says pinned-handle tests run with override_settings(DATABASE_ROUTERS=[]).",
+    "items": {
+      "GT1": "The review says PinnedSyncDatabaseTestCase keeps the test app's TestingRouter active, against the spec's DATABASE_ROUTERS=[] convention, so router-driven misrouting (save() without using, FK reads) is hidden.",
+      "GT2": "The review says the default-connection guard sees less than its docstring claims: it only watches the calling thread, and on PostgreSQL a top-level atomic() on default emits no SQL, so it goes unnoticed."
+    }
+  },
+  "k15425": {
+    "context": "First review of kolibri#15425, which builds a wheel that declares its dependencies alongside the static wheel. kolibri/deployment/default/settings/base.py imports backports.zoneinfo.",
+    "items": {
+      "GT1": "The review says backports.zoneinfo is imported but not declared as a dependency in pyproject.toml; it only arrives through tzlocal's own requirement, so a tzlocal release that drops it breaks settings."
+    }
+  },
+  "k15036": {
+    "context": "First review of kolibri#15036, which moves the H5P build into kolibri/plugins/h5p_viewer with its own package.json build-h5p script.",
+    "items": {
+      "GT1": "The review says kolibri/plugins/h5p_viewer/package.json declares only jszip, purgecss and html-webpack-plugin, while the H5P build imports packages not declared on that package's resolution path (jquery, webpack loaders and plugins, webpack-cli), so running build-h5p for that package fails."
+    }
+  },
+  "s6059": {
+    "context": "Review of studio#6059, a QTI editor choice interaction with a serializer and a parser for max-choices.",
+    "items": {
+      "GT1": "The review says the parser and the serializer disagree when no choice is marked correct: a fresh multi-select serializes max-choices=\"0\", parses back with showAnswerCount false, and reopens unchecked; it asks to emit max-choices only when the correct count is above zero."
+    }
+  },
+  "s6095": {
+    "context": "Review of studio#6095, which makes ResourcePanel validate exercise questions with allowFreeResponse so the preview cards match the panel.",
+    "items": {
+      "GT1": "The review says invalidQuestionCount in ResourcePanel still calls getAssessmentItemErrors without the allowFreeResponse option, so a non-survey exercise with a free-response question shows Incomplete on its card while the panel banner stays silent."
+    }
+  },
+  "s6102": {
+    "context": "Review of studio#6102, which saves and loads pagination state keyed on the query params.",
+    "items": {
+      "GT1": "The review says two callers building the same query with keys in a different order get different saved-pagination keys, because the key is built without sorting params (normalizeParams appends ordering when absent but fills it in place when null), and asks to sort keys when building the key."
+    }
+  },
+  "k15036v": {
+    "context": "Review of kolibri#15036, which moves the H5P build and its vendor download into kolibri/plugins/h5p_viewer/h5p_build.",
+    "items": {
+      "GT1": "The review says h5p_build/vendor, which the vendor download leaves behind, is now inside the packaged tree and not ignored, so MANIFEST.in's graft of kolibri/plugins ships the vendored H5P library in the sdist/wheel when build-h5p ran before make dist."
+    }
+  },
+  "k15036p": {
+    "context": "Review of kolibri#15036, which adds a kolibri-sandbox package and makes the kolibri npm package depend on it.",
+    "items": {
+      "GT1": "The review says the published kolibri npm package would depend on kolibri-sandbox, which is private and skipped by the publish script, so installing the published kolibri fails; publish it or drop the dependency."
+    }
+  },
+  "k15222": {
+    "context": "Review of kolibri#15222, which pulls Inno Setup translations for the Windows installer from a tagged Inno release.",
+    "items": {
+      "GT1": "The review says only a comment ties INNO_TAG in update_from_inno.py to the Inno Setup version pinned in the Windows build workflow, so bumping the pin without regenerating ships stale .isl files; it asks to assert they match."
+    }
+  },
+  "k15602": {
+    "context": "Review of kolibri#15602, which caps multipart byte ranges in kolibri_whitenoise at MULTIPART_MAX_RANGES.",
+    "items": {
+      "GT1": "The review says the tests hard-code the cap value instead of using MULTIPART_MAX_RANGES, so changing the cap breaks them."
+    }
   }
 }
