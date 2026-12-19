@@ -6,12 +6,12 @@ import os
 import subprocess
 import sys
 
-from paths import CASES
 from paths import HERE
 from paths import WORK
+from paths import load_cases
 
 host = os.environ["AGENT_HOST"]
-cases = json.loads(CASES.read_text())
+cases = load_cases()
 for name in sys.argv[1:] or cases:
     c = cases[name]
     out = WORK / "fx" / name
