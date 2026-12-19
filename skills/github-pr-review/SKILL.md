@@ -471,6 +471,7 @@ For any failing check, investigate and add a **blocking** comment with suggested
 
 **Dependencies & Consistency:**
 - Are any dependencies missing or at wrong versions?
+- Does a config value or check repeat a value another file owns: a setting equal to the tool's default, an exact version pin copied into a check? It goes stale when the owner changes; **suggestion** to drop it or read the owner.
 - If something was refactored, were all usages updated?
 - Do API calls pass correct information?
 
