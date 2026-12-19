@@ -30,7 +30,7 @@ A decision that does not change what gets built is yours: make it, and say it in
 Ask again only when an answer opens a new decision. Otherwise:
 
 - **A small change** (one PR, and nothing left to decide after their answers): start building. Their answers are the approval.
-- **Anything larger:** say what you will build in a few lines (what changes, where, and what you are leaving out) and wait for a yes before editing anything. Work that splits into several PRs names the first and describes only that.
+- **Anything larger:** say what you will build in a few lines (what changes, where, and what you are leaving out) and wait for a yes before editing anything.
 
 Either way their answers are the plan: no written design, no `writing-plans` and no task breakdown to confirm, unless they ask for one.
 
