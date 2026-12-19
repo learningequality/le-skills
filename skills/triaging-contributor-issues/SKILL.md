@@ -49,7 +49,7 @@ Run validating-an-issue on each candidate. Its Scope check decides whether the i
 
 Then the track:
 
-- **Neither track:** security (an advisory, never a public issue). Work that needs close reading of a spec, a custom lint rule, i18n or RTL experience, or data or accounts contributors cannot get, unless the issue carries what that work needs.
+- **Neither track:** security (an advisory, never a public issue). An issue waiting on a maintainer's decision. Work that needs close reading of a spec, a custom lint rule, i18n or RTL experience, or data or accounts contributors cannot get, unless the issue carries what that work needs.
 - **Not GFI:** a new or changed user-visible string.
 - rtibblesbot does not start a blocked issue, so an issue overlapping its open pull requests can still be assigned to it, blocked by the issues those pull requests close.
 
