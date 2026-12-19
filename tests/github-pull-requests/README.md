@@ -1,5 +1,26 @@
 # Pull request replays
 
+## 2026-12 flags checked outside the drafting session
+
+The drafting session passed its own check 5 on every flag the author later asked to have closed, twice after check 5 shipped (coding-agent#1835's drafted body, le-skills#196). Positives are flags the author objected to in a session; negatives are flags in merged bodies he did not object to. A fresh `claude -p --model opus` got the body, the diff as of PR creation, one bullet, and check 5 with its flags paragraph verbatim; 5 reps per bullet:
+
+| Bullet | Kind | Author | Fresh check |
+|---|---|---|---|
+| le-skills#196 gains may not hold on other PRs | risk | close it | 5/5 hit |
+| coding-agent#1835 empty-body gh errors transient agent-wide | risk | close it | 5/5 hit |
+| le-skills#156 `BROWSER_RELEASES` needs a row per release | risk | close it | 5/5 hit |
+| le-skills#156 extra `Browser:` line shifts parsers | choice | close it | 5/5 hit |
+| coding-agent#1775 paused tasks count nothing | choice | close it | 5/5 hit |
+| coding-agent#1733 keep three `expects_marker` asserts? | choice | close it | 5/5 hit |
+| coding-agent#1736 serve port for every session? | choice | close it | 5/5 hit |
+| le-skills#193 microphone not run on real hardware | risk | kept | 4/5 pass |
+| kolibri#16163 low-memory Android untested | risk | kept | 3/5 pass |
+| kolibri#15918 GCS storage not run on a real bucket | risk | kept | 0/5 pass |
+| le-skills#184 upload needs GHAS while private | risk | kept | 0/5 pass |
+
+- The two 0/5 bullets give neither reason, and the check names a fix on the branch for each (a settings test; skipping the upload while private), so they fail check 5 as written.
+- With the skill as system prompt and a drafted body to check, 5/5 runs dispatched the subagent and reported its hit.
+
 ## 2026-12 Summary as bullets
 
 On studio#6536 the author split the drafted Summary paragraph into bullets by hand. The contract asked for "<=4 sentences" and its example was a paragraph; both are now bullets.
