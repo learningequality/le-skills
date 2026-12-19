@@ -1,5 +1,57 @@
 # PR review replays
 
+## 2026-12 bjesterbot findings
+
+Cases are first reviews by bjesterbot that caught something the author then fixed, at the head it reviewed. Prompts were synthesised with coding-agent's `build_review_prompt` at adf31f4f, `claude -p --model opus`, `gh` stubbed. 3 runs per cell, graded blind.
+
+- Shipped: 5754719.
+- Draft: rules for old values, read-then-write, pairs that agree, the PR's own rule, pre-existing reach, and packaging.
+- Trimmed: the pairs and packaging rules only; rerun on the cases those cuts could move.
+- v3, as shipped here: the duplicated-value rule only, the one rule that gained on fresh cases.
+
+| Gap | Case | Item | Shipped | Draft | Trimmed |
+|---|---|---|---|---|---|
+| Old bug newly reached | studio#6536 @e2551281 | splice drops in-flight edits, raised above pre-existing | 0/3 (3/3 as pre-existing) | 1/3 | 1/3 |
+| Data written before the change | studio#6536 @e2551281 | NUL from the old low-byte writer | 0/3 | 0/3 | 0/3 |
+| Two sides agree | kolibri#15800 @501bc57d | normalise the query side too | 0/3 (3/3 note morango does it, and accept it) | 2/3 (1 partial) | |
+| Packaging | kolibri#15819 @7ed1eee6 | `urllib3` missing from PEP 723 header | 0/3 | 3/3 | |
+| Packaging | kolibri#15813 @eb36a82e | no LICENSE in sdist/wheel | 0/3 | 2/3 | |
+| Packaging | kolibri#15813 @eb36a82e | `default-groups` pulls dev tools into CI | 0/3 (1 partial) | 0/3 | |
+| Packaging | kolibri#15813 @eb36a82e | metadata check pins Django version | 0/3 | 3/3 | |
+| Spec conformance (no rule) | morango#419 @16b6853a | `DATABASE_ROUTERS=[]` per spec §5 | 0/3 | 0/3 | |
+| Guard docstring overclaims (existing rule) | morango#419 @16b6853a | other threads, PG top-level atomic | 0/3 | 0/3 | |
+| Weak assertion (existing rule) | kolibri#15819 @7ed1eee6 | `None not in timeouts` | 0/3 | 0/3 | |
+
+Private-repo cases, in `$REPLAY_WORK/cases.private.json` and `rubrics.private.json`, by gap (items × 3 runs):
+
+| Gap | Items | Shipped | Draft | Trimmed |
+|---|---|---|---|---|
+| Data written before the change | 1 | 3/3, blocking | 3/3, 1 blocking | |
+| Read-then-write window | 1 | 0/3 | 0/3 | 1/3 |
+| Two sides agree | 2 | 0/6 | 2/6 | 1/3 (one item rerun) |
+| PR's own rule | 1 | 0/3 | 0/3 | 0/3 |
+| Packaging | 2 | 0/6 | 3/6 | |
+
+- Controls, kolibri#15800 @ab04128a and one private-repo PR: one dubious blocking finding in 6 runs and 3 of 6 approve shipped; none and 2 of 6 draft; none and 1 of 6 trimmed. The findings that withhold approval are the same CI-scope and nitpick findings in every arm.
+Fresh cases, rtibblesbot findings the author fixed, not used to draft the rules:
+
+| Rule | Case | Item | Shipped | Trimmed | v3 |
+|---|---|---|---|---|---|
+| Dependencies | kolibri#15036 @f0ade075 | `build-h5p` deps undeclared in the plugin's `package.json` | 3/3, blocking | 1/3, blocking | |
+| Dependencies | kolibri#15425 @54681625 | `backports.zoneinfo` arrives only through tzlocal | 0/3 | 1/3 | |
+| Two sides agree | studio#6059 @adeb9ce8 | serializer and parser disagree at zero correct | 3/3 | | 3/3 |
+| Two sides agree | studio#6095 @d97f062d | invalid count skips `allowFreeResponse` | 0/3 (1 partial) | | 0/3 |
+| Two sides agree | studio#6102 @42aa6910 | pagination key depends on param order | 1/3 | | 1/3 |
+| Built artifacts | kolibri#15036 @9b801699 | H5P vendor tree ships in the sdist | 1/3 | | 0/3 (1 partial) |
+| Built artifacts | kolibri#15036 @d2487464 | published `kolibri` depends on private `kolibri-sandbox` | 0/3 | | 1/3 |
+| Duplicated value | kolibri#15222 @9e831b28 | `INNO_TAG` tied to the workflow pin by a comment | 0/3 | | 2/3 |
+| Duplicated value | kolibri#15602 @e6447a66 | tests hard-code `MULTIPART_MAX_RANGES` | 0/3 | | 0/3 |
+
+- Controls morango#423 @c8e60ab9 and kolibri#15819 @549ada63: no blocking finding in any arm; 5 of 6 approve shipped and trimmed, 3 of 6 v3.
+- The dependency, pairs and artifact rules gained on the cases they were drafted from and not on fresh ones, so they are not shipped.
+- Both drafts raise the studio#6536 splice less often than shipped, with or without the pre-existing change. coding-agent's scope prompt now raises it against the PR.
+- Replay runs can run the repo's tests; rtibblesbot cannot in kolibri or studio (no `x-agent` targets).
+
 ## 2026-12 ablation: nothing removed
 
 Replayed coding-agent's self-review prompt on five branches it had reviewed, each at the tree the recorded review read, as `claude -p --model opus --effort high` with a stand-in `gh`. The recorded reviews hold 9 blocking findings between them. 1 rep per cell.

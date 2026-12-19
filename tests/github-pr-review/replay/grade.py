@@ -9,13 +9,13 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import RUBRICS
 from paths import WORK
+from paths import load_rubrics
 
 batch, runs = sys.argv[1], sys.argv[2:]
 G = WORK / "grades" / batch
 G.mkdir(parents=True, exist_ok=True)
-rubrics = json.loads(RUBRICS.read_text())
+rubrics = load_rubrics()
 mapping = json.loads((G / "map.json").read_text()) if (G / "map.json").exists() else {}
 random.shuffle(runs)
 

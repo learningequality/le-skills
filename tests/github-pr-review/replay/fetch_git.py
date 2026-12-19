@@ -9,11 +9,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from paths import CASES
 from paths import WORK
+from paths import load_cases
+from paths import save_cases
 
 CLONES = Path(os.environ.get("REPLAY_CLONES", Path.home() / "github"))
-cases = json.loads(CASES.read_text())
+cases = load_cases()
 
 
 def git(repo, *args):
@@ -63,4 +64,4 @@ for name in sys.argv[1:] or cases:
     )
     c.update(base_branch=base, base_tip=tip)
     print(name, base, tip[:10], flush=True)
-    CASES.write_text("{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in cases.items()) + "\n}\n")
+    save_cases(cases)

@@ -8,10 +8,13 @@ PLUG="$W/arms/$ARM"
 ID="$CASE-$ARM-$REP"
 RUN="$W/wt/$ID"
 OUT="$W/out/$ID"
-REPO=$(jq -r ".\"$CASE\".repo" "$D/cases.json")
-BASE=$(jq -r ".\"$CASE\".base_branch" "$D/cases.json")
-TIP=$(jq -r ".\"$CASE\".base_tip" "$D/cases.json")
-HEAD=$(jq -r ".\"$CASE\".head_full" "$D/cases.json")
+PRIV="$W/cases.private.json"
+[ -f "$PRIV" ] || PRIV=/dev/null
+c() { jq -rs ".[0] + (.[1] // {}) | .\"$CASE\"$1" "$D/cases.json" "$PRIV"; }
+REPO=$(c .repo)
+BASE=$(c .base_branch)
+TIP=$(c .base_tip)
+HEAD=$(c .head_full)
 rm -rf "$RUN" "$OUT"
 mkdir -p "$OUT" "$RUN"
 cd "$RUN" || exit 1
@@ -24,7 +27,7 @@ git checkout -q --detach "$HEAD"
 mkdir -p .reviews
 echo ".reviews/" >> .git/info/exclude
 export PATH="$D/stub:$PATH" GIT_TERMINAL_PROMPT=0
-for KIND in $(jq -r ".\"$CASE\".sessions | keys[]" "$D/cases.json"); do
+for KIND in $(c '.sessions | keys[]'); do
   python3 "$D/build_prompt.py" "$CASE" "$KIND" "$PLUG" "$RUN" > "$OUT/$KIND.prompt.txt" || exit 1
   claude -p --model opus \
     --setting-sources project,local \

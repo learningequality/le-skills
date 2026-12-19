@@ -8,8 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from paths import CASES
 from paths import WORK
+from paths import load_cases
 
 sys.path.insert(0, os.environ.get("CODING_AGENT", str(Path.home() / "github" / "coding-agent")))
 from github_agent.prompts import SECURITY_DISCLAIMER  # noqa: E402
@@ -17,7 +17,7 @@ from github_agent.review_classify import test_lens_applies  # noqa: E402
 from github_agent.tasks.review_prompts import build_review_prompt  # noqa: E402
 
 CWD = "/SYNTH/RUN"
-cases = json.loads(CASES.read_text())
+cases = load_cases()
 
 
 def sh(*cmd):
