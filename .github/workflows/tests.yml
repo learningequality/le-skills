@@ -34,6 +34,9 @@ jobs:
             | tar -xz -C "$RUNNER_TEMP/git-absorb"
           sudo install "$(find "$RUNNER_TEMP/git-absorb" -type f -name git-absorb)" /usr/local/bin/git-absorb
 
+      - name: Install worktrunk
+        run: uv tool install worktrunk==0.83.0
+
       - name: Python tests
         run: >
           uv run --no-project --python 3.12
