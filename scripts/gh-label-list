@@ -4,4 +4,4 @@
 
 set -uo pipefail
 
-gh label list ${1:+--repo "$1"} --sort name 2>/dev/null || echo "Could not fetch labels."
+gh label list ${1:+--repo "$1"} --sort name --limit 1000 2>/dev/null || echo "Could not fetch labels."
