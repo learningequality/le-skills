@@ -1,5 +1,5 @@
 #:schema https://worktrunk.dev/schema/user-config.json
-worktree-path = "{{ repo_path }}/../{{ branch | sanitize }}"
+worktree-path = "{% if repo_path is endingwith('/.bare') %}{{ repo_path }}/../{{ branch | sanitize }}{% else %}{{ repo_path }}.{{ branch | sanitize }}{% endif %}"
 
 [[projects."github.com/*/kolibri".post-start]]
 deps = "uv sync --group dev --all-packages -q && pnpm install --silent && prek install"
