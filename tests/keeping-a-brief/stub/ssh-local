@@ -1,0 +1,4 @@
+#!/bin/sh
+# Serves git@github.com:<owner>/<repo>.git from $FIXTURE_REMOTES/<owner>/<repo>.git.
+while [ "$#" -gt 1 ]; do shift; done
+cd "$FIXTURE_REMOTES" && exec sh -c "$1"

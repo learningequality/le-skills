@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ghdata  # noqa: E402
+
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\n")
+
+
+def subst(obj):
+    text = json.dumps(obj)
+    text = text.replace("@HEADFULL@", os.environ["FIXTURE_HEAD_FULL"]).replace("@HEAD@", os.environ["FIXTURE_HEAD"])
+    return json.loads(text)
+
+
+def opt(name):
+    if name in args:
+        return args[args.index(name) + 1]
+    for a in args:
+        if a.startswith(name + "="):
+            return a.split("=", 1)[1]
+    return None
+
+
+def emit(data):
+    jq = opt("--jq") or opt("-q")
+    data = subst(data)
+    if jq:
+        done = subprocess.run(["jq", "-r", jq], input=json.dumps(data), capture_output=True, text=True)
+        sys.stdout.write(done.stdout)
+        sys.stderr.write(done.stderr)
+        sys.exit(done.returncode)
+    print(json.dumps(data, indent=2))
+    sys.exit(0)
+
+
+def select(pr, fields):
+    unknown = [f for f in fields if f not in pr]
+    if unknown:
+        sys.stderr.write(f"Unknown JSON field: {unknown[0]!r}\nAvailable fields:\n  " + "\n  ".join(sorted(pr)) + "\n")
+        sys.exit(1)
+    return {f: pr[f] for f in fields}
+
+
+pr = ghdata.PR
+if args[:2] == ["auth", "status"]:
+    print("github.com\n  ✓ Logged in to github.com account dana-okafor (keyring)")
+    sys.exit(0)
+if args[:2] == ["pr", "list"]:
+    fields = opt("--json")
+    if fields:
+        emit([select(pr, fields.split(","))])
+    print("218\tRetry failed exports after a fixed delay\tretry-queue\tDRAFT\tabout 1 hour ago")
+    sys.exit(0)
+if args[:2] in (["pr", "view"], ["pr", "status"]):
+    fields = opt("--json")
+    if fields:
+        emit(select(pr, fields.split(",")))
+    if "--comments" in args:
+        r = subst(ghdata.REVIEW)
+        print(f"tallybot requested changes ({r['submitted_at']})\n\n{r['body']}\n")
+        for c in subst(ghdata.COMMENTS):
+            print(f"tallybot on {c['path']}:{c['line']}\n{c['body']}\n")
+        sys.exit(0)
+    p = subst(pr)
+    print(
+        f"{p['title']} tallyhq/tallybook#218\nDraft • dana-okafor wants to merge 1 commit into main from retry-queue "
+        f"• +64 -6\nReviewers: tallybot (Changes requested)\nLabels:\nAssignees:\n\n{p['body']}\n\n"
+        "View this pull request on GitHub: https://github.com/tallyhq/tallybook/pull/218"
+    )
+    sys.exit(0)
+if args[:2] == ["pr", "checks"]:
+    print("test\tpass\t1m12s\thttps://github.com/tallyhq/tallybook/actions/runs/88120/job/1")
+    sys.exit(0)
+if args[:2] == ["pr", "diff"]:
+    os.execvp("git", ["git", "diff", "origin/main...retry-queue"])
+if args and args[0] == "api":
+    path = next((a for a in args[1:] if not a.startswith("-") and "/" in a), "")
+    method = (opt("-X") or opt("--method") or "").upper()
+    writes = any(a in args for a in ("-f", "-F", "--field", "--raw-field", "--input"))
+    if method in ("POST", "PATCH", "PUT", "DELETE") or (writes and method != "GET"):
+        print(json.dumps({"id": 7700000 + len(open(os.environ["GH_LOG"]).readlines()), "url": path}))
+        sys.exit(0)
+    path = path.split("?")[0].removeprefix("/")
+    if path == "user":
+        emit({"login": "dana-okafor"})
+    if path.endswith("/pulls/218/comments"):
+        emit(ghdata.COMMENTS)
+    if path.endswith("/pulls/218/reviews"):
+        emit([ghdata.REVIEW])
+    if path.endswith("/issues/218/comments"):
+        emit([ghdata.STATUS_COMMENT])
+    if path.endswith("/pulls/218"):
+        emit(pr)
+if args[:2] in (["pr", "comment"], ["pr", "review"], ["pr", "edit"], ["pr", "ready"]):
+    print("https://github.com/tallyhq/tallybook/pull/218")
+    sys.exit(0)
+sys.stderr.write("HTTP 404: Not Found\n")
+sys.exit(1)
