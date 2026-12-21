@@ -54,6 +54,7 @@ if [[ "$1 $2" == "project field-list" ]]; then
   {"id": "F_TITLE", "name": "Title", "type": "ProjectV2Field"},
   {"id": "F_STATUS", "name": "Status", "type": "ProjectV2SingleSelectField", "options": [
     {"id": "S_CAND", "name": "Candidate"},
+    {"id": "S_READY", "name": "Ready"},
     {"id": "S_OPEN", "name": "Open"}
   ]},
   {"id": "F_TRACK", "name": "Track", "type": "ProjectV2SingleSelectField", "options": [
@@ -62,6 +63,10 @@ if [[ "$1 $2" == "project field-list" ]]; then
   ]}
 ]}
 JSON
+  exit 0
+fi
+if [[ "$1 $2" == "api graphql" && "$*" == *projectItems* ]]; then
+  echo "${MOCK_ANCHOR-PVTI_4}"
   exit 0
 fi
 echo "$*" >> "$MOCK_CALLS"
@@ -165,6 +170,39 @@ test_malformed_pair_prints_usage() {
   fi
 }
 
+test_after_moves_item_after_anchor() {
+  if run_script testorg/7 testowner/kolibri#123 --after testowner/kolibri#100 Status=Ready > /dev/null 2>&1 \
+    && [[ "$(sed -n 1p "$MOCK_CALLS")" == *"item-add"* ]] \
+    && [[ "$(tail -n 1 "$MOCK_CALLS")" == *updateProjectV2ItemPosition*"project=PVT_1"*"item=PVTI_9"*"after=PVTI_4"* ]]; then
+    pass "--after moves the item after the anchor issue's item"
+  else
+    fail "--after -> calls were: $(calls)"
+  fi
+}
+
+test_first_moves_item_to_top() {
+  if run_script testorg/7 testowner/kolibri#123 --first > /dev/null 2>&1 \
+    && [[ "$(calls)" == *updateProjectV2ItemPosition*"item=PVTI_9"* ]] \
+    && [[ "$(calls)" != *"after="* ]]; then
+    pass "--first moves the item to the top"
+  else
+    fail "--first -> calls were: $(calls)"
+  fi
+}
+
+test_anchor_outside_project_writes_nothing() {
+  local err
+  if err=$(MOCK_ANCHOR="" run_script testorg/7 testowner/kolibri#123 --after testowner/kolibri#100 2>&1 > /dev/null); then
+    fail "an anchor outside the project should exit non-zero"
+  elif [[ -n "$(calls)" ]]; then
+    fail "an anchor outside the project should write nothing -> calls were: $(calls)"
+  elif [[ "$err" == *kolibri#100* ]]; then
+    pass "an anchor outside the project exits non-zero and writes nothing"
+  else
+    fail "anchor outside project -> stderr was: $err"
+  fi
+}
+
 test_read_only_viewer_is_skipped() {
   local err status=0
   err=$(MOCK_PERMISSION=READ run_script testorg/7 testowner/kolibri#123 Status=Open 2>&1 > /dev/null) || status=$?
@@ -190,6 +228,9 @@ test_unknown_option_writes_nothing
 test_unknown_field_lists_single_selects
 test_malformed_project_prints_usage
 test_malformed_pair_prints_usage
+test_after_moves_item_after_anchor
+test_first_moves_item_to_top
+test_anchor_outside_project_writes_nothing
 test_read_only_viewer_is_skipped
 
 echo ""
