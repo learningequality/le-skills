@@ -15,6 +15,7 @@ Read-only triage of the `learningequality` Sentry org over the REST API. Finding
   - Yes: they create one at https://sentry.io/settings/account/api/auth-tokens/, export it, and restart the session.
   - No, or the API answers 401 or 403: skip every Sentry call. Work from what the GitHub issue quotes (short IDs, stack traces, messages) and the code, and list the Sentry figures a maintainer would need to supply (events, users, environments, release).
 - Every call is `curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" "https://sentry.io/api/0/<path>" --data-urlencode "<param>" ... | jq`. Below, `GET <path>` plus params means that command. `field=`, `project=` and `environment=` repeat, once per value.
+- Discover is `organizations/learningequality/events/` and `events-stats/`, always with `dataset=errors`; without it Sentry rejects the call.
 - Discover returns at most `per_page=100` rows; more exist when the `Link` response header (`curl -i`) has `rel="next"; results="true"`; fetch them with that entry's `cursor=`.
 - Event data covers ~90 days. An issue's `firstSeen` can be years older.
 - Source not checked out: `gh api 'repos/learningequality/<repo>/contents/<path>?ref=<sha>' --jq .content | base64 -d`.
@@ -25,7 +26,7 @@ Read-only triage of the `learningequality` Sentry org over the REST API. Finding
 2. Production is every environment whose name doesn't contain `dev`, `unstable`, `hotfixes`, `staging` or `ephemeral`. Every production query carries this filter, which also drops events with no environment tag:
 
    ```
-   query=!event.type:transaction !environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*
+   query=!environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*
    ```
 
 3. Add `field=environment` to any Discover query to see where events come from. Ask the user whether an environment counts only when a finding appears in one production environment and no other.
@@ -41,8 +42,8 @@ Use Discover. The issues endpoint's `count`, `userCount` and `sort=freq` ignore 
 ```bash
 curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
   "https://sentry.io/api/0/organizations/learningequality/events/" \
-  --data-urlencode project=<id> --data-urlencode statsPeriod=14d \
-  --data-urlencode 'query=!event.type:transaction !environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*' \
+  --data-urlencode dataset=errors --data-urlencode project=<id> --data-urlencode statsPeriod=14d \
+  --data-urlencode 'query=!environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*' \
   --data-urlencode field=issue --data-urlencode 'field=any(title)' --data-urlencode 'field=count()' \
   --data-urlencode 'field=count_unique(user)' --data-urlencode 'field=count_unique(title)' \
   --data-urlencode 'sort=-count()' --data-urlencode per_page=25 \
@@ -50,7 +51,7 @@ curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
 ```
 
 - Rows carry the short ID (`issue`) and group id (`issue.id`).
-- `!event.type:transaction`, not `event.type:error`: the latter drops `logging.error` message events.
+- Don't add `event.type:error`: it drops `logging.error` message events.
 - `field=title` would split each issue into one row per title; `any(title)` doesn't.
 - `sort=-count_unique(user)` for users affected. If the question could mean either, report both orders where their top entries differ (one user can produce the most events).
 - `count_unique(title)` above 1: `any(title)` may not describe most events. Split (step 5) before quoting the title or diagnosing.
@@ -69,8 +70,8 @@ jq -rn --arg p <PREFIX> \
   --slurpfile gh <(gh issue list -R learningequality/<repo> --state all --limit 10000 --json number,state,title,body) \
   --slurpfile fire <(for c in 0:0:0 0:100:0 0:200:0; do curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
     "https://sentry.io/api/0/organizations/learningequality/events/" \
-    --data-urlencode project=<id> --data-urlencode statsPeriod=90d \
-    --data-urlencode 'query=!event.type:transaction !environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*' \
+    --data-urlencode dataset=errors --data-urlencode project=<id> --data-urlencode statsPeriod=90d \
+    --data-urlencode 'query=!environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral*' \
     --data-urlencode field=issue --data-urlencode 'field=count()' \
     --data-urlencode 'field=count_unique(user)' --data-urlencode 'field=max(timestamp)' \
     --data-urlencode sort=-issue.id --data-urlencode per_page=100 --data-urlencode cursor=$c; done) '
@@ -140,9 +141,9 @@ For a release:
    ```bash
    curl -sSG -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
      "https://sentry.io/api/0/organizations/learningequality/events-stats/" \
-     --data-urlencode project=<id> --data-urlencode statsPeriod=30d \
+     --data-urlencode dataset=errors --data-urlencode project=<id> --data-urlencode statsPeriod=30d \
      --data-urlencode interval=1d --data-urlencode 'yAxis=count()' \
-     --data-urlencode 'query=!event.type:transaction !environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral* issue:<SHORT-ID>' \
+     --data-urlencode 'query=!environment:*dev* !environment:*unstable* !environment:*hotfixes* !environment:*staging* !environment:*ephemeral* issue:<SHORT-ID>' \
    | jq -r '.data[] | [(.[0] | todate[:10]), .[1][0].count] | @tsv'
    ```
 
