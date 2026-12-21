@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Adds an issue to a GitHub project and sets its single-select fields
-# Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [<field>=<option>...]
+# Adds an issue to a GitHub project, sets its single-select fields, and optionally moves it
+# Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [--first | --after <issue-ref>] [<field>=<option>...]
 #
 # Issue reference formats:
 #   123 or #123           - current repo
 #   repo#123              - same org, different repo
 #   owner/repo#123        - fully qualified
 #
-# Example: gh-set-project-item learningequality/7 kolibri#123 Status=Open "Reason=Copy a sibling"
+# Example: gh-set-project-item learningequality/7 kolibri#123 --after kolibri#100 Status=Ready Track=GFI
 
 set -euo pipefail
 
@@ -15,9 +15,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/gh-issue-lib.sh"
 
 usage() {
-  echo "Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [<field>=<option>...]" >&2
-  echo "Example: gh-set-project-item learningequality/7 kolibri#123 Status=Open \"Reason=Copy a sibling\"" >&2
+  echo "Usage: gh-set-project-item <owner>/<project-number> <issue-ref> [--first | --after <issue-ref>] [<field>=<option>...]" >&2
+  echo "Example: gh-set-project-item learningequality/7 kolibri#123 --after kolibri#100 Status=Ready Track=GFI" >&2
   exit 1
+}
+
+resolve_repo() {
+  local parsed repo number
+  parsed=$(parse_issue_ref "$1") || exit 1
+  read -r repo number <<< "$parsed"
+  if [[ "$repo" == "-" ]]; then
+    repo=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+  fi
+  echo "$repo" "$number"
 }
 
 [[ $# -ge 2 ]] || usage
@@ -26,15 +36,21 @@ PROJECT_OWNER="${BASH_REMATCH[1]}"
 PROJECT_NUMBER="${BASH_REMATCH[2]}"
 ISSUE_REF="$2"
 shift 2
-for pair in "$@"; do
-  [[ "$pair" == *=* ]] || usage
+
+MOVE=""
+ANCHOR_REF=""
+PAIRS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --first) MOVE=first; shift ;;
+    --after) [[ $# -ge 2 ]] || usage; MOVE=after; ANCHOR_REF="$2"; shift 2 ;;
+    *=*) PAIRS+=("$1"); shift ;;
+    *) usage ;;
+  esac
 done
 
-PARSED=$(parse_issue_ref "$ISSUE_REF") || exit 1
-read -r REPO NUMBER <<< "$PARSED"
-if [[ "$REPO" == "-" ]]; then
-  REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
-fi
+RESOLVED=$(resolve_repo "$ISSUE_REF")
+read -r REPO NUMBER <<< "$RESOLVED"
 DISPLAY_REF="${REPO#*/}#${NUMBER}"
 
 require_triage "$REPO" "adding $DISPLAY_REF to project $PROJECT_NUMBER"
@@ -42,7 +58,7 @@ require_triage "$REPO" "adding $DISPLAY_REF to project $PROJECT_NUMBER"
 FIELDS=$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json)
 
 EDITS=()
-for pair in "$@"; do
+for pair in ${PAIRS[@]+"${PAIRS[@]}"}; do
   name="${pair%%=*}"
   value="${pair#*=}"
   field=$(echo "$FIELDS" | jq -c --arg name "$name" '
@@ -67,6 +83,23 @@ for pair in "$@"; do
 done
 
 PROJECT_ID=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq '.id')
+
+ANCHOR_ID=""
+if [[ "$MOVE" == after ]]; then
+  RESOLVED=$(resolve_repo "$ANCHOR_REF")
+  read -r ANCHOR_REPO ANCHOR_NUMBER <<< "$RESOLVED"
+  ANCHOR_ID=$(gh api graphql \
+    -f query='query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { issue(number: $number) {
+        projectItems(first: 100) { nodes { id project { id } } } } } }' \
+    -f owner="${ANCHOR_REPO%%/*}" -f name="${ANCHOR_REPO#*/}" -F number="$ANCHOR_NUMBER" \
+    --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$PROJECT_ID\") | .id")
+  if [[ -z "$ANCHOR_ID" ]]; then
+    echo "Error: ${ANCHOR_REPO#*/}#${ANCHOR_NUMBER} is not in project $PROJECT_NUMBER" >&2
+    exit 1
+  fi
+fi
+
 ITEM_ID=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" \
   --url "https://github.com/$REPO/issues/$NUMBER" --format json --jq '.id')
 echo "Added $DISPLAY_REF to project $PROJECT_NUMBER"
@@ -77,3 +110,17 @@ for edit in "${EDITS[@]}"; do
     --field-id "$field_id" --single-select-option-id "$option_id" > /dev/null
   echo "Set $label"
 done
+
+if [[ -n "$MOVE" ]]; then
+  AFTER_ARGS=()
+  [[ -n "$ANCHOR_ID" ]] && AFTER_ARGS=(-f after="$ANCHOR_ID")
+  gh api graphql \
+    -f query='mutation($project: ID!, $item: ID!, $after: ID) {
+      updateProjectV2ItemPosition(input: {projectId: $project, itemId: $item, afterId: $after}) { clientMutationId } }' \
+    -f project="$PROJECT_ID" -f item="$ITEM_ID" ${AFTER_ARGS[@]+"${AFTER_ARGS[@]}"} > /dev/null
+  if [[ "$MOVE" == after ]]; then
+    echo "Moved $DISPLAY_REF after ${ANCHOR_REPO#*/}#${ANCHOR_NUMBER}"
+  else
+    echo "Moved $DISPLAY_REF to the top"
+  fi
+fi
