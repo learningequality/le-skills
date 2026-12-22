@@ -513,10 +513,11 @@ class TestBrowserStackServer:
         driver.find_elements.assert_called_once_with("css selector", "#save")
         driver.find_elements.return_value[0].click.assert_called_once()
 
-    def test_missing_element_errors_after_timeout(self, server, driver, monkeypatch):
-        monkeypatch.setattr(mod, "FIND_TIMEOUT", 0)
+    @pytest.mark.parametrize("command, args", [("click", {}), ("fill", {"value": "x"})])
+    def test_missing_element_errors_after_timeout(self, server, driver, command, args):
         driver.find_elements.return_value = []
-        assert server.dispatch("click", {"selector": "#save"}) == {"error": "No element matches '#save' after 0s"}
+        result = server.dispatch(command, {"selector": "#save", "timeout": 0, **args})
+        assert result == {"error": "No element matches '#save' after 0 ms"}
 
     def test_playwright_selector_is_rejected(self, server):
         assert "CSS selectors only" in server.dispatch("click", {"selector": "text=Save"})["error"]

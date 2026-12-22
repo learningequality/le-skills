@@ -78,7 +78,9 @@ Use `drive-browser.py <command> --help` for detailed options on any subcommand.
 - **open** to a URL that matches the current one up to its `#fragment` does not reload: DOM edits and app state survive. Use **reload**.
 - **auth** cookies persist for the session's lifetime. It waits up to 10 s for each field, errors naming one it cannot find, and errors when the sign-in form is still shown after submitting.
 - **a11y** `--level` filters by WCAG conformance (default: `AA`). `--severity` sets minimum threshold (default: `moderate`). Order: critical > serious > moderate > minor. Best-practice rules (no WCAG tags) excluded in compact mode.
-- **wait** supports `--hidden` to wait for an element to disappear (e.g., a loading spinner).
+- **wait** returns once any match is visible, or with `--hidden` once none is (e.g., a loading spinner). It waits up to 30 s.
+- **click**, **fill**, **hover** and **tap** wait up to 5 s for their selector; `--timeout MS` changes it.
+- A selector command that fails prints the whole page snapshot after the error, whatever `--snapshot` or `--scope` says. Take the next selector from it. BrowserStack sessions print the error alone.
 - **batch** supports `wait <ms>` delays between steps, `#` comments, quoted strings. Example: `click .btn` / `wait 500` / `screenshot --output result.png`. Output is JSONL.
 - **start-recording** and **stop-recording** re-open the page: cookies, `localStorage` and `sessionStorage` carry over; DOM state, form input, open popovers and focus do not. Start recording before building the state to show.
 - **stop-recording** cuts every stretch without visual change to 5 s and prints `seconds` and `recorded_seconds`. A focused text field's blinking caret counts as change. It uses `ffmpeg` on PATH, else fetches `imageio-ffmpeg` (65 MB, once); without either it keeps the raw video and prints a `warning`. `--raw` keeps it uncut, so its times match the wall clock from `video_started` (epoch ms).
@@ -280,8 +282,8 @@ Use the snapshot to navigate to the target pages — each interaction command pr
 
 - **Prefer text-based selectors** from the snapshot like `text="Edit"` or `text="Channels"` — these are readable, resilient, and match the exact label
 - **Fall back to source code** if the snapshot is insufficient (e.g., elements without labels)
-- **Take selectors from the snapshot, never from screenshot text.** Text selectors match DOM text, which CSS `text-transform` does not change: a KDS button reading `GENERATE` holds `Generate`, so `button:text-is('GENERATE')` times out.
-- `:has-text('X')` and unquoted `text=X` match any element containing `X`, ignoring case: `button:has-text('Generate')` can pick `GENERATE LOG`. Use `:text-is('X')` or `text="X"` for an exact label.
+- **Take selectors from the snapshot, never from screenshot text.** Text selectors match DOM text, which CSS `text-transform` does not change: a KDS button reading `GENERATE` holds `Generate`, so `text="GENERATE"` times out.
+- `:has-text('X')` and unquoted `text=X` match any element containing `X`, ignoring case: `button:has-text('Generate')` can pick `GENERATE LOG`. Use `text="X"` for an exact label. `button:text-is('X')` never matches a KDS button, whose label sits in an inner `<span>`.
 
 ### Record-then-replay (agent-human collaboration)
 
@@ -431,7 +433,7 @@ The `creating-pull-requests` skill should:
 | "Playwright not found" | Should not happen — Chromium is auto-installed. Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` |
 | "Connection refused" | Dev server not running on specified port |
 | "Navigation timeout" | Page slow to load, increase timeout or check URL |
-| "Element not found" | Selector incorrect, inspect page to verify |
+| "Timeout 5000ms exceeded" on a selector | Take the selector from the snapshot printed under the error |
 | "Session already running" | Run `stop` first, or use a different `--session` ID |
 | "Daemon not responding" | Check `~/.drive-browser/sessions/<worktree>-<hash>/ID/daemon.log` for errors |
 | Navigation timeout on loaded page | Page has persistent connections (WebSocket, long-polling). Use `--no-wait-for-idle`: `open --session ID URL --no-wait-for-idle` |
