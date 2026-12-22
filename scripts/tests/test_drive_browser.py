@@ -1115,6 +1115,18 @@ class TestSendCommand:
         # State should be cleaned up
         assert mod._load_state("dead") is None
 
+    def test_error_prints_its_snapshot_on_stderr(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(mod, "SESSIONS_DIR", tmp_path / "sessions")
+        mod._save_state("s", os.getpid(), 19999)
+        reply = {"error": "Timeout 5000ms exceeded", "focus": "none", "snapshot": '[button] "Save" -> #save'}
+        monkeypatch.setattr(mod.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(reply).encode()))
+        with pytest.raises(SystemExit) as exc_info:
+            mod._send_command("s", "click", selector="#gone")
+        assert exc_info.value.code == 1
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert err.splitlines() == ["Error: Timeout 5000ms exceeded", "focus: none", '[button] "Save" -> #save']
+
 
 class TestSessionCommands:
     """Test server dispatch methods for all session commands."""
@@ -1160,20 +1172,20 @@ class TestSessionCommands:
         """click with native=True should use Playwright's native click."""
         server, page, *_ = self._make_server()
         result = server.dispatch("click", {"selector": "#btn", "native": True})
-        page.click.assert_called_once_with("#btn")
+        page.click.assert_called_once_with("#btn", timeout=5000)
         page.locator.return_value.evaluate.assert_not_called()
         assert result["clicked"] == "#btn"
 
     def test_cmd_fill(self):
         server, page, *_ = self._make_server()
         result = server.dispatch("fill", {"selector": "#input", "value": "hello"})
-        page.fill.assert_called_once_with("#input", "hello")
+        page.fill.assert_called_once_with("#input", "hello", timeout=5000)
         assert result["filled"] == "#input"
 
     def test_cmd_hover(self):
         server, page, *_ = self._make_server()
         result = server.dispatch("hover", {"selector": ".tip"})
-        page.hover.assert_called_once_with(".tip")
+        page.hover.assert_called_once_with(".tip", timeout=5000)
         assert result["hovered"] == ".tip"
 
     def test_cmd_press_reports_focus_after_each_key(self):
@@ -1198,24 +1210,10 @@ class TestSessionCommands:
         page.locator.return_value.scroll_into_view_if_needed.assert_called_once()
         assert result["scrolled"] == "#footer"
 
-    def test_cmd_wait(self):
-        server, page, *_ = self._make_server()
-        result = server.dispatch("wait", {"selector": ".loaded", "timeout": 5000})
-        page.locator.assert_called_once_with(".loaded")
-        page.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=5000)
-        assert result["visible"] == ".loaded"
-
-    def test_cmd_wait_without_locator_wait_for(self):
-        server, page, *_ = self._make_server()
-        page.locator.return_value = MagicMock(spec=["first"])
-        result = server.dispatch("wait", {"selector": ".loaded", "timeout": 5000, "hidden": True})
-        page.wait_for_selector.assert_called_once_with(".loaded", state="hidden", timeout=5000)
-        assert result["hidden"] == ".loaded"
-
     def test_cmd_wait_default_timeout(self):
         server, page, *_ = self._make_server()
         result = server.dispatch("wait", {"selector": ".loaded"})
-        page.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        assert page.wait_for_selector.call_args.kwargs == {"state": "visible", "timeout": 30000}
         assert result["visible"] == ".loaded"
 
     def test_cmd_screenshot(self, tmp_path):
@@ -1473,13 +1471,13 @@ class TestFrames:
     def test_fill_in_frame(self):
         server, page, _, _, content = self._make_server()
         server.dispatch("fill", {"selector": "#q", "value": "x", "frame": "content"})
-        content.fill.assert_called_once_with("#q", "x")
+        content.fill.assert_called_once_with("#q", "x", timeout=5000)
         page.fill.assert_not_called()
 
     def test_wait_in_frame(self):
         server, _, _, _, content = self._make_server()
         server.dispatch("wait", {"selector": ".ready", "frame": "content"})
-        content.locator.return_value.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        content.wait_for_selector.assert_called_once()
 
     def test_html_full_frame(self):
         server, _, _, _, content = self._make_server()
@@ -1763,7 +1761,7 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "click", selector="#btn", native=False, frame=None, scope=None, snapshot="full"
+            "s1", "click", selector="#btn", native=False, timeout=5000, frame=None, scope=None, snapshot="full"
         )
 
     def test_click_snapshot_options_route(self):
@@ -1787,7 +1785,7 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "click", selector="#btn", native=False, frame=None, scope="[role=menu]", snapshot="diff"
+            "s1", "click", selector="#btn", native=False, timeout=5000, frame=None, scope="[role=menu]", snapshot="diff"
         )
 
     def test_snapshot_rejects_unknown_mode(self):
@@ -1846,7 +1844,7 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "click", selector="#btn", native=True, frame=None, scope=None, snapshot="full"
+            "s1", "click", selector="#btn", native=True, timeout=5000, frame=None, scope=None, snapshot="full"
         )
 
     def test_fill_routes_to_send_command(self):
@@ -1856,7 +1854,7 @@ class TestSessionCommandsCLI:
         ):
             main()
         mock_send.assert_called_once_with(
-            "s1", "fill", selector="#input", value="hello", frame=None, scope=None, snapshot="full"
+            "s1", "fill", selector="#input", value="hello", timeout=5000, frame=None, scope=None, snapshot="full"
         )
 
     def test_screenshot_routes_to_send_command(self, tmp_path, monkeypatch):
@@ -2710,6 +2708,82 @@ def test_snapshot_lists_a_transparent_checkbox_by_its_label(live, site):
     body = "<label><input type='checkbox' style='opacity:0'> Show hints</label>"
     snapshot = live.dispatch("open", {"url": _page(site, "/", body)})["snapshot"]
     assert '[checkbox] "Show hints" -> text="Show hints"' in snapshot
+
+
+class TestFailedSelector:
+    @pytest.mark.parametrize(
+        "command, args",
+        [
+            ("click", {"timeout": 100}),
+            ("click", {"timeout": 100, "native": True}),
+            ("fill", {"timeout": 100, "value": "x"}),
+            ("hover", {"timeout": 100}),
+            ("wait", {"timeout": 100}),
+        ],
+    )
+    def test_error_carries_the_whole_snapshot(self, live, site, command, args):
+        live.dispatch("open", {"url": _page(site, "/", "<main><button>Save</button></main>")})
+        result = live.dispatch(command, {"selector": "#gone", "snapshot": "none", "scope": "#gone", **args})
+        assert "Timeout 100ms exceeded" in result["error"]
+        assert '[button] "Save" -> text="Save"' in result["snapshot"]
+
+    def test_ambiguous_click_carries_the_snapshot(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<button>Edit</button><button>Edit</button>")})
+        result = live.dispatch("click", {"selector": "button", "snapshot": "none"})
+        assert "strict mode violation" in result["error"]
+        assert result["snapshot"].count('[button] "Edit"') == 2
+
+    def test_error_in_a_frame_carries_that_frame_s_snapshot(self, live, site):
+        _page(site, "/inner", "<button>Inner</button>")
+        url = _page(site, "/", "<button>Outer</button><iframe name='box' src='/inner'></iframe>")
+        live.dispatch("open", {"url": url})
+        result = live.dispatch("click", {"selector": "#gone", "frame": "box", "timeout": 100})
+        assert "Inner" in result["snapshot"]
+        assert "Outer" not in result["snapshot"]
+
+    def test_tap_honours_timeout(self, chromium, site):
+        pw, browser = chromium
+        context = browser.new_context(has_touch=True)
+        server = SessionServer(0, pw, browser, context, context.new_page(), (1280, 720), has_touch=True)
+        try:
+            server.dispatch("open", {"url": _page(site, "/", "<button>Save</button>")})
+            result = server.dispatch("tap", {"selector": "#gone", "timeout": 100})
+            assert "Timeout 100ms exceeded" in result["error"]
+        finally:
+            server.server_close()
+            context.close()
+
+    def test_timeout_routes_from_the_command_line_and_batch(self):
+        for argv, stdin in (
+            (["click", "--session", "s1", "--timeout", "900", "#b"], ""),
+            (["batch", "--session", "s1"], "click #b --timeout 900\n"),
+        ):
+            with (
+                patch.object(mod, "_send_command", return_value={"clicked": "#b"}) as mock_send,
+                patch.object(mod.sys, "argv", ["drive-browser.py", *argv]),
+                patch.object(mod.sys, "stdin", io.StringIO(stdin)),
+            ):
+                main()
+            assert mock_send.call_args.kwargs["timeout"] == 900
+
+
+class TestWait:
+    def test_several_visible_matches(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<p>Question</p><p>Question</p>")})
+        result = live.dispatch("wait", {"selector": 'text="Question"', "timeout": 1000, "snapshot": "none"})
+        assert result == {"visible": 'text="Question"'}
+
+    def test_visible_match_after_a_hidden_one(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<p hidden>Question</p><p>Question</p>")})
+        result = live.dispatch("wait", {"selector": "p", "timeout": 1000, "snapshot": "none"})
+        assert result == {"visible": "p"}
+
+    def test_hidden_waits_for_every_match(self, live, site):
+        live.dispatch("open", {"url": _page(site, "/", "<p hidden>Loading</p><p id='b'>Loading</p>")})
+        args = {"selector": "p", "hidden": True, "snapshot": "none"}
+        assert "Timeout 100ms exceeded" in live.dispatch("wait", {**args, "timeout": 100})["error"]
+        live.dispatch("js", {"expression": "setTimeout(() => { b.hidden = true }, 200)"})
+        assert live.dispatch("wait", {**args, "timeout": 2000}) == {"hidden": "p"}
 
 
 # KDS UiPopover opens on Space's keyup and attaches its Escape listener in a setTimeout(0).

@@ -17,15 +17,15 @@ Navigation & interaction (FRAME = frame name or URL substring, see `frames`).
 Each also takes [--scope SELECTOR] [--snapshot full|diff|focus|none]:
     ./drive-browser.py open --session ID URL [--timeout MS] [--no-wait-for-idle]
     ./drive-browser.py reload --session ID [--timeout MS] [--no-wait-for-idle]
-    ./drive-browser.py click --session ID SELECTOR [--native] [--frame FRAME]
-    ./drive-browser.py fill --session ID SELECTOR VALUE [--frame FRAME]
-    ./drive-browser.py hover --session ID SELECTOR [--frame FRAME]
+    ./drive-browser.py click --session ID SELECTOR [--native] [--timeout MS] [--frame FRAME]
+    ./drive-browser.py fill --session ID SELECTOR VALUE [--timeout MS] [--frame FRAME]
+    ./drive-browser.py hover --session ID SELECTOR [--timeout MS] [--frame FRAME]
     ./drive-browser.py press --session ID KEY [KEY ...]
     ./drive-browser.py scroll --session ID SELECTOR [--frame FRAME]
     ./drive-browser.py scroll --session ID --container SEL --top PX [--frame FRAME]
     ./drive-browser.py scroll --session ID [SELECTOR | --container SEL] --wheel DY [--frame FRAME]
     ./drive-browser.py drag --session ID SOURCE TARGET [--frame FRAME]
-    ./drive-browser.py tap --session ID SELECTOR [--frame FRAME]
+    ./drive-browser.py tap --session ID SELECTOR [--timeout MS] [--frame FRAME]
     ./drive-browser.py resize --session ID --width W --height H
     ./drive-browser.py swipe --session ID [SELECTOR] [--dx PX] [--dy PX]
     ./drive-browser.py wait --session ID SELECTOR [--hidden] [--timeout MS] [--frame FRAME]
@@ -106,6 +106,8 @@ except ImportError:
 
 
 AUTH_TIMEOUT_MS = 10000
+SELECTOR_TIMEOUT_MS = 5000
+SELECTOR_COMMANDS = {"click", "drag", "fill", "hover", "html", "scroll", "tap", "text", "wait"}
 USERNAME_SELECTORS = [
     "#username input",
     'input[name="username"]',
@@ -1253,6 +1255,7 @@ def _send_command(session_id: str, command: str, **args) -> dict:
         )
     if "error" in result:
         print(f"Error: {result['error']}", file=sys.stderr)
+        _print_snapshot(result, file=sys.stderr)
         sys.exit(1)
     return result
 
@@ -1396,8 +1399,18 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
             return {"error": f"Unknown command: {command}"}
         try:
             return handler(**args)
+        except PlaywrightError as e:
+            if command not in SELECTOR_COMMANDS:
+                return {"error": str(e)}
+            return {"error": str(e), **self._failure_snapshot(args.get("frame"))}
         except Exception as e:
             return {"error": str(e)}
+
+    def _failure_snapshot(self, frame: str | None) -> dict:
+        try:
+            return self._snapshot(self._target(frame), frame=frame)
+        except (PlaywrightError, ValueError):
+            return {}
 
     def cmd_stop(self) -> dict:
         """Stop the daemon."""
@@ -1442,26 +1455,47 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         return {"url": self.page.url, **self._snapshot(scope=scope, snapshot=snapshot)}
 
     def cmd_click(
-        self, selector: str, native: bool = False, frame: str = None, scope: str = None, snapshot: str = "full"
+        self,
+        selector: str,
+        native: bool = False,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
     ) -> dict:
         """Click an element using synthetic events for framework compatibility."""
         target = self._target(frame)
         if native:
-            target.click(selector)
+            target.click(selector, timeout=timeout)
         else:
-            target.locator(selector).evaluate(SYNTHETIC_CLICK_JS)
+            target.locator(selector).evaluate(SYNTHETIC_CLICK_JS, timeout=timeout)
         return {"clicked": selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_fill(self, selector: str, value: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+    def cmd_fill(
+        self,
+        selector: str,
+        value: str,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         """Fill a form field."""
         target = self._target(frame)
-        target.fill(selector, value)
+        target.fill(selector, value, timeout=timeout)
         return {"filled": selector, **self._snapshot(target, scope, snapshot, frame)}
 
-    def cmd_hover(self, selector: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+    def cmd_hover(
+        self,
+        selector: str,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         """Hover over an element."""
         target = self._target(frame)
-        target.hover(selector)
+        target.hover(selector, timeout=timeout)
         return {"hovered": selector, **self._snapshot(target, scope, snapshot, frame)}
 
     def cmd_press(self, keys: list[str], scope: str = None, snapshot: str = "full") -> dict:
@@ -1535,12 +1569,19 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         self.page.mouse.up()
         return {"dragged": source, "to": target, **self._snapshot(where, scope, snapshot, frame)}
 
-    def cmd_tap(self, selector: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+    def cmd_tap(
+        self,
+        selector: str,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         """Tap an element with a touch."""
         if not self.has_touch:
             raise ValueError("tap needs a session started with --touch")
         where = self._target(frame)
-        where.tap(selector)
+        where.tap(selector, timeout=timeout)
         return {"tapped": selector, **self._snapshot(where, scope, snapshot, frame)}
 
     def cmd_resize(self, width: int, height: int, scope: str = None, snapshot: str = "full") -> dict:
@@ -1558,15 +1599,10 @@ class SessionServer(ConsoleBuffer, http.server.HTTPServer):
         scope: str = None,
         snapshot: str = "full",
     ) -> dict:
-        """Wait for an element to be visible (or hidden with --hidden)."""
+        """Wait for any match to be visible (or, with --hidden, for none to be)."""
         state = "hidden" if hidden else "visible"
         target = self._target(frame)
-        locator = target.locator(selector)
-        if hasattr(locator, "wait_for"):
-            locator.wait_for(state=state, timeout=timeout)
-        else:
-            # Locator.wait_for arrived in Playwright 1.16; pinned 1.14/1.15 sessions lack it.
-            target.wait_for_selector(selector, state=state, timeout=timeout)
+        target.wait_for_selector(f"{selector} >> visible=true", state=state, timeout=timeout)
         return {state: selector, **self._snapshot(target, scope, snapshot, frame)}
 
     def cmd_screenshot(self, output: str = None, full_page: bool = False, level: str = "error,warning") -> dict:
@@ -1930,7 +1966,6 @@ if (el) {
 return [[clamp(x, w), clamp(y, h)], [clamp(x + arguments[1], w), clamp(y + arguments[2], h)]];
 """
 
-FIND_TIMEOUT = 5
 
 DRIVER_LOG_LEVELS = {"SEVERE": "error", "WARNING": "warning", "INFO": "info", "DEBUG": "debug"}
 BROWSERSTACK_SESSION_GONE = "Session not started or terminated"
@@ -2013,16 +2048,16 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
         self.last_url = self.driver.current_url
         return {"url": self.last_url, "title": self.driver.title}
 
-    def _find(self, selector: str):
+    def _find(self, selector: str, timeout: int = SELECTOR_TIMEOUT_MS):
         if re.match(r"[a-z-]+=", selector):
             raise ValueError(f"BrowserStack takes CSS selectors only, not {selector!r}")
-        deadline = time.monotonic() + FIND_TIMEOUT
+        deadline = time.monotonic() + timeout / 1000
         while True:
             found = self.driver.find_elements("css selector", selector)
             if found:
                 return found[0]
             if time.monotonic() > deadline:
-                raise ValueError(f"No element matches {selector!r} after {FIND_TIMEOUT}s")
+                raise ValueError(f"No element matches {selector!r} after {timeout} ms")
             time.sleep(0.25)
 
     def cmd_stop(self) -> dict:
@@ -2059,17 +2094,31 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
         return {"url": page["url"], "page": page}
 
     def cmd_click(
-        self, selector: str, native: bool = False, frame: str = None, scope: str = None, snapshot: str = "full"
+        self,
+        selector: str,
+        native: bool = False,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
     ) -> dict:
         self._unsupported(frame=frame, scope=scope)
         self._collect_console()
-        self._find(selector).click()
+        self._find(selector, timeout).click()
         self._install_console_shim()
         return {"clicked": selector, "page": self._page()}
 
-    def cmd_fill(self, selector: str, value: str, frame: str = None, scope: str = None, snapshot: str = "full") -> dict:
+    def cmd_fill(
+        self,
+        selector: str,
+        value: str,
+        timeout: int = SELECTOR_TIMEOUT_MS,
+        frame: str = None,
+        scope: str = None,
+        snapshot: str = "full",
+    ) -> dict:
         self._unsupported(frame=frame, scope=scope)
-        element = self._find(selector)
+        element = self._find(selector, timeout)
         element.clear()
         element.send_keys(value)
         return {"filled": selector, "page": self._page()}
@@ -2358,15 +2407,15 @@ def _format_viewport(viewport: dict | None, width: int, height: int) -> str:
     return line
 
 
-def _print_snapshot(result: dict):
+def _print_snapshot(result: dict, file=None):
     if "page" in result:
-        print(f"page: {result['page']['title']!r} at {result['page']['url']}")
+        print(f"page: {result['page']['title']!r} at {result['page']['url']}", file=file)
     if "focus" in result:
-        print(f"focus: {result['focus']}")
+        print(f"focus: {result['focus']}", file=file)
     if "diff" in result:
-        print(result["diff"])
+        print(result["diff"], file=file)
     elif "snapshot" in result:
-        print(result["snapshot"])
+        print(result["snapshot"], file=file)
 
 
 def session_start(
@@ -2706,6 +2755,9 @@ def main():
             "focus: focused element only; none: nothing (default: full)",
         )
 
+    def _add_timeout_arg(p, default=SELECTOR_TIMEOUT_MS):
+        p.add_argument("--timeout", type=int, default=default, help=f"Timeout in ms (default: {default})")
+
     def _add_level_arg(p, default):
         p.add_argument(
             "--level",
@@ -2736,6 +2788,7 @@ def main():
         "--native", action="store_true", help="Use Playwright native click instead of synthetic events"
     )
     click_parser.add_argument("selector", help="CSS/text selector")
+    _add_timeout_arg(click_parser)
     _add_frame_arg(click_parser)
     _add_snapshot_args(click_parser)
 
@@ -2743,12 +2796,14 @@ def main():
     _add_session_arg(fill_parser)
     fill_parser.add_argument("selector", help="CSS/text selector")
     fill_parser.add_argument("value", help="Value to fill")
+    _add_timeout_arg(fill_parser)
     _add_frame_arg(fill_parser)
     _add_snapshot_args(fill_parser)
 
     hover_parser = subparsers.add_parser("hover", help="Hover over an element")
     _add_session_arg(hover_parser)
     hover_parser.add_argument("selector", help="CSS/text selector")
+    _add_timeout_arg(hover_parser)
     _add_frame_arg(hover_parser)
     _add_snapshot_args(hover_parser)
 
@@ -2782,6 +2837,7 @@ def main():
     tap_parser = subparsers.add_parser("tap", help="Tap an element (needs start --touch)")
     _add_session_arg(tap_parser)
     tap_parser.add_argument("selector", help="CSS/text selector")
+    _add_timeout_arg(tap_parser)
     _add_frame_arg(tap_parser)
     _add_snapshot_args(tap_parser)
 
@@ -2801,7 +2857,7 @@ def main():
     _add_session_arg(wait_parser)
     wait_parser.add_argument("selector", help="CSS/text selector")
     wait_parser.add_argument("--hidden", action="store_true", help="Wait for element to disappear instead")
-    wait_parser.add_argument("--timeout", type=int, default=30000, help="Timeout in ms")
+    _add_timeout_arg(wait_parser, 30000)
     _add_frame_arg(wait_parser)
     _add_snapshot_args(wait_parser)
 
@@ -2972,16 +3028,20 @@ def main():
             frame_flag = {"--frame": ("frame", str)}
             snapshot_flags = {"--scope": ("scope", str), "--snapshot": ("snapshot", str)}
             level_flag = {"--level": ("level", str)}
-            load_flags = {"--timeout": ("timeout", int), "--no-wait-for-idle": ("no_wait_for_idle", None)}
+            timeout_flag = {"--timeout": ("timeout", int)}
+            load_flags = {**timeout_flag, "--no-wait-for-idle": ("no_wait_for_idle", None)}
             _batch_specs = {
                 "open": {"positional": ["url"], "flags": {**load_flags, **snapshot_flags}},
                 "reload": {"positional": [], "flags": {**load_flags, **snapshot_flags}},
                 "click": {
                     "positional": ["selector"],
-                    "flags": {"--native": ("native", None), **frame_flag, **snapshot_flags},
+                    "flags": {"--native": ("native", None), **timeout_flag, **frame_flag, **snapshot_flags},
                 },
-                "fill": {"positional": ["selector", "value"], "flags": {**frame_flag, **snapshot_flags}},
-                "hover": {"positional": ["selector"], "flags": {**frame_flag, **snapshot_flags}},
+                "fill": {
+                    "positional": ["selector", "value"],
+                    "flags": {**timeout_flag, **frame_flag, **snapshot_flags},
+                },
+                "hover": {"positional": ["selector"], "flags": {**timeout_flag, **frame_flag, **snapshot_flags}},
                 "press": {"positional": ["keys"], "variadic": True, "flags": snapshot_flags},
                 "scroll": {
                     "positional": ["selector"],
@@ -2995,7 +3055,7 @@ def main():
                     },
                 },
                 "drag": {"positional": ["source", "target"], "flags": {**frame_flag, **snapshot_flags}},
-                "tap": {"positional": ["selector"], "flags": {**frame_flag, **snapshot_flags}},
+                "tap": {"positional": ["selector"], "flags": {**timeout_flag, **frame_flag, **snapshot_flags}},
                 "swipe": {"positional": ["selector"], "flags": {"--dx": ("dx", int), "--dy": ("dy", int)}},
                 "resize": {
                     "positional": [],
@@ -3093,6 +3153,7 @@ def main():
                 "click",
                 selector=args.selector,
                 native=args.native,
+                timeout=args.timeout,
                 frame=args.frame,
                 scope=args.scope,
                 snapshot=args.snapshot,
@@ -3107,6 +3168,7 @@ def main():
                 "fill",
                 selector=args.selector,
                 value=args.value,
+                timeout=args.timeout,
                 frame=args.frame,
                 scope=args.scope,
                 snapshot=args.snapshot,
@@ -3117,7 +3179,13 @@ def main():
         elif args.command == "hover":
             sid = _get_session_id(args)
             result = _send_command(
-                sid, "hover", selector=args.selector, frame=args.frame, scope=args.scope, snapshot=args.snapshot
+                sid,
+                "hover",
+                selector=args.selector,
+                timeout=args.timeout,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
             )
             print(result["hovered"])
             _print_snapshot(result)
@@ -3163,7 +3231,13 @@ def main():
         elif args.command == "tap":
             sid = _get_session_id(args)
             result = _send_command(
-                sid, "tap", selector=args.selector, frame=args.frame, scope=args.scope, snapshot=args.snapshot
+                sid,
+                "tap",
+                selector=args.selector,
+                timeout=args.timeout,
+                frame=args.frame,
+                scope=args.scope,
+                snapshot=args.snapshot,
             )
             print(result["tapped"])
             _print_snapshot(result)
