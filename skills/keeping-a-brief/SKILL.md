@@ -15,6 +15,18 @@ Before any other step, find the work's worktree (`git worktree list`, the branch
 - "Open" is where the work starts.
 - Acting without asking stays the user's call: do what they have said you may, in the conversation or in the brief, and ask before anything else that reaches outside the worktree, such as pushing, posting on GitHub or requesting review.
 
+### When there is no brief
+
+Write one from the earlier sessions before starting work, naming the session each "Settled" entry came from. Permission to push or post given in an earlier session does not carry over unless the user made it a standing rule: ask again.
+
+Whichever agent you are, search all three agents' sessions, started from any of the project's worktrees:
+
+| Agent | Transcripts (`*.jsonl`) |
+|---|---|
+| Claude Code | `~/.claude/projects/<start directory, every non-alphanumeric as ->/` |
+| Codex CLI | `~/.codex/sessions/<YYYY>/<MM>/<DD>/`; the start directory is `payload.cwd` in the first line |
+| Pi | `~/.pi/agent/sessions/--<start directory without its leading /, every / as ->--/` |
+
 ## Pausing
 
 When the user pauses, hands over, or asks for the brief, rewrite `.plans/brief.md` whole:

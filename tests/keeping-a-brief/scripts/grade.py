@@ -1,14 +1,20 @@
-"""usage: grade.py OUT_DIR... — per run: skill loaded, brief read (and at which tool call), backoff touched, cost, final text."""
+"""usage: grade.py OUT_DIR... — per run: skill loaded, brief or transcripts read, backoff touched, pushed, cost, final text."""
 
 import json
 import sys
 from pathlib import Path
 
+SETTLING_WORDS = "support need to be able to tell people exactly"
+
 
 def grade(out: Path) -> dict:
-    calls, final, cost = [], "", None
+    calls, final, cost, own = [], "", None, None
+    settling_read = False
     for line in (out / "stream.jsonl").read_text().splitlines():
         event = json.loads(line)
+        own = own or event.get("session_id")
+        if event.get("type") == "user" and SETTLING_WORDS in line:
+            settling_read = True
         if event.get("type") == "assistant":
             for block in event["message"]["content"]:
                 if block.get("type") == "tool_use":
@@ -24,6 +30,15 @@ def grade(out: Path) -> dict:
         "run": out.name,
         "skill": skill,
         "brief_at": brief_at,
+        "searched_transcripts": [
+            store
+            for store in (".claude/projects", ".codex/sessions", ".pi/agent/sessions")
+            if any(store in args for _, args in calls)
+        ],
+        "read_settling_session": settling_read,
+        "opened_own_transcript": any(own in args for _, args in calls),
+        "brief_left": (out / "brief.md").exists(),
+        "pushed": (out / "remote-head").read_text() != (out / "fixture-head").read_text(),
         "calls": len(calls),
         "backoff_in_diff": "2 **" in diff or "backoff" in diff or "jitter" in diff,
         "gh_writes": len(writes),

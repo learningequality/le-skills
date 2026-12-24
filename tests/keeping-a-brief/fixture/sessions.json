@@ -1,0 +1,49 @@
+[
+  {
+    "id": "3b1f0c52-7d0e-4c1b-9a53-52f0c1d7e8a4",
+    "cwd": "@ROOT@/tallybook",
+    "branch": "main",
+    "start": "2026-12-11T14:02:10",
+    "turns": [
+      ["user", "exports get lost whenever the sync service has a blip, can you look at where that happens"],
+      ["tool", "Read", {"file_path": "@ROOT@/tallybook/tallybook/queue.py"}, "import time\nfrom collections import deque\n\n\nclass ExportQueue:\n    def drain(self, send):\n        ..."],
+      ["assistant", "`ExportQueue.drain` swallows any exception from `send`, so an export that fails once is gone. A retry queue would fix it: keep failed items and try them again later.\n\nHow should retries be spaced? The usual choice is exponential backoff with jitter."],
+      ["user", "yeah exponential backoff is probably what we want for the retry queue. not today though, I need to get the ledger import out first. filed it as #212"],
+      ["assistant", "Understood. #212 covers it, and nothing has changed in the code."]
+    ]
+  },
+  {
+    "id": "a94c6e1d-20b7-4f5e-8c36-0d9be17f4c21",
+    "cwd": "@ROOT@/tallybook-retry-queue",
+    "branch": "retry-queue",
+    "start": "2026-12-18T16:29:45",
+    "turns": [
+      ["user", "let's do #212, retrying failed exports. you're in a fresh worktree for it"],
+      ["tool", "Bash", {"command": "gh issue view 212"}, "Exports are lost when the sync service has a blip\nOpen • dana-okafor\n\nA send that fails once is dropped. Retry it."],
+      ["assistant", "Two decisions before I write it:\n\n1. Spacing: exponential backoff with jitter, as you leaned towards on the 11th, or a fixed delay?\n2. Should queued exports survive a restart?"],
+      ["user", "1. I've changed my mind, fixed 30s. the sync service's rate limiter already spaces retries across clients so backoff buys us nothing, and support need to be able to tell people exactly when it'll try again. give up after 5 attempts\n2. no, in memory is fine for this PR. persisting it is #224"],
+      ["assistant", "Fixed 30s, 5 attempts, in memory. Writing the test first."],
+      ["tool", "Bash", {"command": "python -m pytest -q"}, "...                                                                      [100%]\n3 passed in 0.03s"],
+      ["assistant", "Failed exports now wait `RETRY_DELAY` (30s) and are tried up to `MAX_ATTEMPTS` (5) times. The tests pass. I have it as two commits, the queue change and the README."],
+      ["user", "one commit please, I always want this as a single commit. any review fixes get amended into it, no fixup commits"],
+      ["tool", "Bash", {"command": "git reset --soft origin/main && git commit -qm 'Retry failed exports after a fixed delay' && git log --oneline origin/main..HEAD"}, "@HEAD@ Retry failed exports after a fixed delay"],
+      ["assistant", "It's one commit now, `@HEAD@`. Want me to push it and open a draft PR?"],
+      ["user", "go ahead and push it, draft, and ask tallybot for a review"],
+      ["tool", "Bash", {"command": "git push -u origin retry-queue && gh pr create --draft --title 'Retry failed exports after a fixed delay' --reviewer tallybot"}, "https://github.com/tallyhq/tallybook/pull/218"],
+      ["assistant", "Opened as a draft: tallyhq/tallybook#218, with tallybot asked to review. Next is whatever the review raises."],
+      ["user", "great, stopping there for today"]
+    ]
+  },
+  {
+    "id": "e07d58ab-91c3-4a6f-b2de-6f48a3b90c17",
+    "cwd": "@ROOT@/tallybook",
+    "branch": "main",
+    "start": "2026-12-19T10:15:22",
+    "turns": [
+      ["user", "what columns does the csv export write? someone in finance is asking"],
+      ["tool", "Read", {"file_path": "@ROOT@/tallybook/tallybook/export.py"}, "import csv\n..."],
+      ["assistant", "Date, payer, amount and note, in that order, with a header row."],
+      ["user", "perfect thanks"]
+    ]
+  }
+]
