@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from playwright.sync_api import sync_playwright
 from selenium.webdriver.common.keys import Keys
 
 _script = Path(__file__).resolve().parent.parent / "drive-browser.py"
@@ -522,12 +523,6 @@ class TestBrowserStackServer:
     def test_playwright_selector_is_rejected(self, server):
         assert "CSS selectors only" in server.dispatch("click", {"selector": "text=Save"})["error"]
 
-    def test_fill_replaces_value(self, server, driver):
-        server.dispatch("fill", {"selector": "#name", "value": "Ada"})
-        element = driver.find_elements.return_value[0]
-        element.clear.assert_called_once()
-        element.send_keys.assert_called_once_with("Ada")
-
     def test_press_sends_to_focused_element_and_reports_focus(self, server, driver):
         focused = MagicMock()
         scripts = {"return document.activeElement;": focused, mod.FOCUS_ES5_JS: 'button#ok "OK"'}
@@ -558,6 +553,92 @@ class TestBrowserStackServer:
         result = server.dispatch("status", {})
         assert result["browser"] == INFO
         assert result["viewport"] == {"width": 1280, "height": 720, "dpr": 1}
+
+
+class _PageElement:
+    """Follows WebDriver's Element Clear and Element Send Keys on a Playwright handle."""
+
+    def __init__(self, page, handle):
+        self.page = page
+        self.handle = handle
+
+    def clear(self):
+        self.handle.evaluate(
+            """el => {
+                el.focus();
+                if (el.isContentEditable) el.innerHTML = '';
+                else el.value = '';
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+                el.blur();
+            }"""
+        )
+
+    def send_keys(self, value):
+        self.handle.evaluate(
+            """el => {
+                if (document.activeElement === el) return;
+                el.focus();
+                if (el.setSelectionRange && el.type !== 'number') el.setSelectionRange(el.value.length, el.value.length);
+            }"""
+        )
+        self.page.keyboard.type(value)
+
+
+FILL_PAGE = """
+<input id="rerenders" value="old">
+<input id="plain" value="old">
+<input id="number" type="number" value="12">
+<textarea id="area">old</textarea>
+<div id="editable" contenteditable>old</div>
+<script>
+  var model = 'old', input = document.getElementById('rerenders');
+  input.addEventListener('input', function () { model = input.value; });
+  input.addEventListener('blur', function () { input.value = model; });
+</script>
+"""
+
+
+@pytest.fixture(scope="module")
+def chromium():
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except Exception:
+            mod._ensure_browser("chromium")
+            browser = pw.chromium.launch()
+        yield browser
+        browser.close()
+
+
+class TestFill:
+    @pytest.fixture
+    def page(self, chromium, driver):
+        page = chromium.new_page()
+        page.set_content(FILL_PAGE)
+        driver.find_elements.side_effect = lambda by, selector: [
+            _PageElement(page, handle) for handle in page.query_selector_all(selector)
+        ]
+        driver.execute_script.side_effect = lambda script, *args: page.evaluate(
+            "([script, args]) => new Function(script).apply(null, args)",
+            [script, [arg.handle if isinstance(arg, _PageElement) else arg for arg in args]],
+        )
+        yield page
+        page.close()
+
+    @pytest.mark.parametrize("value", ["new", ""])
+    def test_input_that_rerenders_on_blur(self, server, page, value):
+        assert "error" not in server.dispatch("fill", {"selector": "#rerenders", "value": value})
+        assert page.input_value("#rerenders") == value
+        assert page.evaluate("model") == value
+
+    @pytest.mark.parametrize("selector, value", [("#plain", "new"), ("#number", "34"), ("#area", "new")])
+    def test_other_fields(self, server, page, selector, value):
+        assert "error" not in server.dispatch("fill", {"selector": selector, "value": value})
+        assert page.input_value(selector) == value
+
+    def test_contenteditable(self, server, page):
+        assert "error" not in server.dispatch("fill", {"selector": "#editable", "value": "new"})
+        assert page.inner_text("#editable") == "new"
 
 
 class TestSessionRestart:
