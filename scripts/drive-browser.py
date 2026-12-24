@@ -1954,6 +1954,13 @@ var name = e.getAttribute('aria-label') || (e.textContent || '').replace(/\\s+/g
 return name ? d + ' "' + name + '"' : d;
 """
 
+EMPTY_FIELD_ES5_JS = """
+var el = arguments[0], native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+if (!native) return;
+native.set.call(el, '');
+el.dispatchEvent(new Event('input', {bubbles: true}));
+"""
+
 VIEWPORT_ES5_JS = "return {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio};"
 SWIPE_POINTS_ES5_JS = """
 var el = arguments[0], w = window.innerWidth, h = window.innerHeight, x = w / 2, y = h / 2;
@@ -2120,6 +2127,8 @@ class BrowserStackServer(ConsoleBuffer, http.server.HTTPServer):
         self._unsupported(frame=frame, scope=scope)
         element = self._find(selector, timeout)
         element.clear()
+        # WebDriver's clear() fires change and blur but no input, so a Vue model keeps the old value.
+        self.driver.execute_script(EMPTY_FIELD_ES5_JS, element)
         element.send_keys(value)
         return {"filled": selector, "page": self._page()}
 
